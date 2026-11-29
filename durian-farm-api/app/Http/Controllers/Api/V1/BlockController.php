@@ -22,11 +22,25 @@ class BlockController extends Controller
 
     public function __construct(protected TerritoryScopeService $territoryScope) {}
 
+    protected function denyUnlessSuperAdmin(Request $request): ?JsonResponse
+    {
+        $user = $request->user();
+        if (! $user || ! $user->hasRole('super_admin')) {
+            return $this->errorResponse('Halaman dan pengelolaan master Blok hanya dapat diakses oleh Super Admin', 403);
+        }
+
+        return null;
+    }
+
     /**
      * Display a listing of blocks.
      */
     public function index(Request $request): JsonResponse
     {
+        if ($denied = $this->denyUnlessSuperAdmin($request)) {
+            return $denied;
+        }
+
         $today = Carbon::today()->toDateString();
         $user = $request->user();
         $accessibleBlockIds = $this->territoryScope->getAccessibleBlockIds($user);
@@ -67,7 +81,7 @@ class BlockController extends Controller
         }
 
         $perPage = min(max((int) $request->input('per_page', 15), 1), 100);
-        $blocks = $query->orderBy('blocks.name')->paginate($perPage);
+        $blocks = $query->orderBy('blocks.block_code')->orderBy('blocks.name')->paginate($perPage);
 
         return $this->successResponse([
             'items' => BlockResource::collection($blocks->items()),
@@ -85,6 +99,10 @@ class BlockController extends Controller
      */
     public function store(BlockRequest $request): JsonResponse
     {
+        if ($denied = $this->denyUnlessSuperAdmin($request)) {
+            return $denied;
+        }
+
         $user = $request->user();
         $data = $request->validated();
 
@@ -120,6 +138,10 @@ class BlockController extends Controller
      */
     public function show(Request $request, string $id): JsonResponse
     {
+        if ($denied = $this->denyUnlessSuperAdmin($request)) {
+            return $denied;
+        }
+
         $today = Carbon::today()->toDateString();
         $accessibleGardenIds = $this->territoryScope->getAccessibleGardenIds($request->user());
 
@@ -169,6 +191,10 @@ class BlockController extends Controller
      */
     public function update(BlockRequest $request, string $id): JsonResponse
     {
+        if ($denied = $this->denyUnlessSuperAdmin($request)) {
+            return $denied;
+        }
+
         $block = Block::find($id);
 
         if (! $block) {
@@ -197,6 +223,10 @@ class BlockController extends Controller
      */
     public function destroy(Request $request, string $id): JsonResponse
     {
+        if ($denied = $this->denyUnlessSuperAdmin($request)) {
+            return $denied;
+        }
+
         $block = Block::find($id);
 
         if (! $block) {
@@ -295,6 +325,10 @@ class BlockController extends Controller
      */
     public function farmers(Request $request, string $id): JsonResponse
     {
+        if ($denied = $this->denyUnlessSuperAdmin($request)) {
+            return $denied;
+        }
+
         $block = Block::find($id);
 
         if (! $block) {
@@ -329,6 +363,10 @@ class BlockController extends Controller
      */
     public function assignFarmer(FarmerAssignmentRequest $request, string $id): JsonResponse
     {
+        if ($denied = $this->denyUnlessSuperAdmin($request)) {
+            return $denied;
+        }
+
         $block = Block::find($id);
 
         if (! $block) {
@@ -373,6 +411,10 @@ class BlockController extends Controller
      */
     public function updateFarmerAssignment(FarmerAssignmentRequest $request, string $id, string $assignmentId): JsonResponse
     {
+        if ($denied = $this->denyUnlessSuperAdmin($request)) {
+            return $denied;
+        }
+
         $assignment = BlockFarmer::query()
             ->where('block_id', $id)
             ->find($assignmentId);
@@ -428,6 +470,10 @@ class BlockController extends Controller
      */
     public function removeFarmerAssignment(Request $request, string $id, string $assignmentId): JsonResponse
     {
+        if ($denied = $this->denyUnlessSuperAdmin($request)) {
+            return $denied;
+        }
+
         $assignment = BlockFarmer::query()
             ->where('block_id', $id)
             ->find($assignmentId);

@@ -217,10 +217,11 @@ class GardenResource extends Resource
                 ->helperText('Daftar tenaga kerja operasional yang ditugaskan di kebun ini'),
 
             TextInput::make('garden_code')
-                ->label('Kode Kebun (2 Digit)')
-                ->readOnly()
-                ->placeholder('Otomatis dibuat sistem (contoh: 01, 02)')
-                ->helperText('Kode 2 digit otomatis berdasarkan urutan kebun di dalam blok'),
+                ->label('Nomor / Kode Kebun (3 Digit)')
+                ->maxLength(3)
+                ->regex('/^\d{1,3}$/')
+                ->placeholder('Kosongkan untuk otomatis mulai 100 (contoh: 27 -> 027)')
+                ->helperText('Nomor 3 digit unik dalam blok; otomatis mulai 100 jika dikosongkan'),
 
             Select::make('status')
                 ->label('Status Kebun')
@@ -231,10 +232,10 @@ class GardenResource extends Resource
                 ->default('active')
                 ->required(),
 
-            TextInput::make('area_hectares')->label('Luas (Ha)')->numeric()->minValue(0),
+            TextInput::make('area_m2')->label('Luas (m²)')->numeric()->minValue(0),
             TextInput::make('latitude')->label('Latitude')->numeric(),
             TextInput::make('longitude')->label('Longitude')->numeric(),
-            Textarea::make('address')->label('Alamat')->columnSpanFull(),
+            Textarea::make('address')->label('Patokan / Alamat')->columnSpanFull(),
             Textarea::make('description')->label('Deskripsi')->columnSpanFull(),
         ]);
     }
@@ -244,18 +245,18 @@ class GardenResource extends Resource
         return $table
             ->recordAction(ViewAction::class)
             ->columns([
-                TextColumn::make('garden_code')->label('Kode')->searchable()->sortable()->badge()->placeholder('-'),
+                TextColumn::make('garden_code')->label('Nomor')->searchable()->sortable()->badge()->placeholder('-'),
                 TextColumn::make('name')->label('Kebun')->searchable()->sortable(),
                 TextColumn::make('block.name')->label('Blok')->sortable(),
                 TextColumn::make('block.village.name')->label('Desa')->sortable(),
-                TextColumn::make('owners.name')->label('Petani Pengelola')->badge()->color('info')->placeholder('Belum ditentukan'),
+                TextColumn::make('owners.name')->label('Petani')->badge()->color('info')->placeholder('Belum ditentukan'),
                 TextColumn::make('farmers_count')->label('Tenaga Kerja')->counts('farmers')->sortable(),
                 TextColumn::make('status')
                     ->label('Status')
                     ->badge()
                     ->formatStateUsing(fn (?string $state) => $state === 'active' ? 'Aktif' : 'Tidak aktif')
                     ->color(fn (?string $state) => $state === 'active' ? 'success' : 'gray'),
-                TextColumn::make('area_hectares')->label('Luas (Ha)')->numeric(decimalPlaces: 2)->placeholder('-'),
+                TextColumn::make('area_m2')->label('Luas (m²)')->numeric(decimalPlaces: 0)->placeholder('-'),
                 TextColumn::make('trees_count')->label('Pohon')->counts('trees')->sortable(),
             ])
             ->filters([

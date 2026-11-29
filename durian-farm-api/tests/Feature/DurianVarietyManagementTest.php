@@ -157,7 +157,7 @@ class DurianVarietyManagementTest extends TestCase
     {
         DurianVariety::create(['code' => 'MT-01', 'name' => 'Montong', 'is_active' => true]);
 
-        $farmerRole = Role::where('name', 'farmer')->firstOrFail();
+        $farmerRole = Role::where('name', 'petani')->firstOrFail();
         $farmerUser = User::create([
             'name' => 'Petani Lihat Varietas',
             'email' => 'petani.var@durianfarm.test',
@@ -167,10 +167,15 @@ class DurianVarietyManagementTest extends TestCase
         $farmerUser->roles()->attach($farmerRole->id);
         $farmerToken = $farmerUser->createToken('farmer-token')->plainTextToken;
 
+        // Petani can load active variety options for tree forms, but cannot access master Varietas endpoints
         $this->withHeader('Authorization', 'Bearer '.$farmerToken)
-            ->getJson('/api/v1/durian-varieties')
+            ->getJson('/api/v1/trees/varieties')
             ->assertStatus(200)
             ->assertJsonCount(1, 'data.items');
+
+        $this->withHeader('Authorization', 'Bearer '.$farmerToken)
+            ->getJson('/api/v1/durian-varieties')
+            ->assertStatus(403);
 
         $this->withHeader('Authorization', 'Bearer '.$farmerToken)
             ->postJson('/api/v1/durian-varieties', ['name' => 'Varietas Ilegal'])

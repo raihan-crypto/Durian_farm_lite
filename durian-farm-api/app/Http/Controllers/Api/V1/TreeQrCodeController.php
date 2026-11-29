@@ -63,10 +63,29 @@ class TreeQrCodeController extends Controller
         }
 
         $qrCode = $this->qrCodeService->ensureForTree($tree);
+        $oldValues = [
+            'is_active' => (bool) $qrCode->is_active,
+            'public_fields' => $qrCode->public_fields,
+        ];
         $qrCode->update($request->validated());
+        $qrCode->refresh();
+
+        AuditLog::create([
+            'user_id' => $request->user()?->id,
+            'action' => 'qr_updated',
+            'table_name' => 'tree_qr_codes',
+            'record_id' => $qrCode->id,
+            'old_values' => $oldValues,
+            'new_values' => [
+                'is_active' => (bool) $qrCode->is_active,
+                'public_fields' => $qrCode->public_fields,
+            ],
+            'ip_address' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
 
         return $this->successResponse(
-            new TreeQrCodeResource($qrCode->refresh()),
+            new TreeQrCodeResource($qrCode),
             'Pengaturan QR Code pohon berhasil diperbarui'
         );
     }
@@ -87,7 +106,23 @@ class TreeQrCodeController extends Controller
         }
 
         $qrCode = $this->qrCodeService->ensureForTree($tree);
+        $previousGeneratedAt = $qrCode->generated_at?->toISOString();
         $qrCode = $this->qrCodeService->regenerate($qrCode);
+
+        AuditLog::create([
+            'user_id' => $request->user()?->id,
+            'action' => 'qr_regenerated',
+            'table_name' => 'tree_qr_codes',
+            'record_id' => $qrCode->id,
+            'old_values' => ['generated_at' => $previousGeneratedAt],
+            'new_values' => [
+                'tree_id' => $tree->id,
+                'is_active' => (bool) $qrCode->is_active,
+                'generated_at' => $qrCode->generated_at?->toISOString(),
+            ],
+            'ip_address' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
 
         return $this->successResponse(
             new TreeQrCodeResource($qrCode),
@@ -148,7 +183,7 @@ class TreeQrCodeController extends Controller
     public function batchGenerate(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'mode' => ['nullable', 'string', 'in:ensure,regenerate'],
+            'mode' => ['nullable', 'string', 'in:ensure,regenerate,activate,deactivate'],
             'village_id' => ['nullable', 'uuid', 'exists:villages,id'],
             'block_id' => ['nullable', 'uuid', 'exists:blocks,id'],
             'garden_id' => ['nullable', 'uuid', 'exists:gardens,id'],
@@ -159,11 +194,11 @@ class TreeQrCodeController extends Controller
         ]);
 
         $user = $request->user();
-        $mode = $validated['mode'] ?? 'ensure';
-
-        if ($mode === 'regenerate' && (! $user || (! $user->hasRole('super_admin') && ! $user->hasRole('admin')))) {
-            return $this->errorResponse('Regenerasi QR massal hanya dapat dijalankan oleh Administrator', 403);
+        if (! $user || ! $user->hasRole('super_admin')) {
+            return $this->errorResponse('Operasi QR Code massal hanya dapat dijalankan oleh Super Admin', 403);
         }
+
+        $mode = $validated['mode'] ?? 'ensure';
 
         $query = Tree::query()->with(['garden.block.village', 'variety', 'qrCode']);
 
@@ -197,6 +232,7 @@ class TreeQrCodeController extends Controller
 
         $createdCount = 0;
         $regeneratedCount = 0;
+        $updatedCount = 0;
         $unchangedCount = 0;
         $failedCount = 0;
         $items = [];
@@ -204,7 +240,45 @@ class TreeQrCodeController extends Controller
         foreach ($trees as $tree) {
             try {
                 $existing = $tree->qrCode;
-                if ($existing && $mode === 'regenerate') {
+                if ($mode === 'activate') {
+                    if (! $existing) {
+                        $qrCode = $this->qrCodeService->ensureForTree($tree);
+                        $status = 'created';
+                        $statusLabel = 'Baru dibuat & diaktifkan';
+                        $createdCount++;
+                    } elseif (! $existing->is_active) {
+                        $existing->update(['is_active' => true]);
+                        $qrCode = $existing->refresh();
+                        $status = 'activated';
+                        $statusLabel = 'Diaktifkan';
+                        $updatedCount++;
+                    } else {
+                        $qrCode = $existing;
+                        $status = 'existing';
+                        $statusLabel = 'Sudah aktif';
+                        $unchangedCount++;
+                    }
+                } elseif ($mode === 'deactivate') {
+                    if (! $existing) {
+                        $qrCode = $this->qrCodeService->ensureForTree($tree);
+                        $qrCode->update(['is_active' => false]);
+                        $qrCode->refresh();
+                        $status = 'deactivated';
+                        $statusLabel = 'Dinonaktifkan';
+                        $updatedCount++;
+                    } elseif ($existing->is_active) {
+                        $existing->update(['is_active' => false]);
+                        $qrCode = $existing->refresh();
+                        $status = 'deactivated';
+                        $statusLabel = 'Dinonaktifkan';
+                        $updatedCount++;
+                    } else {
+                        $qrCode = $existing;
+                        $status = 'existing';
+                        $statusLabel = 'Sudah nonaktif';
+                        $unchangedCount++;
+                    }
+                } elseif ($existing && $mode === 'regenerate') {
                     $qrCode = $this->qrCodeService->regenerate($existing);
                     $status = 'regenerated';
                     $statusLabel = 'Diregenerasi';
@@ -262,10 +336,16 @@ class TreeQrCodeController extends Controller
             }
         }
 
-        if ($createdCount > 0 || $regeneratedCount > 0) {
+        if ($createdCount > 0 || $regeneratedCount > 0 || $updatedCount > 0) {
+            $auditAction = match ($mode) {
+                'regenerate' => 'qr_batch_regenerated',
+                'activate' => 'qr_batch_activated',
+                'deactivate' => 'qr_batch_deactivated',
+                default => 'qr_batch_ensured',
+            };
             AuditLog::create([
                 'user_id' => $user?->id,
-                'action' => $mode === 'regenerate' ? 'qr_batch_regenerated' : 'qr_batch_ensured',
+                'action' => $auditAction,
                 'table_name' => 'tree_qr_codes',
                 'record_id' => 'batch',
                 'old_values' => null,
@@ -274,6 +354,7 @@ class TreeQrCodeController extends Controller
                     'total_processed' => count($items),
                     'created' => $createdCount,
                     'regenerated' => $regeneratedCount,
+                    'updated' => $updatedCount,
                     'existing' => $unchangedCount,
                     'failed' => $failedCount,
                 ],
@@ -288,6 +369,7 @@ class TreeQrCodeController extends Controller
                 'total' => count($items),
                 'created' => $createdCount,
                 'regenerated' => $regeneratedCount,
+                'updated' => $updatedCount,
                 'existing' => $unchangedCount,
                 'failed' => $failedCount,
             ],

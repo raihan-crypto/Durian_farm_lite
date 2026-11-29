@@ -42,6 +42,7 @@ class AuthController extends Controller
             ->where(function ($q) {
                 $q->whereNull('approval_status')->orWhere('approval_status', 'approved');
             })
+            ->orderBy('block_code')
             ->orderBy('name')
             ->get();
 
@@ -50,31 +51,21 @@ class AuthController extends Controller
             'blocks' => $blocks,
             'roles' => [
                 [
-                    'value' => 'owner',
-                    'label' => 'Pemilik Kebun (Owner)',
-                    'description' => 'Mendaftarkan kebun, mengelola pohon, dan memantau laporan hasil panen kebun milik Anda.',
-                ],
-                [
-                    'value' => 'tenaga_kerja',
-                    'label' => 'Tenaga Kerja Lapangan',
-                    'description' => 'Melakukan pencatatan pengukuran, aktivitas perawatan, dan panen pada area penugasan.',
-                ],
-                [
-                    'value' => 'pemerintah_desa',
-                    'label' => 'Pemerintah Desa',
-                    'description' => 'Memantau ringkasan wilayah desa dan mengajukan penambahan blok perkebunan.',
+                    'value' => 'petani',
+                    'label' => 'Petani',
+                    'description' => 'Mengelola kebun dalam cakupan akun, pohon durian, aktivitas perawatan, dan laporan hasil panen.',
                 ],
             ],
         ], 'Opsi registrasi berhasil dimuat');
     }
 
     /**
-     * Self-register a new non-privileged user (with optional Owner territory onboarding: Desa, Blok, Kebun).
+     * Self-register a new `petani` user (account-first, with optional initial garden onboarding).
      */
     public function register(RegisterRequest $request): JsonResponse
     {
         $validated = $request->validated();
-        $requestedRole = $validated['role'];
+        $requestedRole = (string) ($validated['role'] ?? 'petani');
 
         $roleModel = $this->resolveRegistrationRole($requestedRole);
         if (! $roleModel) {
@@ -85,7 +76,7 @@ class AuthController extends Controller
         }
 
         // Validate block belongs to selected village when both existing IDs are provided
-        if ($requestedRole === 'owner' && ! empty($validated['block_id']) && ! empty($validated['village_id'])) {
+        if (! empty($validated['block_id']) && ! empty($validated['village_id'])) {
             $existingBlock = Block::find($validated['block_id']);
             if ($existingBlock && $existingBlock->village_id !== $validated['village_id']) {
                 return $this->errorResponse(
@@ -98,10 +89,10 @@ class AuthController extends Controller
 
         $defaultOrgId = Organization::query()->orderBy('created_at')->value('id');
 
-        $result = DB::transaction(function () use ($validated, $requestedRole, $roleModel, $defaultOrgId) {
+        $result = DB::transaction(function () use ($validated, $roleModel, $defaultOrgId) {
             $user = User::create([
                 'organization_id' => $defaultOrgId,
-                'village_id' => $requestedRole === 'pemerintah_desa' ? ($validated['village_id'] ?? null) : null,
+                'village_id' => null,
                 'name' => trim($validated['name']),
                 'email' => strtolower(trim($validated['email'])),
                 'phone' => $validated['phone'] ?? null,
@@ -111,96 +102,83 @@ class AuthController extends Controller
 
             $user->roles()->syncWithoutDetaching([$roleModel->id]);
 
-            $onboarding = null;
+            $owner = Owner::create([
+                'user_id' => $user->id,
+                'owner_type' => $validated['owner_type'] ?? 'individual',
+                'name' => $user->name,
+                'phone' => $user->phone,
+                'address' => $validated['address'] ?? null,
+            ]);
 
-            if ($requestedRole === 'tenaga_kerja') {
-                Farmer::create([
-                    'user_id' => $user->id,
-                    'name' => $user->name,
-                    'phone' => $user->phone,
+            $onboarding = [
+                'owner_id' => $owner->id,
+                'village_id' => null,
+                'block_id' => null,
+                'garden_id' => null,
+            ];
+
+            // Account-first flow (PRD_KEBUN_DAN_WILAYAH §4.1): only create initial territory when garden is explicitly provided
+            if (! empty($validated['garden']['name'])) {
+                // 1. Resolve or create Village
+                if (! empty($validated['village_id'])) {
+                    $village = Village::findOrFail($validated['village_id']);
+                } else {
+                    $villageData = $validated['village'] ?? [];
+                    $village = Village::create([
+                        'name' => trim((string) ($villageData['name'] ?? '')),
+                        'district' => isset($villageData['district']) && trim((string) $villageData['district']) !== ''
+                            ? trim((string) $villageData['district'])
+                            : null,
+                        'regency' => isset($villageData['regency']) && trim((string) $villageData['regency']) !== ''
+                            ? trim((string) $villageData['regency'])
+                            : null,
+                        'province' => isset($villageData['province']) && trim((string) $villageData['province']) !== ''
+                            ? trim((string) $villageData['province'])
+                            : null,
+                    ]);
+                }
+
+                // 2. Resolve or create Block inside Village
+                if (! empty($validated['block_id'])) {
+                    $block = Block::findOrFail($validated['block_id']);
+                } else {
+                    $blockData = $validated['block'] ?? [];
+                    $block = Block::create([
+                        'village_id' => $village->id,
+                        'name' => trim((string) ($blockData['name'] ?? '')),
+                        'area_hectares' => $blockData['area_hectares'] ?? null,
+                        'description' => $blockData['description'] ?? null,
+                        'approval_status' => 'approved',
+                    ]);
+                }
+
+                // 3. Create Garden inside Block
+                $gardenData = $validated['garden'];
+                $garden = Garden::create([
+                    'block_id' => $block->id,
+                    'name' => trim((string) $gardenData['name']),
+                    'ownership_type' => $gardenData['ownership_type'] ?? 'individual',
+                    'area_hectares' => $gardenData['area_hectares'] ?? null,
+                    'address' => $gardenData['address'] ?? ($validated['address'] ?? null),
+                    'description' => $gardenData['description'] ?? null,
                     'status' => 'active',
                 ]);
-            }
 
-            if ($requestedRole === 'owner') {
-                $owner = Owner::create([
-                    'user_id' => $user->id,
-                    'owner_type' => $validated['owner_type'] ?? 'individual',
-                    'name' => $user->name,
-                    'phone' => $user->phone,
-                    'address' => $validated['address'] ?? null,
+                // 4. Link Owner -> Garden ownership (100% active)
+                GardenOwner::create([
+                    'garden_id' => $garden->id,
+                    'owner_id' => $owner->id,
+                    'ownership_percentage' => 100,
+                    'start_date' => Carbon::today()->toDateString(),
+                    'end_date' => null,
                 ]);
 
                 $onboarding = [
                     'owner_id' => $owner->id,
-                    'village_id' => null,
-                    'block_id' => null,
-                    'garden_id' => null,
+                    'village_id' => $village->id,
+                    'block_id' => $block->id,
+                    'garden_id' => $garden->id,
                 ];
-
-                // Account-first flow (PRD_KEBUN_DAN_WILAYAH §4.1): only create initial territory when garden is explicitly provided
-                if (! empty($validated['garden']['name'])) {
-                    // 1. Resolve or create Village
-                    if (! empty($validated['village_id'])) {
-                        $village = Village::findOrFail($validated['village_id']);
-                    } else {
-                        $villageData = $validated['village'] ?? [];
-                        $village = Village::create([
-                            'name' => trim((string) ($villageData['name'] ?? '')),
-                            'district' => isset($villageData['district']) && trim((string) $villageData['district']) !== ''
-                                ? trim((string) $villageData['district'])
-                                : null,
-                            'regency' => isset($villageData['regency']) && trim((string) $villageData['regency']) !== ''
-                                ? trim((string) $villageData['regency'])
-                                : null,
-                            'province' => isset($villageData['province']) && trim((string) $villageData['province']) !== ''
-                                ? trim((string) $villageData['province'])
-                                : null,
-                        ]);
-                    }
-
-                    // 2. Resolve or create Block inside Village
-                    if (! empty($validated['block_id'])) {
-                        $block = Block::findOrFail($validated['block_id']);
-                    } else {
-                        $blockData = $validated['block'] ?? [];
-                        $block = Block::create([
-                            'village_id' => $village->id,
-                            'name' => trim((string) ($blockData['name'] ?? '')),
-                            'area_hectares' => $blockData['area_hectares'] ?? null,
-                            'description' => $blockData['description'] ?? null,
-                            'approval_status' => 'approved',
-                        ]);
-                    }
-
-                    // 3. Create Garden inside Block
-                    $gardenData = $validated['garden'];
-                    $garden = Garden::create([
-                        'block_id' => $block->id,
-                        'name' => trim((string) $gardenData['name']),
-                        'ownership_type' => $gardenData['ownership_type'] ?? 'individual',
-                        'area_hectares' => $gardenData['area_hectares'] ?? null,
-                        'address' => $gardenData['address'] ?? ($validated['address'] ?? null),
-                        'description' => $gardenData['description'] ?? null,
-                        'status' => 'active',
-                    ]);
-
-                    // 4. Link Owner -> Garden ownership (100% active)
-                    GardenOwner::create([
-                        'garden_id' => $garden->id,
-                        'owner_id' => $owner->id,
-                        'ownership_percentage' => 100,
-                        'start_date' => Carbon::today()->toDateString(),
-                        'end_date' => null,
-                    ]);
-
-                    $onboarding = [
-                        'owner_id' => $owner->id,
-                        'village_id' => $village->id,
-                        'block_id' => $block->id,
-                        'garden_id' => $garden->id,
-                    ];
-                }
             }
 
             return [
@@ -238,14 +216,12 @@ class AuthController extends Controller
     }
 
     /**
-     * Resolve the Role model for self-registration with fallback for legacy role names.
+     * Resolve the Role model for self-registration (`petani`, with `owner` alias fallback).
      */
     protected function resolveRegistrationRole(string $requestedRole): ?Role
     {
         $candidates = match ($requestedRole) {
-            'owner' => ['petani', 'owner'],
-            'tenaga_kerja' => ['tenaga_kerja', 'farmer'],
-            'pemerintah_desa' => ['pemerintah_desa'],
+            'petani', 'owner' => ['petani', 'owner'],
             default => [],
         };
 

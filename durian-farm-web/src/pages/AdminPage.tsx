@@ -7,6 +7,7 @@ import { ROUTES } from '../router';
 import type {
   AuditLogItem,
   OrganizationItem,
+  PaginationMeta,
   RoleItem,
   SyncLogItem,
   TrashBinItem,
@@ -18,6 +19,7 @@ import {
   formatDateId,
   formatNumberId,
   formatRoleLabel,
+  isActiveProductRole,
 } from '../utils/format';
 
 export type AdminModuleMode = 'roles' | 'audit' | 'sync' | 'trash';
@@ -54,7 +56,6 @@ function parseRequestedAccessSection(searchQuery?: string): AccessSectionKey | n
 export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps) {
   const { user, roles, permissions } = useAuth();
   const isSuperAdmin = roles.includes('super_admin');
-  const isAdmin = isSuperAdmin || roles.includes('admin');
 
   const canViewUsers =
     isSuperAdmin || permissions.includes('users.view') || permissions.includes('users.manage');
@@ -64,12 +65,11 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
   const canViewRoles = isSuperAdmin || permissions.includes('roles.view');
   const canViewUsage = canViewUsers || canViewOrgs || canViewRoles;
   const canViewSync =
-    isSuperAdmin || permissions.includes('audit.view') || (isAdmin && permissions.includes('sync.access'));
+    isSuperAdmin || permissions.includes('audit.view') || (isSuperAdmin && permissions.includes('sync.access'));
   const canViewAudit = isSuperAdmin || permissions.includes('audit.view');
 
   const moduleMode = resolveAdminModuleMode(fixedMode, searchQuery);
 
-  // Authorized sections within the consolidated "Role & Permission" destination (FR-NAV-13 & Design Spec §9)
   const allowedAccessSections = useMemo<
     Array<{ key: AccessSectionKey; label: string }>
   >(() => {
@@ -104,13 +104,23 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
   }, [moduleMode, searchQuery, resolveValidAccessSection]);
 
   const [users, setUsers] = useState<UserListItem[]>([]);
+  const [usersPagination, setUsersPagination] = useState<PaginationMeta>({
+    current_page: 1,
+    last_page: 1,
+    per_page: 20,
+    total: 0,
+  });
   const [orgs, setOrgs] = useState<OrganizationItem[]>([]);
   const [rolesList, setRolesList] = useState<RoleItem[]>([]);
+  const [expandedRoleId, setExpandedRoleId] = useState<string | null>(null);
   const [syncLogs, setSyncLogs] = useState<SyncLogItem[]>([]);
   const [audits, setAudits] = useState<AuditLogItem[]>([]);
   const [trashData, setTrashData] = useState<TrashBinPayload | null>(null);
 
   const [search, setSearch] = useState('');
+  const [userRoleFilter, setUserRoleFilter] = useState('');
+  const [userStatusFilter, setUserStatusFilter] = useState('');
+  const [usersPage, setUsersPage] = useState(1);
   const [syncStatusFilter, setSyncStatusFilter] = useState('');
   const [trashEntityFilter, setTrashEntityFilter] = useState('');
   const [selectedAudit, setSelectedAudit] = useState<AuditLogItem | null>(null);
@@ -122,8 +132,14 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
   const [newName, setNewName] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newPassword, setNewPassword] = useState('');
-  const [newRoleName, setNewRoleName] = useState('petani');
+  const [newRoleName, setNewRoleName] = useState<'petani' | 'super_admin'>('petani');
   const [savingUser, setSavingUser] = useState(false);
+  const [userFormError, setUserFormError] = useState<string | null>(null);
+
+  // Edit user role modal
+  const [editingRoleUser, setEditingRoleUser] = useState<UserListItem | null>(null);
+  const [editRoleTarget, setEditRoleTarget] = useState<'petani' | 'super_admin'>('petani');
+  const [savingRoleEdit, setSavingRoleEdit] = useState(false);
 
   // Create organization modal
   const [showOrgForm, setShowOrgForm] = useState(false);
@@ -136,6 +152,12 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+
+  // Strictly surface only active product roles (`super_admin` and `petani`)
+  const visibleRolesList = useMemo(
+    () => rolesList.filter((r) => isActiveProductRole(r.name)),
+    [rolesList],
+  );
 
   const loadData = useCallback(
     async (signal?: AbortSignal) => {
@@ -150,7 +172,10 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
               canViewRoles ? apiClient.roles(signal).catch(() => null) : Promise.resolve(null),
             ]);
             if (!signal?.aborted) {
-              if (uRes) setUsers(uRes.items ?? []);
+              if (uRes) {
+                setUsers(uRes.items ?? []);
+                if (uRes.pagination) setUsersPagination(uRes.pagination);
+              }
               if (oRes) setOrgs(oRes.items ?? []);
               if (Array.isArray(rRes)) setRolesList(rRes);
             }
@@ -162,10 +187,24 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
             if (!signal?.aborted) setOrgs(res?.items ?? []);
           } else if (accessSection === 'users' && canViewUsers) {
             const res = await apiClient.users(
-              { search: search.trim() || undefined, per_page: 50 },
+              {
+                search: search.trim() || undefined,
+                role: userRoleFilter || undefined,
+                is_active:
+                  userStatusFilter === 'active'
+                    ? true
+                    : userStatusFilter === 'inactive'
+                      ? false
+                      : undefined,
+                page: usersPage,
+                per_page: 20,
+              },
               signal,
             );
-            if (!signal?.aborted) setUsers(res?.items ?? []);
+            if (!signal?.aborted) {
+              setUsers(res?.items ?? []);
+              if (res?.pagination) setUsersPagination(res.pagination);
+            }
           } else if (accessSection === 'roles' && canViewRoles) {
             const res = await apiClient.roles(signal);
             if (!signal?.aborted) setRolesList(Array.isArray(res) ? res : []);
@@ -196,6 +235,9 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
       moduleMode,
       accessSection,
       search,
+      userRoleFilter,
+      userStatusFilter,
+      usersPage,
       syncStatusFilter,
       trashEntityFilter,
       isSuperAdmin,
@@ -219,10 +261,11 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
   async function handleCreateUser(e: FormEvent) {
     e.preventDefault();
     if (!newName.trim() || !newEmail.trim() || newPassword.length < 8) {
-      setError('Nama, email, dan kata sandi minimal 8 karakter wajib diisi.');
+      setUserFormError('Nama, email, dan kata sandi minimal 8 karakter wajib diisi.');
       return;
     }
     setSavingUser(true);
+    setUserFormError(null);
     setError(null);
     try {
       await apiClient.createUser({
@@ -236,12 +279,35 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
       setNewName('');
       setNewEmail('');
       setNewPassword('');
+      setNewRoleName('petani');
       setFeedback('Pengguna baru berhasil ditambahkan.');
       void loadData();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Gagal membuat akun pengguna.');
+      setUserFormError(err instanceof ApiError ? err.message : 'Gagal membuat akun pengguna.');
     } finally {
       setSavingUser(false);
+    }
+  }
+
+  async function handleSaveUserRole(e: FormEvent) {
+    e.preventDefault();
+    if (!editingRoleUser) return;
+    setSavingRoleEdit(true);
+    setError(null);
+    try {
+      await apiClient.updateUser(editingRoleUser.id, {
+        role_names: [editRoleTarget],
+      });
+      setFeedback(
+        `Peran akun ${editingRoleUser.name} diperbarui menjadi ${formatRoleLabel(editRoleTarget)}.`,
+      );
+      setEditingRoleUser(null);
+      void loadData();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Gagal memperbarui peran pengguna.');
+      setEditingRoleUser(null);
+    } finally {
+      setSavingRoleEdit(false);
     }
   }
 
@@ -368,6 +434,8 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
           : 'Role & Permission';
 
   const activeUsersCount = users.filter((u) => u.is_active !== false).length;
+  const activeSessionRoles = roles.filter((r) => isActiveProductRole(r));
+  const displayedSessionRoles = activeSessionRoles.length > 0 ? activeSessionRoles : roles;
 
   return (
     <AdminLayout
@@ -385,8 +453,8 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
                 : moduleMode === 'sync'
                   ? 'Pemantauan status transaksi sinkronisasi perangkat mobile lapangan.'
                   : moduleMode === 'trash'
-                    ? 'Pusat pemulihan dan pemangkasan data terhapus lunak khusus Super Administrator.'
-                    : 'Administrasi penggunaan akses, organisasi, akun pengguna, serta definisi peran dan izin.'}
+                    ? 'Pusat pemulihan dan pemangkasan data terhapus lunak khusus Super Admin.'
+                    : 'Administrasi penggunaan akses, organisasi, pengguna, serta peran Super Admin dan Petani.'}
             </p>
           </div>
 
@@ -400,16 +468,53 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
                   }
                   className="field-input search-input"
                   value={search}
-                  onChange={(e) => setSearch(e.target.value)}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setUsersPage(1);
+                  }}
                   placeholder="Cari nama atau email…"
                 />
               )}
+
+            {moduleMode === 'roles' && accessSection === 'users' && canViewUsers && (
+              <>
+                <select
+                  aria-label="Filter peran pengguna"
+                  className="field-input filter-select"
+                  value={userRoleFilter}
+                  onChange={(e) => {
+                    setUserRoleFilter(e.target.value);
+                    setUsersPage(1);
+                  }}
+                >
+                  <option value="">Semua Peran</option>
+                  <option value="super_admin">Super Admin</option>
+                  <option value="petani">Petani</option>
+                </select>
+                <select
+                  aria-label="Filter status pengguna"
+                  className="field-input filter-select"
+                  value={userStatusFilter}
+                  onChange={(e) => {
+                    setUserStatusFilter(e.target.value);
+                    setUsersPage(1);
+                  }}
+                >
+                  <option value="">Semua Status</option>
+                  <option value="active">Aktif</option>
+                  <option value="inactive">Nonaktif</option>
+                </select>
+              </>
+            )}
 
             {moduleMode === 'roles' && accessSection === 'users' && canManageUsers && (
               <button
                 type="button"
                 className="btn btn-primary"
-                onClick={() => setShowUserForm(true)}
+                onClick={() => {
+                  setUserFormError(null);
+                  setShowUserForm(true);
+                }}
               >
                 Tambah Pengguna
               </button>
@@ -455,8 +560,8 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
                   <option value="varieties">Varietas Durian</option>
                   <option value="products">Produk Pertanian</option>
                   <option value="categories">Kategori Produk</option>
-                  <option value="owners">Pemilik Kebun</option>
-                  <option value="farmers">Tenaga Kerja</option>
+                  <option value="owners">Profil Petani / Pemilik</option>
+                  <option value="farmers">Penugasan Kebun</option>
                   <option value="users">Pengguna</option>
                 </select>
                 <button
@@ -472,7 +577,7 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
           </div>
         </div>
 
-        {/* Consolidated internal sections ONLY inside Role & Permission (FR-NAV-13 & Design Spec §9) */}
+        {/* Consolidated internal sections ONLY inside Role & Permission (FR-NAV-08) */}
         {moduleMode === 'roles' && allowedAccessSections.length > 0 && (
           <div
             className="tab-strip"
@@ -489,6 +594,9 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
                 onClick={() => {
                   setAccessSection(sec.key);
                   setSearch('');
+                  setUserRoleFilter('');
+                  setUserStatusFilter('');
+                  setUsersPage(1);
                   onNavigate(`${ROUTES.adminRoles}?section=${sec.key}`);
                 }}
               >
@@ -506,13 +614,21 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
         )}
         {error && (
           <div className="alert-box alert-box--error" role="alert" style={{ marginTop: 16 }}>
-            <span className="alert-icon" aria-hidden="true">!</span>
-            <span>{error}</span>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>
+              <span>{error}</span>
+              <button
+                type="button"
+                className="btn btn-secondary btn-compact"
+                onClick={() => void loadData()}
+              >
+                Coba lagi
+              </button>
+            </div>
           </div>
         )}
 
         {loading ? (
-          <p className="text-body text-secondary" style={{ marginTop: 20 }}>
+          <p className="text-body text-secondary" role="status" style={{ marginTop: 20 }}>
             Memuat data…
           </p>
         ) : moduleMode === 'roles' ? (
@@ -527,9 +643,9 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
                 <div className="summary-ledger-cell">
                   <span className="summary-ledger-label">Peran Sesi Saat Ini</span>
                   <span className="summary-ledger-value" style={{ fontSize: '1.125rem' }}>
-                    {roles.length > 0
-                      ? roles.map((r) => formatRoleLabel(r)).join(', ')
-                      : 'Pengguna'}
+                    {displayedSessionRoles.length > 0
+                      ? displayedSessionRoles.map((r) => formatRoleLabel(r)).join(', ')
+                      : 'Petani'}
                   </span>
                 </div>
                 {canViewOrgs && (
@@ -544,16 +660,16 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
                     <span className="summary-ledger-value">
                       {formatNumberId(activeUsersCount)}{' '}
                       <span className="text-sm text-secondary" style={{ fontWeight: 400 }}>
-                        dari {formatNumberId(users.length)}
+                        dari {formatNumberId(usersPagination.total || users.length)}
                       </span>
                     </span>
                   </div>
                 )}
                 {canViewRoles && (
                   <div className="summary-ledger-cell">
-                    <span className="summary-ledger-label">Definisi Peran</span>
+                    <span className="summary-ledger-label">Peran Produk Aktif</span>
                     <span className="summary-ledger-value">
-                      {formatNumberId(rolesList.length)}
+                      {formatNumberId(visibleRolesList.length)}
                     </span>
                   </div>
                 )}
@@ -565,7 +681,7 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
                 <p className="text-sm text-secondary">
                   Akun masuk: <strong>{user?.name || '—'}</strong> ({user?.email || '—'}) •{' '}
                   {isSuperAdmin
-                    ? 'Seluruh izin administrasi aktif (Super Administrator).'
+                    ? 'Seluruh izin administrasi aktif (Super Admin).'
                     : `${formatNumberId(permissions.length)} izin operasional aktif.`}
                 </p>
               </div>
@@ -618,108 +734,269 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
               </div>
             ) : users.length === 0 ? (
               <div className="empty-state" style={{ marginTop: 20 }}>
-                <strong>Belum ada pengguna yang cocok.</strong>
+                <strong>Tidak ada pengguna yang cocok</strong>
+                <p>Ubah kata kunci pencarian atau reset filter peran/status.</p>
+                {(search || userRoleFilter || userStatusFilter) && (
+                  <div style={{ marginTop: 12 }}>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-compact"
+                      onClick={() => {
+                        setSearch('');
+                        setUserRoleFilter('');
+                        setUserStatusFilter('');
+                        setUsersPage(1);
+                      }}
+                    >
+                      Reset filter pengguna
+                    </button>
+                  </div>
+                )}
               </div>
             ) : (
-              <div
-                className="table-wrap"
-                tabIndex={0}
-                role="region"
-                aria-label="Daftar pengguna"
-                style={{ marginTop: 20 }}
-              >
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">Nama</th>
-                      <th scope="col">Email</th>
-                      <th scope="col">Peran</th>
-                      <th scope="col">Status</th>
-                      {canManageUsers && <th scope="col">Aksi</th>}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {users.map((u) => {
-                      const rawRoles = (u.roles ?? []).map((r) =>
-                        typeof r === 'string' ? r : r.name,
-                      );
-                      const isTargetSuper = rawRoles.includes('super_admin');
-                      const roleNames = rawRoles.map((r) => formatRoleLabel(r)).join(', ');
-                      return (
-                        <tr key={u.id}>
-                          <td>
-                            <strong>{u.name}</strong>
-                          </td>
-                          <td>{u.email}</td>
-                          <td>{roleNames || '—'}</td>
-                          <td>
-                            <span
-                              className={
-                                u.is_active !== false
-                                  ? 'status-badge status-badge--success'
-                                  : 'status-badge'
-                              }
-                            >
-                              <span aria-hidden="true">
-                                {u.is_active !== false ? '✓' : '○'}
-                              </span>
-                              <span>{u.is_active !== false ? 'Aktif' : 'Nonaktif'}</span>
-                            </span>
-                          </td>
-                          {canManageUsers && (
+              <>
+                <div
+                  className="table-wrap territory-desktop-table"
+                  tabIndex={0}
+                  role="region"
+                  aria-label="Daftar pengguna"
+                  style={{ marginTop: 20 }}
+                >
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Nama</th>
+                        <th scope="col">Email</th>
+                        <th scope="col">Peran</th>
+                        <th scope="col">Status</th>
+                        {canManageUsers && <th scope="col">Aksi</th>}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {users.map((u) => {
+                        const rawRoles = (u.roles ?? []).map((r) =>
+                          typeof r === 'string' ? r : r.name,
+                        );
+                        const isTargetSuper = rawRoles.includes('super_admin');
+                        const productRolesOnly = rawRoles.filter((r) => isActiveProductRole(r));
+                        const roleLabel =
+                          productRolesOnly.length > 0
+                            ? productRolesOnly.map((r) => formatRoleLabel(r)).join(', ')
+                            : 'Petani';
+                        const isSelf = user?.id === u.id;
+                        return (
+                          <tr key={u.id}>
                             <td>
-                              {(!isTargetSuper || isSuperAdmin) && (
-                                <button
-                                  type="button"
-                                  className="btn btn-secondary btn-compact"
-                                  disabled={busyAction === `user-${u.id}`}
-                                  onClick={() => void handleToggleUserActive(u)}
-                                >
-                                  {u.is_active !== false ? 'Nonaktifkan' : 'Aktifkan'}
-                                </button>
-                              )}
+                              <strong>{u.name}</strong>
                             </td>
-                          )}
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                            <td>{u.email}</td>
+                            <td>
+                              <span
+                                className={
+                                  isTargetSuper
+                                    ? 'status-badge status-badge--info'
+                                    : 'status-badge'
+                                }
+                              >
+                                <span>{roleLabel}</span>
+                              </span>
+                            </td>
+                            <td>
+                              <span
+                                className={
+                                  u.is_active !== false
+                                    ? 'status-badge status-badge--success'
+                                    : 'status-badge'
+                                }
+                              >
+                                <span aria-hidden="true">
+                                  {u.is_active !== false ? '✓' : '○'}
+                                </span>
+                                <span>{u.is_active !== false ? 'Aktif' : 'Nonaktif'}</span>
+                              </span>
+                            </td>
+                            {canManageUsers && (
+                              <td>
+                                <div className="row-actions-split">
+                                  {isSuperAdmin && !isSelf && (
+                                    <button
+                                      type="button"
+                                      className="btn btn-outline btn-compact"
+                                      onClick={() => {
+                                        setEditingRoleUser(u);
+                                        setEditRoleTarget(isTargetSuper ? 'super_admin' : 'petani');
+                                      }}
+                                    >
+                                      Ubah peran
+                                    </button>
+                                  )}
+                                  {(!isTargetSuper || isSuperAdmin) && !isSelf && (
+                                    <button
+                                      type="button"
+                                      className="btn btn-secondary btn-compact"
+                                      disabled={busyAction === `user-${u.id}`}
+                                      onClick={() => void handleToggleUserActive(u)}
+                                    >
+                                      {u.is_active !== false ? 'Nonaktifkan' : 'Aktifkan'}
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+                            )}
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="territory-mobile-list" style={{ marginTop: 16 }}>
+                  {users.map((u) => {
+                    const rawRoles = (u.roles ?? []).map((r) =>
+                      typeof r === 'string' ? r : r.name,
+                    );
+                    const isTargetSuper = rawRoles.includes('super_admin');
+                    const productRolesOnly = rawRoles.filter((r) => isActiveProductRole(r));
+                    const roleLabel =
+                      productRolesOnly.length > 0
+                        ? productRolesOnly.map((r) => formatRoleLabel(r)).join(', ')
+                        : 'Petani';
+                    const isSelf = user?.id === u.id;
+                    return (
+                      <article key={u.id} className="garden-mobile-card">
+                        <div className="garden-mobile-head">
+                          <div>
+                            <h2 className="garden-mobile-title">{u.name}</h2>
+                            <p className="text-sm text-secondary">{u.email}</p>
+                          </div>
+                          <span
+                            className={
+                              u.is_active !== false
+                                ? 'status-badge status-badge--success'
+                                : 'status-badge'
+                            }
+                          >
+                            <span>{u.is_active !== false ? 'Aktif' : 'Nonaktif'}</span>
+                          </span>
+                        </div>
+                        <p className="text-sm text-secondary">Peran: {roleLabel}</p>
+                        {canManageUsers && !isSelf && (!isTargetSuper || isSuperAdmin) && (
+                          <div className="garden-mobile-actions">
+                            {isSuperAdmin && (
+                              <button
+                                type="button"
+                                className="btn btn-secondary"
+                                onClick={() => {
+                                  setEditingRoleUser(u);
+                                  setEditRoleTarget(isTargetSuper ? 'super_admin' : 'petani');
+                                }}
+                              >
+                                Ubah peran
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="btn btn-outline"
+                              disabled={busyAction === `user-${u.id}`}
+                              onClick={() => void handleToggleUserActive(u)}
+                            >
+                              {u.is_active !== false ? 'Nonaktifkan' : 'Aktifkan'}
+                            </button>
+                          </div>
+                        )}
+                      </article>
+                    );
+                  })}
+                </div>
+
+                {usersPagination.last_page > 1 && (
+                  <div className="pagination-bar">
+                    <span className="text-sm text-secondary">
+                      Halaman {usersPagination.current_page} dari {usersPagination.last_page} (
+                      {formatNumberId(usersPagination.total)} pengguna)
+                    </span>
+                    <div className="row-actions">
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        disabled={usersPagination.current_page <= 1}
+                        onClick={() => setUsersPage((p) => Math.max(1, p - 1))}
+                      >
+                        Sebelumnya
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        disabled={usersPagination.current_page >= usersPagination.last_page}
+                        onClick={() => setUsersPage((p) => p + 1)}
+                      >
+                        Berikutnya
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
             )
           ) : !canViewRoles ? (
             <div className="empty-state" style={{ marginTop: 20 }}>
               <strong>Akses ditolak</strong>
               <p>Anda tidak memiliki izin untuk melihat definisi peran dan izin.</p>
             </div>
+          ) : visibleRolesList.length === 0 ? (
+            <div className="empty-state" style={{ marginTop: 20 }}>
+              <strong>Belum ada definisi peran untuk ditampilkan.</strong>
+            </div>
           ) : (
-            <div
-              className="table-wrap"
-              tabIndex={0}
-              role="region"
-              aria-label="Daftar peran dan izin"
-              style={{ marginTop: 20 }}
-            >
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Peran</th>
-                    <th scope="col">Deskripsi</th>
-                    <th scope="col">Jumlah Izin</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rolesList.map((r) => (
-                    <tr key={r.id}>
-                      <td>
-                        <strong>{formatRoleLabel(r.name)}</strong>
-                      </td>
-                      <td>{r.description || '—'}</td>
-                      <td>{formatNumberId(r.permissions?.length ?? 0)} izin</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div style={{ marginTop: 20, display: 'grid', gap: 14 }}>
+              {visibleRolesList.map((r) => {
+                const isExpanded = expandedRoleId === r.id;
+                const permList = r.permissions ?? [];
+                return (
+                  <article key={r.id} className="card-raised" style={{ display: 'grid', gap: 10 }}>
+                    <div className="page-header-row">
+                      <div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                          <strong>{formatRoleLabel(r.name)}</strong>
+                          <span className="inline-code">{r.name}</span>
+                        </div>
+                        <p className="text-sm text-secondary" style={{ marginTop: 4 }}>
+                          {r.name === 'super_admin'
+                            ? 'Administrasi penuh lintas organisasi, pengguna, role/permission, audit, dan pusat data terhapus.'
+                            : 'Mengelola kebun dalam cakupan akun, pohon durian, pengukuran, aktivitas perawatan, dan laporan hasil panen.'}
+                        </p>
+                      </div>
+                      <div className="row-actions">
+                        <span className="status-badge status-badge--info">
+                          <span>{formatNumberId(permList.length)} izin</span>
+                        </span>
+                        {permList.length > 0 && (
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-compact"
+                            aria-expanded={isExpanded}
+                            onClick={() => setExpandedRoleId(isExpanded ? null : r.id)}
+                          >
+                            {isExpanded ? 'Sembunyikan izin' : 'Rincian izin'}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {isExpanded && permList.length > 0 && (
+                      <div className="variety-pills" style={{ marginTop: 4 }}>
+                        {permList.map((p) => {
+                          const permName = typeof p === 'string' ? p : p.name;
+                          return (
+                            <span key={permName} className="status-badge" title={permName}>
+                              <span>{permName}</span>
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
             </div>
           )
         ) : moduleMode === 'sync' ? (
@@ -760,7 +1037,7 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
                           : '—'}
                       </td>
                       <td>
-                        <strong>{log.user?.name ?? 'Petugas'}</strong>
+                        <strong>{log.user?.name ?? 'Petani'}</strong>
                         {log.device_identifier && (
                           <div className="text-sm text-secondary">{log.device_identifier}</div>
                         )}
@@ -800,6 +1077,11 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
             <div className="empty-state" style={{ marginTop: 20 }}>
               <strong>Akses ditolak</strong>
               <p>Anda tidak memiliki izin untuk melihat Audit Log.</p>
+            </div>
+          ) : audits.length === 0 ? (
+            <div className="empty-state" style={{ marginTop: 20 }}>
+              <strong>Belum ada catatan audit</strong>
+              <p>Perubahan data penting, pemulihan, dan operasi QR massal akan tampil di sini.</p>
             </div>
           ) : (
             <div
@@ -848,7 +1130,7 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
         ) : !isSuperAdmin ? (
           <div className="empty-state" style={{ marginTop: 20 }}>
             <strong>Akses ditolak</strong>
-            <p>Pusat Data Terhapus hanya dapat dilihat dan diakses oleh Super Administrator.</p>
+            <p>Pusat Data Terhapus hanya dapat dilihat dan diakses oleh Super Admin.</p>
           </div>
         ) : (
           <div style={{ marginTop: 20, display: 'grid', gap: 16 }}>
@@ -961,13 +1243,22 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
       >
         <h2 id="usr-add-title">Tambah Pengguna</h2>
         <p className="text-sm text-secondary">
-          Perubahan peran menentukan kapabilitas akses portal dan API secara langsung.
+          Pilih peran sesuai cakupan produk: <strong>Petani</strong> untuk pengelolaan kebun sesuai
+          cakupan akun, atau <strong>Super Admin</strong> untuk administrasi sistem menyeluruh.
         </p>
+        {userFormError && (
+          <div className="alert-box alert-box--error" role="alert">
+            <span>{userFormError}</span>
+          </div>
+        )}
         <form onSubmit={handleCreateUser} className="auth-form">
           <div className="field">
-            <label htmlFor="nu-name" className="field-label">
-              Nama Lengkap
-            </label>
+            <div className="field-label-row">
+              <label htmlFor="nu-name" className="field-label">
+                Nama Lengkap
+              </label>
+              <span className="field-required">Wajib</span>
+            </div>
             <input
               id="nu-name"
               type="text"
@@ -979,9 +1270,12 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
             />
           </div>
           <div className="field">
-            <label htmlFor="nu-email" className="field-label">
-              Email
-            </label>
+            <div className="field-label-row">
+              <label htmlFor="nu-email" className="field-label">
+                Email
+              </label>
+              <span className="field-required">Wajib</span>
+            </div>
             <input
               id="nu-email"
               type="email"
@@ -994,9 +1288,12 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
           </div>
           <div className="form-grid-2">
             <div className="field">
-              <label htmlFor="nu-pass" className="field-label">
-                Kata Sandi Awal
-              </label>
+              <div className="field-label-row">
+                <label htmlFor="nu-pass" className="field-label">
+                  Kata Sandi Awal
+                </label>
+                <span className="field-required">Wajib</span>
+              </div>
               <input
                 id="nu-pass"
                 type="password"
@@ -1009,20 +1306,20 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
               />
             </div>
             <div className="field">
-              <label htmlFor="nu-role" className="field-label">
-                Peran
-              </label>
+              <div className="field-label-row">
+                <label htmlFor="nu-role" className="field-label">
+                  Peran Aplikasi
+                </label>
+                <span className="field-required">Wajib</span>
+              </div>
               <select
                 id="nu-role"
                 className="field-input"
                 value={newRoleName}
-                onChange={(e) => setNewRoleName(e.target.value)}
+                onChange={(e) => setNewRoleName(e.target.value as 'petani' | 'super_admin')}
               >
-                <option value="petani">Petani / Pengelola Kebun</option>
-                <option value="tenaga_kerja">Tenaga Kerja Lapangan</option>
-                <option value="pemerintah_desa">Pemerintah Desa</option>
-                <option value="admin">Administrator</option>
-                {isSuperAdmin && <option value="super_admin">Super Administrator</option>}
+                <option value="petani">Petani</option>
+                {isSuperAdmin && <option value="super_admin">Super Admin</option>}
               </select>
             </div>
           </div>
@@ -1043,6 +1340,54 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
       </ModalDialog>
 
       <ModalDialog
+        open={Boolean(editingRoleUser)}
+        titleId="usr-role-edit-title"
+        onClose={() => setEditingRoleUser(null)}
+        busy={savingRoleEdit}
+      >
+        <h2 id="usr-role-edit-title">Ubah Peran Pengguna</h2>
+        <p className="text-sm text-secondary">
+          Akun: <strong>{editingRoleUser?.name}</strong> ({editingRoleUser?.email})
+        </p>
+        <form onSubmit={handleSaveUserRole} className="auth-form">
+          <div className="field">
+            <label htmlFor="er-role" className="field-label">
+              Peran Aplikasi
+            </label>
+            <select
+              id="er-role"
+              className="field-input"
+              value={editRoleTarget}
+              onChange={(e) => setEditRoleTarget(e.target.value as 'petani' | 'super_admin')}
+            >
+              <option value="petani">Petani</option>
+              <option value="super_admin">Super Admin</option>
+            </select>
+          </div>
+          <div className="alert-box alert-box--neutral">
+            <span className="text-sm">
+              {editRoleTarget === 'super_admin'
+                ? 'Perhatian: Super Admin memperoleh hak penuh atas pengguna, master wilayah, audit log, dan pusat data terhapus.'
+                : 'Akun Petani hanya dapat mengakses kebun, pohon, aktivitas, dan panen yang berada dalam cakupan kepemilikan/penugasannya.'}
+            </span>
+          </div>
+          <div className="modal-actions">
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={savingRoleEdit}
+              onClick={() => setEditingRoleUser(null)}
+            >
+              Batal
+            </button>
+            <button type="submit" className="btn btn-primary" disabled={savingRoleEdit}>
+              {savingRoleEdit ? 'Menyimpan…' : 'Simpan peran'}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
+
+      <ModalDialog
         open={showOrgForm}
         titleId="org-add-title"
         onClose={() => setShowOrgForm(false)}
@@ -1052,9 +1397,12 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
         <h2 id="org-add-title">Tambah Organisasi</h2>
         <form onSubmit={handleCreateOrganization} className="auth-form">
           <div className="field">
-            <label htmlFor="no-name" className="field-label">
-              Nama Organisasi
-            </label>
+            <div className="field-label-row">
+              <label htmlFor="no-name" className="field-label">
+                Nama Organisasi
+              </label>
+              <span className="field-required">Wajib</span>
+            </div>
             <input
               id="no-name"
               type="text"

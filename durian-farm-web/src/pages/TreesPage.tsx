@@ -99,7 +99,7 @@ export function TreesPage({ mode, searchQuery, onNavigate }: TreesPageProps) {
     const controller = new AbortController();
     Promise.all([
       apiClient.gardens({ per_page: 100 }, controller.signal).catch(() => null),
-      apiClient.varieties({ per_page: 100 }, controller.signal).catch(() => null),
+      apiClient.treeVarietyOptions(controller.signal).catch(() => null),
       apiClient.trees({ per_page: 100 }, controller.signal).catch(() => null),
     ]).then(([gRes, vRes, tRes]) => {
       if (!controller.signal.aborted) {
@@ -993,7 +993,12 @@ export function TreesPage({ mode, searchQuery, onNavigate }: TreesPageProps) {
           canManage={canManage}
           onClose={() => setQrModalTree(null)}
           onNavigate={onNavigate}
-          onUpdated={() => void loadTrees()}
+          onUpdated={(updatedQr) => {
+            setItems((prev) =>
+              prev.map((t) => (t.id === qrModalTree.id ? { ...t, qr_code: updatedQr } : t)),
+            );
+            setQrModalTree((prev) => (prev ? { ...prev, qr_code: updatedQr } : null));
+          }}
         />
       )}
     </AdminLayout>

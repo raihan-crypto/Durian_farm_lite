@@ -11,6 +11,8 @@
 
 > Dokumen ini menambahkan kebutuhan di atas PRD Kebun dan Wilayah yang sudah ada. Jika ada perbedaan, aturan runtime terverifikasi tetap menjadi baseline sampai perubahan bisnis dan teknis disetujui. Status `DRAFT` menandakan bahwa data referensi wilayah, koordinat Desa/Blok, dan kebijakan pemulihan/purge masih perlu dipastikan.
 
+> Revisi scope terbaru: pembuatan 30 master Blok otomatis per Desa, alur kebun minimum, nomor urut kebun, satuan m², serta menu admin/Petani yang berbeda dijabarkan pada PRD Kebun dan Wilayah serta Design Spec terkait. Ketentuan lama di dokumen ini tidak boleh menampilkan longitude/latitude pada form kebun Petani.
+
 ## 1. Latar Belakang
 
 Pengguna perlu mengenali wilayah dan kebun dari daftar tanpa khawatir salah membuka form edit. Form Desa perlu memakai pilihan wilayah administratif yang konsisten untuk Kabupaten Banyumas. Detail Desa, Blok, dan Kebun perlu menyatukan ringkasan lokasi serta data terkait. Aksi edit dibuat eksplisit melalui tombol **Edit**.
@@ -46,11 +48,10 @@ Semua daftar, detail, peta, aksi tulis, restore, serta agregat mengikuti role, p
 
 | Aktor | Perilaku yang diharapkan |
 |---|---|
-| `petani` / owner | Melihat kebun yang memiliki relasi kepemilikan aktif. Mengelola hanya jika memiliki permission terkait. |
-| `tenaga_kerja` | Melihat kebun/wilayah pada penugasan aktif; tindakan tulis mengikuti permission yang tersedia. |
-| `pemerintah_desa` | Melihat data pada cakupan desanya dan hanya melakukan tindakan yang diizinkan. |
-| `admin` | Mengelola data sesuai permission dan cakupan organisasi/wilayah. Penghapusan menggunakan soft delete; tidak memulihkan data. |
+| `petani` | Melihat dan mengelola kebun dalam cakupan akun sesuai permission. |
 | `super_admin` | Mengakses operasi administrasi sesuai permission, termasuk daftar data terhapus dan pemulihan yang tercatat di audit. Tetap mematuhi validasi, dependency guard, dan pencatatan audit. |
+
+Role aplikasi pada versi ini hanya `super_admin` dan `petani`.
 
 **Catatan:** Matriks akses dan Trash Bin saat ini belum mencakup semua entitas soft-deletable secara seragam. Persyaratan “semua data” adalah target kebijakan; cakupan per entitas harus diinventarisasi dan disetujui sebelum dianggap tersedia.
 
@@ -80,13 +81,14 @@ Detail menampilkan nama/kode Blok, Desa induk, jumlah Kebun di dalam Blok, total
 
 ### 4.4 Tambah dan detail Kebun
 
-`Tambah Kebun → pilih Desa → pilih Blok dari Desa terpilih → isi field kebun → simpan`.
+`Tambah Kebun → pilih Desa → pilih Blok dari Desa terpilih → masukkan nomor kebun atau kosongkan untuk nomor otomatis → isi nama kebun → simpan → Lihat kebun → lengkapi data`.
 
 Detail Kebun memuat:
 
 - Nama dan kode Kebun.
 - Desa dan Blok.
-- Luas jika tersedia, deskripsi, status, serta koordinat/lokasi geografis jika tersedia.
+- Luas dalam meter persegi (m²), patokan/deskripsi lokasi, dan status.
+- Longitude dan latitude tidak diminta atau ditampilkan pada alur Kebun Petani versi ini.
 - Daftar pemilik aktif sesuai izin.
 - Daftar petani yang bertugas sesuai izin.
 - Daftar pohon pada kebun.
@@ -94,6 +96,8 @@ Detail Kebun memuat:
 - Laporan hasil panen kebun.
 
 Tombol **Edit** membuka form perubahan kebun. Menu tambah/edit data terkait hanya muncul jika permission dan fungsi yang sesuai tersedia. Satu form kebun tidak mencampur form pohon, aktivitas, atau panen.
+
+Pembuatan awal hanya meminta Desa, Blok, nomor kebun, dan nama kebun. Nomor manual ditampilkan tiga digit (contoh `27` menjadi `027`); bila kosong, generator memilih nomor otomatis mulai dari 100. Setelah sukses, layar hanya menampilkan pesan singkat dan tombol **Lihat kebun**. Luas dan patokan dilengkapi dari halaman detail agar form awal tidak padat. Master wilayah, termasuk 30 blok yang dibuat otomatis pada setiap Desa, hanya dikelola Super Admin.
 
 ### 4.5 Hapus dan pulihkan
 

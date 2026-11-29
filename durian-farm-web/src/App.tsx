@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AuthProvider, useAuth } from './auth/AuthContext';
-import { WorkspaceShell } from './components/AdminLayout';
+import { AdminLayout, WorkspaceShell } from './components/AdminLayout';
 import { ActivitiesPage } from './pages/ActivitiesPage';
 import { ActorsPage } from './pages/ActorsPage';
 import { AdminPage } from './pages/AdminPage';
@@ -23,8 +23,10 @@ import { VillageDetailPage } from './pages/VillageDetailPage';
 import { VillagesPage } from './pages/VillagesPage';
 import {
   isProtectedWorkspaceRoute,
+  isSuperAdminOnlyRoute,
   parseRoute,
   resolveEffectiveRoute,
+  ROUTES,
   routeToPath,
   type AppRoute,
 } from './router';
@@ -47,8 +49,49 @@ function readCurrentSearch(): string {
 function renderWorkspacePage(
   effectiveRoute: AppRoute,
   searchQuery: string,
+  isSuperAdmin: boolean,
   navigate: (path: string, replace?: boolean) => void,
 ) {
+  if (isSuperAdminOnlyRoute(effectiveRoute) && !isSuperAdmin) {
+    return (
+      <AdminLayout
+        activePage="dashboard"
+        breadcrumbTitle="Akses Ditolak"
+        onNavigate={navigate}
+      >
+        <section className="card" role="alert" aria-labelledby="forbidden-page-title">
+          <span className="status-badge status-badge--error" style={{ justifySelf: 'start' }}>
+            <span aria-hidden="true">!</span>
+            <span>Akses terbatas</span>
+          </span>
+          <h1 id="forbidden-page-title" className="page-title" style={{ marginTop: 10 }}>
+            Halaman ini hanya untuk Super Admin
+          </h1>
+          <p className="text-body text-secondary" style={{ marginTop: 6, maxWidth: '60ch' }}>
+            Pengelolaan master Desa, Blok, Petani, Varietas Durian, dan administrasi sistem hanya
+            tersedia bagi Super Admin. Silakan kembali ke Dashboard atau Kebun Saya.
+          </p>
+          <div className="row-actions" style={{ marginTop: 18 }}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => navigate(ROUTES.dashboard)}
+            >
+              Kembali ke Dashboard
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => navigate(ROUTES.gardens)}
+            >
+              Buka Kebun Saya
+            </button>
+          </div>
+        </section>
+      </AdminLayout>
+    );
+  }
+
   switch (effectiveRoute.page) {
     case 'dashboard':
       return <DashboardPage onNavigate={navigate} />;
@@ -63,7 +106,13 @@ function renderWorkspacePage(
     case 'gardens':
       return <GardensPage onNavigate={navigate} />;
     case 'gardenDetail':
-      return <GardenDetailPage gardenId={effectiveRoute.gardenId} onNavigate={navigate} />;
+      return (
+        <GardenDetailPage
+          gardenId={effectiveRoute.gardenId}
+          searchQuery={searchQuery}
+          onNavigate={navigate}
+        />
+      );
     case 'trees':
       return <TreesPage mode="trees" searchQuery={searchQuery} onNavigate={navigate} />;
     case 'treeMeasurements':
@@ -125,7 +174,8 @@ function renderWorkspacePage(
 }
 
 function AppRouter() {
-  const { user, loading } = useAuth();
+  const { user, roles, loading } = useAuth();
+  const isSuperAdmin = roles.includes('super_admin');
   const [route, setRoute] = useState<AppRoute>(readCurrentRoute);
   const [searchQuery, setSearchQuery] = useState<string>(readCurrentSearch);
 
@@ -166,7 +216,7 @@ function AppRouter() {
       return;
     }
     if (route.page === 'legacyWorkers' && Boolean(user)) {
-      navigate('/actors?type=tenaga_kerja', true);
+      navigate(ROUTES.actors, true);
       return;
     }
     const desiredPath = routeToPath(effectiveRoute);
@@ -209,7 +259,7 @@ function AppRouter() {
   // Persistent WorkspaceShell stays mounted across all authenticated route changes
   return (
     <WorkspaceShell onNavigate={navigate}>
-      {renderWorkspacePage(effectiveRoute, searchQuery, navigate)}
+      {renderWorkspacePage(effectiveRoute, searchQuery, isSuperAdmin, navigate)}
     </WorkspaceShell>
   );
 }

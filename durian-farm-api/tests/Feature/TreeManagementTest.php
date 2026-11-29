@@ -326,7 +326,7 @@ class TreeManagementTest extends TestCase
             'status' => 'active',
         ]);
 
-        $farmerRole = Role::where('name', 'farmer')->firstOrFail();
+        $farmerRole = Role::where('name', 'tenaga_kerja')->firstOrFail();
         $farmerUser = User::create([
             'name' => 'Petani Kebun A',
             'email' => 'petani.tree@durianfarm.test',
@@ -380,7 +380,7 @@ class TreeManagementTest extends TestCase
         ]);
 
         // Owner-only user without link is denied by default (sees 0 trees)
-        $ownerRole = Role::where('name', 'owner')->firstOrFail();
+        $ownerRole = Role::where('name', 'petani')->firstOrFail();
         $ownerUser = User::create([
             'name' => 'Pemilik Belum Terhubung',
             'email' => 'owner.unlinked@durianfarm.test',

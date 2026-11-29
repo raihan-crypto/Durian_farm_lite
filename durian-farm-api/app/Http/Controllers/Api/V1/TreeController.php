@@ -84,9 +84,30 @@ class TreeController extends Controller
             $search = $request->string('search')->toString();
             $query->where(function (Builder $q) use ($search) {
                 $q->where('trees.tree_code', 'like', "%{$search}%")
+                    ->orWhere('trees.tree_identity_number', 'like', "%{$search}%")
                     ->orWhere('trees.tree_name', 'like', "%{$search}%")
                     ->orWhere('trees.notes', 'like', "%{$search}%");
             });
+        }
+
+        // Compute QR status summary on current territory/search scope before qr_status narrowing
+        $summaryBase = clone $query;
+        $qrSummary = [
+            'total_scoped' => (clone $summaryBase)->count(),
+            'active' => (clone $summaryBase)->whereHas('qrCode', fn (Builder $q) => $q->where('is_active', true))->count(),
+            'inactive' => (clone $summaryBase)->whereHas('qrCode', fn (Builder $q) => $q->where('is_active', false))->count(),
+            'missing' => (clone $summaryBase)->whereDoesntHave('qrCode')->count(),
+        ];
+
+        if ($request->filled('qr_status')) {
+            $qrStatus = strtolower($request->string('qr_status')->toString());
+            if ($qrStatus === 'active') {
+                $query->whereHas('qrCode', fn (Builder $q) => $q->where('is_active', true));
+            } elseif ($qrStatus === 'inactive') {
+                $query->whereHas('qrCode', fn (Builder $q) => $q->where('is_active', false));
+            } elseif ($qrStatus === 'missing') {
+                $query->whereDoesntHave('qrCode');
+            }
         }
 
         $sortBy = $request->string('sort_by', 'tree_code')->toString();
@@ -106,6 +127,7 @@ class TreeController extends Controller
                 'per_page' => $trees->perPage(),
                 'total' => $trees->total(),
             ],
+            'qr_summary' => $qrSummary,
         ], 'Daftar pohon durian berhasil dimuat');
     }
 

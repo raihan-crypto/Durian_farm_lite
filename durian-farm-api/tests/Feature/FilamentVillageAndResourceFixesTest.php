@@ -179,6 +179,7 @@ class FilamentVillageAndResourceFixesTest extends TestCase
             'regency' => 'Kabupaten Banyumas',
             'province' => 'Jawa Tengah',
         ]);
+        Block::withTrashed()->where('village_id', $emptyVillage->id)->forceDelete();
 
         $emptyVillage->delete();
 

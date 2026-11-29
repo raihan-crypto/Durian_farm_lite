@@ -49,7 +49,9 @@ export interface RegisterPayload extends LoginPayload {
   } | null;
 }
 
-export type SelfRegisterRole = 'owner' | 'tenaga_kerja' | 'pemerintah_desa';
+export type ProductRoleName = 'super_admin' | 'petani';
+
+export type SelfRegisterRole = 'petani' | 'owner';
 
 export interface RegistrationRoleOption {
   value: SelfRegisterRole;
@@ -240,6 +242,7 @@ export interface GardenItem {
   name: string;
   garden_code?: string | null;
   status: string;
+  area_m2?: number | null;
   area_hectares?: number | null;
   address?: string | null;
   latitude?: number | null;
@@ -571,6 +574,17 @@ export interface TreeMeasurementItem {
   recorder?: { id: string; name: string } | null;
 }
 
+export interface TreeQrSummary {
+  total_scoped: number;
+  active: number;
+  inactive: number;
+  missing: number;
+}
+
+export interface TreePaginatedResponse extends PaginatedResponse<TreeItem> {
+  qr_summary?: TreeQrSummary;
+}
+
 export interface TreeQrCodeItem {
   id: string;
   tree_id: string;
@@ -585,6 +599,7 @@ export interface TreeQrCodeItem {
     svg?: string;
     png?: string;
   };
+  svg?: string | null;
   generated_at?: string | null;
 }
 
@@ -592,6 +607,8 @@ export interface QrPublicFieldsMeta {
   available_fields: string[];
   default_fields: string[];
 }
+
+export type BatchQrMode = 'ensure' | 'regenerate' | 'activate' | 'deactivate';
 
 export interface BatchQrItemResult {
   tree_id: string;
@@ -604,18 +621,19 @@ export interface BatchQrItemResult {
   village_name?: string | null;
   is_active: boolean;
   public_url?: string | null;
-  status: 'created' | 'regenerated' | 'existing' | 'failed';
+  status: 'created' | 'regenerated' | 'activated' | 'deactivated' | 'existing' | 'failed';
   status_label: string;
   error?: string | null;
   svg?: string | null;
 }
 
 export interface BatchQrResponse {
-  mode: 'ensure' | 'regenerate';
+  mode: BatchQrMode;
   summary: {
     total: number;
     created: number;
     regenerated: number;
+    updated?: number;
     existing: number;
     failed: number;
   };
@@ -834,6 +852,14 @@ export interface AuditLogItem {
   created_at?: string | null;
   old_values?: Record<string, unknown> | null;
   new_values?: Record<string, unknown> | null;
+}
+
+export interface SyncBootstrapPayload {
+  server_time: string;
+  gardens?: Array<{ id: string; name: string }>;
+  trees?: Array<{ id: string; garden_id: string }>;
+  harvest_seasons?: Array<{ id: string }>;
+  harvest_sessions?: Array<{ id: string }>;
 }
 
 export interface SyncLogItem {

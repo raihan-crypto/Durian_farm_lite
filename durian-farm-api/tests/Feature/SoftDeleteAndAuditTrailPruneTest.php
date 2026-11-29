@@ -33,6 +33,7 @@ class SoftDeleteAndAuditTrailPruneTest extends TestCase
             'regency' => 'Sukabumi',
             'province' => 'Jawa Barat',
         ]);
+        Block::withTrashed()->where('village_id', $village->id)->forceDelete();
         $village->delete();
 
         // Simulate soft deleted 45 days ago
@@ -141,6 +142,7 @@ class SoftDeleteAndAuditTrailPruneTest extends TestCase
             'regency' => 'Sukabumi',
             'province' => 'Jawa Barat',
         ]);
+        Block::withTrashed()->where('village_id', $village->id)->forceDelete();
         $village->delete();
         $village->deleted_at = Carbon::now()->subDays(50);
         $village->save();

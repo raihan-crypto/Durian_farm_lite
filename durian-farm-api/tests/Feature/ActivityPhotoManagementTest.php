@@ -138,7 +138,7 @@ class ActivityPhotoManagementTest extends TestCase
     {
         Storage::fake('public');
 
-        $farmerRole = Role::where('name', 'farmer')->firstOrFail();
+        $farmerRole = Role::where('name', 'tenaga_kerja')->firstOrFail();
         $farmerUser = User::create([
             'name' => 'Petani Foto A',
             'email' => 'petani.foto@durianfarm.test',

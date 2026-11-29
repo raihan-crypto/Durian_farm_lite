@@ -3,27 +3,33 @@ import { apiClient, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { AdminLayout } from '../components/AdminLayout';
 import { ModalDialog } from '../components/ModalDialog';
-import {
-  parseCoordinatePair,
-  TerritoryLocationCard,
-} from '../components/TerritoryLocationCard';
+import { PetaniGardenDashboard } from '../components/PetaniGardenDashboard';
+import { TerritoryLocationCard } from '../components/TerritoryLocationCard';
 import { TreeStatusBadge } from '../components/TreeStatusBadge';
 import { ROUTES } from '../router';
 import type {
   ActivityRecordItem,
-  BlockItem,
   FarmerItem,
   GardenItem,
   GardenTreeItem,
   HarvestRecordItem,
   HarvestSummaryPayload,
   OwnerItem,
-  VillageItem,
+  RegistrationBlockOption,
+  RegistrationVillageOption,
 } from '../types/api';
-import { formatDateId, formatDecimalId, formatNumberId } from '../utils/format';
+import {
+  formatAreaM2,
+  formatDateId,
+  formatDecimalId,
+  formatGardenNumber,
+  formatNumberId,
+  resolveAreaM2,
+} from '../utils/format';
 
 interface GardenDetailPageProps {
   gardenId: string;
+  searchQuery?: string;
   onNavigate: (path: string) => void;
 }
 
@@ -127,7 +133,21 @@ function normalizeGardenActivity(
   };
 }
 
-export function GardenDetailPage({ gardenId, onNavigate }: GardenDetailPageProps) {
+export function GardenDetailPage({ gardenId, searchQuery, onNavigate }: GardenDetailPageProps) {
+  const { roles } = useAuth();
+  if (!roles.includes('super_admin')) {
+    return (
+      <PetaniGardenDashboard
+        gardenId={gardenId}
+        searchQuery={searchQuery}
+        onNavigate={onNavigate}
+      />
+    );
+  }
+  return <SuperAdminGardenDetailView gardenId={gardenId} onNavigate={onNavigate} />;
+}
+
+function SuperAdminGardenDetailView({ gardenId, onNavigate }: GardenDetailPageProps) {
   const { roles, permissions } = useAuth();
   const isSuperAdmin = roles.includes('super_admin');
   const canManage =
@@ -143,10 +163,11 @@ export function GardenDetailPage({ gardenId, onNavigate }: GardenDetailPageProps
     isSuperAdmin || (permissions.includes('harvest.view') && permissions.includes('reports.view')) || permissions.includes('reports.view');
 
   const nameRef = useRef<HTMLInputElement>(null);
+  const areaRef = useRef<HTMLInputElement>(null);
 
   const [garden, setGarden] = useState<GardenItem | null>(null);
-  const [villages, setVillages] = useState<VillageItem[]>([]);
-  const [blocks, setBlocks] = useState<BlockItem[]>([]);
+  const [villages, setVillages] = useState<RegistrationVillageOption[]>([]);
+  const [blocks, setBlocks] = useState<RegistrationBlockOption[]>([]);
   const [territoryOptionsError, setTerritoryOptionsError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -172,16 +193,16 @@ export function GardenDetailPage({ gardenId, onNavigate }: GardenDetailPageProps
   const [loadingHarvest, setLoadingHarvest] = useState(false);
   const [harvestError, setHarvestError] = useState<string | null>(null);
 
-  // Edit modal state (Desa -> Blok -> Kebun)
+  // Edit / Lengkapi data kebun modal state (Desa -> Blok -> Kebun, Luas m², Patokan/Deskripsi)
   const [showEdit, setShowEdit] = useState(false);
+  const [editModeLabel, setEditModeLabel] = useState<'edit' | 'complete'>('edit');
   const [editVillageId, setEditVillageId] = useState('');
   const [blockId, setBlockId] = useState('');
   const [editResetNotice, setEditResetNotice] = useState<string | null>(null);
   const [name, setName] = useState('');
-  const [areaHectares, setAreaHectares] = useState('');
+  const [gardenNumber, setGardenNumber] = useState('');
+  const [areaM2, setAreaM2] = useState('');
   const [address, setAddress] = useState('');
-  const [latitude, setLatitude] = useState('');
-  const [longitude, setLongitude] = useState('');
   const [description, setDescription] = useState('');
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -261,13 +282,10 @@ export function GardenDetailPage({ gardenId, onNavigate }: GardenDetailPageProps
   const loadTerritoryOptions = useCallback(async (signal?: AbortSignal) => {
     setTerritoryOptionsError(null);
     try {
-      const [vRes, bRes] = await Promise.all([
-        apiClient.villages({ per_page: 100 }, signal),
-        apiClient.blocks({ per_page: 100 }, signal),
-      ]);
+      const res = await apiClient.registrationOptions(signal);
       if (!signal?.aborted) {
-        setVillages(vRes?.items ?? []);
-        setBlocks(bRes?.items ?? []);
+        setVillages(res?.villages ?? []);
+        setBlocks(res?.blocks ?? []);
       }
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') {
@@ -449,25 +467,32 @@ export function GardenDetailPage({ gardenId, onNavigate }: GardenDetailPageProps
     [blocks, editVillageId],
   );
 
-  function openEditModal() {
+  function openEditModal(mode: 'edit' | 'complete' = 'edit') {
     if (!garden) return;
     const parentVillageId =
       garden.block?.village_id ??
       garden.block?.village?.id ??
       blocks.find((b) => b.id === garden.block_id)?.village_id ??
       '';
+    const currentAreaM2 = resolveAreaM2(garden.area_m2, garden.area_hectares);
+    setEditModeLabel(mode);
     setEditVillageId(parentVillageId);
     setBlockId(garden.block_id);
     setEditResetNotice(null);
     setName(garden.name);
-    setAreaHectares(garden.area_hectares != null ? String(garden.area_hectares) : '');
+    setGardenNumber(garden.garden_code ? formatGardenNumber(garden.garden_code) : '');
+    setAreaM2(currentAreaM2 != null ? String(currentAreaM2) : '');
     setAddress(garden.address ?? '');
-    setLatitude(garden.latitude != null ? String(garden.latitude) : '');
-    setLongitude(garden.longitude != null ? String(garden.longitude) : '');
     setDescription(garden.description ?? '');
     setFormError(null);
     setShowEdit(true);
-    setTimeout(() => nameRef.current?.focus(), 0);
+    setTimeout(() => {
+      if (mode === 'complete') {
+        areaRef.current?.focus();
+      } else {
+        nameRef.current?.focus();
+      }
+    }, 0);
   }
 
   async function handleSaveEdit(e: FormEvent) {
@@ -487,19 +512,15 @@ export function GardenDetailPage({ gardenId, onNavigate }: GardenDetailPageProps
       return;
     }
 
-    const hasLat = latitude.trim().length > 0;
-    const hasLng = longitude.trim().length > 0;
-    let parsedCoords: { lat: number; lng: number } | null = null;
-    if (hasLat || hasLng) {
-      if (!hasLat || !hasLng) {
-        setFormError('Isi Latitude dan Longitude secara berpasangan, atau kosongkan keduanya.');
-        return;
-      }
-      parsedCoords = parseCoordinatePair(latitude, longitude);
-      if (!parsedCoords) {
-        setFormError('Koordinat tidak valid. Latitude harus -90..90 dan Longitude -180..180.');
-        return;
-      }
+    const trimmedNum = gardenNumber.trim();
+    if (trimmedNum && (!/^\d{1,3}$/.test(trimmedNum) || Number.parseInt(trimmedNum, 10) < 1)) {
+      setFormError('Nomor kebun harus berupa angka 1 sampai 999.');
+      return;
+    }
+
+    if (areaM2.trim() && (Number.isNaN(Number(areaM2)) || Number(areaM2) < 0)) {
+      setFormError('Luas kebun (m²) harus berupa angka nol atau lebih.');
+      return;
     }
 
     setSaving(true);
@@ -508,10 +529,9 @@ export function GardenDetailPage({ gardenId, onNavigate }: GardenDetailPageProps
       await apiClient.updateGarden(garden.id, {
         block_id: blockId,
         name: name.trim(),
-        area_hectares: areaHectares.trim() ? Number(areaHectares) : null,
+        garden_code: trimmedNum ? formatGardenNumber(trimmedNum) : null,
+        area_m2: areaM2.trim() ? Number(areaM2) : null,
         address: address.trim() || undefined,
-        latitude: parsedCoords ? parsedCoords.lat : null,
-        longitude: parsedCoords ? parsedCoords.lng : null,
         description: description.trim() || undefined,
       });
       setShowEdit(false);
@@ -615,46 +635,76 @@ export function GardenDetailPage({ gardenId, onNavigate }: GardenDetailPageProps
         </div>
       ) : garden ? (
         <>
-          {/* 1. Identitas Inti & Peta Lokasi Kebun */}
+          {/* 1. Identitas Inti & Pelengkapan Data Kebun */}
           <section className="card" aria-labelledby="garden-detail-title">
             <nav className="breadcrumb-trail" aria-label="Jejak wilayah">
-              <button
-                type="button"
-                className="breadcrumb-link"
-                onClick={() => onNavigate(ROUTES.villages)}
-              >
-                Desa
-              </button>
-              {garden.block?.village && (
+              {isSuperAdmin ? (
                 <>
-                  <span aria-hidden="true">→</span>
                   <button
                     type="button"
                     className="breadcrumb-link"
-                    onClick={() =>
-                      onNavigate(
-                        ROUTES.villageDetail(garden.block?.village_id || garden.block?.village?.id || ''),
-                      )
-                    }
+                    onClick={() => onNavigate(ROUTES.villages)}
                   >
-                    {garden.block.village.name}
+                    Desa
                   </button>
-                </>
-              )}
-              {garden.block && (
-                <>
+                  {garden.block?.village && (
+                    <>
+                      <span aria-hidden="true">→</span>
+                      <button
+                        type="button"
+                        className="breadcrumb-link"
+                        onClick={() =>
+                          onNavigate(
+                            ROUTES.villageDetail(
+                              garden.block?.village_id || garden.block?.village?.id || '',
+                            ),
+                          )
+                        }
+                      >
+                        {garden.block.village.name}
+                      </button>
+                    </>
+                  )}
+                  {garden.block && (
+                    <>
+                      <span aria-hidden="true">→</span>
+                      <button
+                        type="button"
+                        className="breadcrumb-link"
+                        onClick={() => onNavigate(ROUTES.blockDetail(garden.block_id))}
+                      >
+                        {garden.block.name}
+                      </button>
+                    </>
+                  )}
                   <span aria-hidden="true">→</span>
+                  <span>{garden.name}</span>
+                </>
+              ) : (
+                <>
                   <button
                     type="button"
                     className="breadcrumb-link"
-                    onClick={() => onNavigate(ROUTES.blockDetail(garden.block_id))}
+                    onClick={() => onNavigate(ROUTES.gardens)}
                   >
-                    {garden.block.name}
+                    Kebun Saya
                   </button>
+                  {garden.block?.village && (
+                    <>
+                      <span aria-hidden="true">→</span>
+                      <span>{garden.block.village.name}</span>
+                    </>
+                  )}
+                  {garden.block && (
+                    <>
+                      <span aria-hidden="true">→</span>
+                      <span>{garden.block.name}</span>
+                    </>
+                  )}
+                  <span aria-hidden="true">→</span>
+                  <span>{garden.name}</span>
                 </>
               )}
-              <span aria-hidden="true">→</span>
-              <span>{garden.name}</span>
             </nav>
 
             <div className="page-header-row">
@@ -673,13 +723,19 @@ export function GardenDetailPage({ gardenId, onNavigate }: GardenDetailPageProps
                   {garden.name}
                 </h1>
                 {garden.garden_code && (
-                  <p className="text-sm text-secondary">Kode kebun: {garden.garden_code}</p>
+                  <p className="text-sm text-secondary">
+                    Nomor kebun: <strong>{formatGardenNumber(garden.garden_code)}</strong>
+                  </p>
                 )}
               </div>
 
               {canManage && (
                 <div className="row-actions">
-                  <button type="button" className="btn btn-secondary" onClick={openEditModal}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => openEditModal('edit')}
+                  >
                     Edit
                   </button>
                   <button
@@ -693,18 +749,52 @@ export function GardenDetailPage({ gardenId, onNavigate }: GardenDetailPageProps
               )}
             </div>
 
+            {canManage &&
+              (resolveAreaM2(garden.area_m2, garden.area_hectares) == null ||
+                (!garden.address && !garden.description)) && (
+                <div
+                  className="alert-box alert-box--info"
+                  role="status"
+                  style={{
+                    marginTop: 16,
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <div>
+                    <strong>Lengkapi data kebun</strong>
+                    <div className="text-sm text-secondary">
+                      Tambahkan luas kebun (m²) serta patokan atau deskripsi lokasi agar catatan
+                      kebun lebih lengkap.
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-compact"
+                    onClick={() => openEditModal('complete')}
+                  >
+                    Lengkapi data kebun
+                  </button>
+                </div>
+              )}
+
             <div className="meta-grid" style={{ marginTop: 20 }}>
               <div className="meta-tile">
                 <span className="meta-tile-label">Desa &amp; Blok</span>
                 {garden.block ? (
-                  <button
-                    type="button"
-                    className="table-primary-link"
-                    style={{ textAlign: 'left', justifySelf: 'start' }}
-                    onClick={() => onNavigate(ROUTES.blockDetail(garden.block_id))}
-                  >
-                    {garden.block.name}
-                  </button>
+                  isSuperAdmin ? (
+                    <button
+                      type="button"
+                      className="table-primary-link"
+                      style={{ textAlign: 'left', justifySelf: 'start' }}
+                      onClick={() => onNavigate(ROUTES.blockDetail(garden.block_id))}
+                    >
+                      {garden.block.name}
+                    </button>
+                  ) : (
+                    <span className="meta-tile-value">{garden.block.name}</span>
+                  )
                 ) : (
                   <span className="meta-tile-value">Belum tersedia</span>
                 )}
@@ -716,9 +806,7 @@ export function GardenDetailPage({ gardenId, onNavigate }: GardenDetailPageProps
               <div className="meta-tile">
                 <span className="meta-tile-label">Luas Kebun</span>
                 <span className="meta-tile-value">
-                  {garden.area_hectares != null
-                    ? `${formatDecimalId(garden.area_hectares)} Ha`
-                    : 'Belum tersedia'}
+                  {formatAreaM2(garden.area_m2, garden.area_hectares, 'Belum tercatat')}
                 </span>
               </div>
 
@@ -739,26 +827,45 @@ export function GardenDetailPage({ gardenId, onNavigate }: GardenDetailPageProps
               </div>
             </div>
 
-            {garden.description && (
-              <div className="card-raised" style={{ marginTop: 16 }}>
-                <p className="text-sm text-secondary">
-                  <strong>Keterangan:</strong> {garden.description}
+            {isSuperAdmin ? (
+              <>
+                {garden.description && (
+                  <div className="card-raised" style={{ marginTop: 16 }}>
+                    <p className="text-sm text-secondary">
+                      <strong>Deskripsi:</strong> {garden.description}
+                    </p>
+                  </div>
+                )}
+
+                <TerritoryLocationCard
+                  heading="Lokasi & Peta Kebun"
+                  administrativeText={administrativeText}
+                  addressText={garden.address}
+                  latitude={garden.latitude}
+                  longitude={garden.longitude}
+                  fallbackLatitude={garden.block?.latitude ?? garden.block?.village?.latitude}
+                  fallbackLongitude={garden.block?.longitude ?? garden.block?.village?.longitude}
+                  fallbackLabel={
+                    garden.block?.latitude != null ? 'Perkiraan lokasi Blok' : 'Perkiraan lokasi Desa'
+                  }
+                />
+              </>
+            ) : (
+              <div className="card-raised" style={{ marginTop: 16, display: 'grid', gap: 6 }}>
+                <p className="text-sm">
+                  <strong>Patokan / Lokasi:</strong>{' '}
+                  <span className="text-secondary">
+                    {garden.address || 'Belum diisi'}
+                  </span>
+                </p>
+                <p className="text-sm">
+                  <strong>Deskripsi kebun:</strong>{' '}
+                  <span className="text-secondary">
+                    {garden.description || 'Belum diisi'}
+                  </span>
                 </p>
               </div>
             )}
-
-            <TerritoryLocationCard
-              heading="Lokasi & Peta Kebun"
-              administrativeText={administrativeText}
-              addressText={garden.address}
-              latitude={garden.latitude}
-              longitude={garden.longitude}
-              fallbackLatitude={garden.block?.latitude ?? garden.block?.village?.latitude}
-              fallbackLongitude={garden.block?.longitude ?? garden.block?.village?.longitude}
-              fallbackLabel={
-                garden.block?.latitude != null ? 'Perkiraan lokasi Blok' : 'Perkiraan lokasi Desa'
-              }
-            />
           </section>
 
           {/* 2. Bagian Terstruktur dengan Tab Editorial (Tanpa Overload Satu Layar) */}
@@ -1224,11 +1331,11 @@ export function GardenDetailPage({ gardenId, onNavigate }: GardenDetailPageProps
                 <div className="page-header-row">
                   <div>
                     <h2 id="garden-relations-heading" className="panel-heading">
-                      Kepemilikan &amp; Penugasan Tenaga Kerja
+                      Kepemilikan &amp; Cakupan Petani
                     </h2>
                     <p className="panel-sub">
-                      Hubungan pemilik aktif (maks. total 100%) dan petugas lapangan yang ditugaskan
-                      di kebun ini.
+                      Hubungan pemilik aktif (maks. total 100%) dan cakupan Petani yang bertugas di
+                      kebun ini.
                     </p>
                   </div>
                   <div className="row-actions">
@@ -1257,7 +1364,7 @@ export function GardenDetailPage({ gardenId, onNavigate }: GardenDetailPageProps
                           setShowAssignFarmer(true);
                         }}
                       >
-                        + Tugaskan tenaga kerja
+                        + Tugaskan petani
                       </button>
                     )}
                   </div>
@@ -1311,17 +1418,17 @@ export function GardenDetailPage({ gardenId, onNavigate }: GardenDetailPageProps
                   </div>
 
                   <div className="card-raised">
-                    <strong className="text-sm">Tenaga Kerja Kebun</strong>
+                    <strong className="text-sm">Petani Bertugas di Kebun</strong>
                     {(garden.farmer_assignments ?? []).length === 0 ? (
                       <p className="text-sm text-secondary" style={{ marginTop: 6 }}>
-                        Belum ada penugasan tenaga kerja langsung pada kebun ini.
+                        Belum ada penugasan petani langsung pada kebun ini.
                       </p>
                     ) : (
                       <ul className="status-list" style={{ marginTop: 10 }}>
                         {(garden.farmer_assignments ?? []).map((fa) => (
                           <li key={fa.id} className="status-row">
                             <div>
-                              <strong>{fa.farmer?.name ?? 'Tenaga Kerja'}</strong>
+                              <strong>{fa.farmer?.name ?? 'Petani'}</strong>
                               <div className="text-sm text-secondary">
                                 Mulai:{' '}
                                 {fa.assignment_date ? formatDateId(fa.assignment_date) : '-'} •{' '}
@@ -1335,7 +1442,7 @@ export function GardenDetailPage({ gardenId, onNavigate }: GardenDetailPageProps
                                 onClick={async () => {
                                   try {
                                     await apiClient.removeGardenFarmer(garden.id, fa.id);
-                                    setFeedback('Penugasan tenaga kerja dilepas.');
+                                    setFeedback('Penugasan petani dilepas.');
                                     void loadDetail();
                                   } catch (err) {
                                     setError(
@@ -1368,7 +1475,9 @@ export function GardenDetailPage({ gardenId, onNavigate }: GardenDetailPageProps
         busy={saving}
         wide
       >
-        <h2 id="detail-edit-title">Edit Kebun</h2>
+        <h2 id="detail-edit-title">
+          {editModeLabel === 'complete' ? 'Lengkapi Data Kebun' : 'Edit Kebun'}
+        </h2>
         {territoryOptionsError && (
           <div
             className="alert-box alert-box--error"
@@ -1477,49 +1586,73 @@ export function GardenDetailPage({ gardenId, onNavigate }: GardenDetailPageProps
             </div>
           </div>
 
-          <div className="field">
-            <div className="field-label-row">
-              <label htmlFor="gd-name" className="field-label">
-                Nama Kebun
-              </label>
-              <span className="field-required">Wajib</span>
+          <div className="form-grid-2">
+            <div className="field">
+              <div className="field-label-row">
+                <label htmlFor="gd-name" className="field-label">
+                  Nama Kebun
+                </label>
+                <span className="field-required">Wajib</span>
+              </div>
+              <input
+                ref={nameRef}
+                id="gd-name"
+                type="text"
+                className="field-input"
+                value={name}
+                disabled={!blockId || saving}
+                onChange={(e) => setName(e.target.value)}
+              />
             </div>
-            <input
-              ref={nameRef}
-              id="gd-name"
-              type="text"
-              className="field-input"
-              value={name}
-              disabled={!blockId || saving}
-              onChange={(e) => setName(e.target.value)}
-            />
+
+            <div className="field">
+              <div className="field-label-row">
+                <label htmlFor="gd-number" className="field-label">
+                  Nomor Kebun (3 Digit)
+                </label>
+                <span className="field-required">Opsional</span>
+              </div>
+              <input
+                id="gd-number"
+                type="text"
+                inputMode="numeric"
+                maxLength={3}
+                className="field-input"
+                value={gardenNumber}
+                disabled={!blockId || saving}
+                onChange={(e) => setGardenNumber(e.target.value.replace(/\D/g, '').slice(0, 3))}
+                placeholder="Contoh: 027 atau 100"
+              />
+            </div>
           </div>
 
           <div className="form-grid-2">
             <div className="field">
               <div className="field-label-row">
                 <label htmlFor="gd-area" className="field-label">
-                  Luas Kebun (Ha)
+                  Luas Kebun (m²)
                 </label>
                 <span className="field-required">Opsional</span>
               </div>
               <input
+                ref={areaRef}
                 id="gd-area"
                 type="number"
                 inputMode="decimal"
-                step="0.01"
+                step="1"
                 min="0"
                 className="field-input"
-                value={areaHectares}
+                value={areaM2}
                 disabled={!blockId || saving}
-                onChange={(e) => setAreaHectares(e.target.value)}
+                onChange={(e) => setAreaM2(e.target.value)}
+                placeholder="Contoh: 2500"
               />
             </div>
 
             <div className="field">
               <div className="field-label-row">
                 <label htmlFor="gd-address" className="field-label">
-                  Alamat / Lokasi
+                  Patokan / Alamat
                 </label>
                 <span className="field-required">Opsional</span>
               </div>
@@ -1530,48 +1663,7 @@ export function GardenDetailPage({ gardenId, onNavigate }: GardenDetailPageProps
                 value={address}
                 disabled={!blockId || saving}
                 onChange={(e) => setAddress(e.target.value)}
-              />
-            </div>
-          </div>
-
-          <div className="form-grid-2">
-            <div className="field">
-              <div className="field-label-row">
-                <label htmlFor="gd-lat" className="field-label">
-                  Latitude
-                </label>
-                <span className="field-required">Opsional</span>
-              </div>
-              <input
-                id="gd-lat"
-                type="number"
-                inputMode="decimal"
-                step="any"
-                className="field-input"
-                value={latitude}
-                disabled={!blockId || saving}
-                onChange={(e) => setLatitude(e.target.value)}
-                placeholder="Contoh: -7.5891"
-              />
-            </div>
-
-            <div className="field">
-              <div className="field-label-row">
-                <label htmlFor="gd-lng" className="field-label">
-                  Longitude
-                </label>
-                <span className="field-required">Opsional</span>
-              </div>
-              <input
-                id="gd-lng"
-                type="number"
-                inputMode="decimal"
-                step="any"
-                className="field-input"
-                value={longitude}
-                disabled={!blockId || saving}
-                onChange={(e) => setLongitude(e.target.value)}
-                placeholder="Contoh: 109.2984"
+                placeholder="Contoh: Dekat jembatan timur desa"
               />
             </div>
           </div>
@@ -1579,7 +1671,7 @@ export function GardenDetailPage({ gardenId, onNavigate }: GardenDetailPageProps
           <div className="field">
             <div className="field-label-row">
               <label htmlFor="gd-desc" className="field-label">
-                Keterangan
+                Deskripsi / Keterangan
               </label>
               <span className="field-required">Opsional</span>
             </div>
@@ -1803,7 +1895,7 @@ export function GardenDetailPage({ gardenId, onNavigate }: GardenDetailPageProps
         onClose={() => setShowAssignFarmer(false)}
         busy={saving}
       >
-        <h2 id="gd-far-title">Tugaskan Tenaga Kerja ke Kebun</h2>
+        <h2 id="gd-far-title">Tugaskan Petani ke Kebun</h2>
         <form
           onSubmit={async (e) => {
             e.preventDefault();
@@ -1812,11 +1904,11 @@ export function GardenDetailPage({ gardenId, onNavigate }: GardenDetailPageProps
             try {
               await apiClient.assignGardenFarmer(garden.id, { farmer_id: selectedFarmerId });
               setShowAssignFarmer(false);
-              setFeedback('Tenaga kerja berhasil ditugaskan ke kebun.');
+              setFeedback('Petani berhasil ditugaskan ke kebun.');
               void loadDetail();
             } catch (err) {
               setError(
-                err instanceof ApiError ? err.message : 'Gagal menugaskan tenaga kerja.',
+                err instanceof ApiError ? err.message : 'Gagal menugaskan petani.',
               );
             } finally {
               setSaving(false);
@@ -1826,7 +1918,7 @@ export function GardenDetailPage({ gardenId, onNavigate }: GardenDetailPageProps
         >
           <div className="field">
             <label htmlFor="gdf-sel" className="field-label">
-              Pilih Tenaga Kerja
+              Pilih Profil Petani
             </label>
             <select
               id="gdf-sel"
@@ -1835,7 +1927,7 @@ export function GardenDetailPage({ gardenId, onNavigate }: GardenDetailPageProps
               onChange={(e) => setSelectedFarmerId(e.target.value)}
               required
             >
-              <option value="">-- Pilih tenaga kerja --</option>
+              <option value="">-- Pilih petani --</option>
               {availableFarmers.map((f) => (
                 <option key={f.id} value={f.id}>
                   {f.name}

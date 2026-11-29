@@ -6,7 +6,7 @@ import { ModalDialog } from '../components/ModalDialog';
 import { TerritoryLocationCard } from '../components/TerritoryLocationCard';
 import { ROUTES } from '../router';
 import type { BlockItem, VillageItem } from '../types/api';
-import { formatDecimalId, formatNumberId } from '../utils/format';
+import { formatAreaM2, formatDecimalId, formatGardenNumber, formatNumberId, resolveAreaM2 } from '../utils/format';
 
 interface BlockDetailPageProps {
   blockId: string;
@@ -41,7 +41,7 @@ function renderApprovalStatus(status: string) {
 export function BlockDetailPage({ blockId, onNavigate }: BlockDetailPageProps) {
   const { roles, permissions } = useAuth();
   const canManage = roles.includes('super_admin') || permissions.includes('territory.manage');
-  const canRequest = !canManage && permissions.includes('blocks.request');
+  const canRequest = false;
 
   const [block, setBlock] = useState<BlockItem | null>(null);
   const [villages, setVillages] = useState<VillageItem[]>([]);
@@ -461,14 +461,12 @@ export function BlockDetailPage({ blockId, onNavigate }: BlockDetailPageProps) {
                             </button>
                             {garden.garden_code && (
                               <div className="text-sm text-secondary">
-                                Kode: {garden.garden_code}
+                                Nomor: {formatGardenNumber(garden.garden_code)}
                               </div>
                             )}
                           </td>
                           <td>
-                            {garden.area_hectares != null
-                              ? `${formatDecimalId(garden.area_hectares)} Ha`
-                              : '—'}
+                            {formatAreaM2(garden.area_m2, garden.area_hectares, '—')}
                           </td>
                           <td>{formatNumberId(garden.trees_count ?? 0)} pohon</td>
                           <td>
@@ -507,7 +505,9 @@ export function BlockDetailPage({ blockId, onNavigate }: BlockDetailPageProps) {
                         <div>
                           <h3 className="garden-mobile-title">{garden.name}</h3>
                           {garden.garden_code && (
-                            <p className="text-sm text-secondary">Kode: {garden.garden_code}</p>
+                            <p className="text-sm text-secondary">
+                              Nomor: {formatGardenNumber(garden.garden_code)}
+                            </p>
                           )}
                         </div>
                         <span className="status-badge status-badge--info">
@@ -515,8 +515,8 @@ export function BlockDetailPage({ blockId, onNavigate }: BlockDetailPageProps) {
                         </span>
                       </div>
                       <p className="text-sm text-secondary">
-                        {garden.area_hectares != null
-                          ? `Luas ${formatDecimalId(garden.area_hectares)} Ha`
+                        {resolveAreaM2(garden.area_m2, garden.area_hectares) != null
+                          ? `Luas ${formatAreaM2(garden.area_m2, garden.area_hectares)}`
                           : 'Luas belum diisi'}
                       </p>
                       <div className="garden-mobile-actions">

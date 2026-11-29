@@ -42,6 +42,10 @@ class Village extends Model
             }
         });
 
+        static::created(function (Village $village) {
+            app(TerritoryCodeService::class)->ensureDefaultBlocksForVillage($village);
+        });
+
         static::saved(function (Village $village) {
             if ($village->wasChanged('village_code')) {
                 app(TerritoryCodeService::class)->cascadeVillage($village);

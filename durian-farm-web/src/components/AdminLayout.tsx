@@ -43,7 +43,6 @@ import {
   TrashArchiveIcon,
   TreeCanopyIcon,
   UserCheckIcon,
-  UsersIcon,
 } from './Icons';
 import { ModalDialog } from './ModalDialog';
 import { ThemeSwitcher } from './ThemeSwitcher';
@@ -53,9 +52,12 @@ export type AdminNavKey =
   | 'villages'
   | 'blocks'
   | 'gardens'
+  | 'garden-overview'
+  | 'garden-trees'
+  | 'garden-notes'
+  | 'garden-harvest'
   | 'actors'
   | 'actors-petani'
-  | 'actors-tenaga-kerja'
   | 'varieties'
   | 'trees'
   | 'tree-measurements'
@@ -76,14 +78,22 @@ export type AdminNavKey =
   | 'admin-trash'
   | 'monitoring';
 
+export interface ActiveGardenContext {
+  id: string;
+  name: string;
+  gardenCode?: string | null;
+  locationLabel?: string | null;
+}
+
 interface AdminLayoutProps {
   activePage: AdminNavKey;
   breadcrumbTitle: string;
+  activeGarden?: ActiveGardenContext | null;
   onNavigate: (path: string) => void;
   children: ReactNode;
 }
 
-type SidebarGroupId = 'territory' | 'trees' | 'activities' | 'harvest' | 'system';
+type SidebarGroupId = 'territory' | 'trees' | 'activities' | 'harvest' | 'system' | 'garden-context';
 
 interface SidebarLeafItem {
   key: AdminNavKey;
@@ -99,7 +109,11 @@ interface SidebarGroup {
 }
 
 interface WorkspaceShellContextValue {
-  syncPageChrome: (activePage: AdminNavKey, breadcrumbTitle: string) => void;
+  syncPageChrome: (
+    activePage: AdminNavKey,
+    breadcrumbTitle: string,
+    activeGarden?: ActiveGardenContext | null,
+  ) => void;
 }
 
 const WorkspaceShellContext = createContext<WorkspaceShellContextValue | null>(null);
@@ -115,6 +129,7 @@ function loadStoredOpenGroups(): Record<SidebarGroupId, boolean> {
     activities: false,
     harvest: false,
     system: false,
+    'garden-context': true,
   };
   if (typeof window === 'undefined') {
     return defaults;
@@ -140,12 +155,17 @@ function renderNavIcon(key: AdminNavKey) {
     case 'blocks':
       return <LayersIcon size={17} />;
     case 'gardens':
+    case 'garden-overview':
       return <GardenPlotIcon size={17} />;
+    case 'garden-trees':
+      return <TreeCanopyIcon size={17} />;
+    case 'garden-notes':
+      return <ClipboardLeafIcon size={17} />;
+    case 'garden-harvest':
+      return <HarvestScaleIcon size={17} />;
     case 'actors':
     case 'actors-petani':
       return <UserCheckIcon size={17} />;
-    case 'actors-tenaga-kerja':
-      return <UsersIcon size={17} />;
     case 'varieties':
       return <TagIcon size={17} />;
     case 'trees':
@@ -216,6 +236,7 @@ export function WorkspaceShell({
 
   const [activePage, setActivePage] = useState<AdminNavKey>(initialActivePage);
   const [breadcrumbTitle, setBreadcrumbTitle] = useState<string>(initialBreadcrumbTitle);
+  const [activeGarden, setActiveGarden] = useState<ActiveGardenContext | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
@@ -228,10 +249,32 @@ export function WorkspaceShell({
   const [showLogoutDialog, setShowLogoutDialog] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
-  const syncPageChrome = useCallback((nextPage: AdminNavKey, nextBreadcrumb: string) => {
-    setActivePage((prev) => (prev === nextPage ? prev : nextPage));
-    setBreadcrumbTitle((prev) => (prev === nextBreadcrumb ? prev : nextBreadcrumb));
-  }, []);
+  const syncPageChrome = useCallback(
+    (
+      nextPage: AdminNavKey,
+      nextBreadcrumb: string,
+      nextGarden?: ActiveGardenContext | null,
+    ) => {
+      setActivePage((prev) => (prev === nextPage ? prev : nextPage));
+      setBreadcrumbTitle((prev) => (prev === nextBreadcrumb ? prev : nextBreadcrumb));
+      if (nextGarden !== undefined) {
+        setActiveGarden((prev) => {
+          if (nextGarden === null) return prev === null ? prev : null;
+          if (
+            prev &&
+            prev.id === nextGarden.id &&
+            prev.name === nextGarden.name &&
+            prev.gardenCode === nextGarden.gardenCode &&
+            prev.locationLabel === nextGarden.locationLabel
+          ) {
+            return prev;
+          }
+          return nextGarden;
+        });
+      }
+    },
+    [],
+  );
 
   const contextValue = useMemo<WorkspaceShellContextValue>(
     () => ({ syncPageChrome }),
@@ -246,185 +289,186 @@ export function WorkspaceShell({
   }, [breadcrumbTitle]);
 
   const isSuperAdmin = roles.includes('super_admin');
-  const isAdmin = isSuperAdmin || roles.includes('admin');
-  const isOwner = !isAdmin && (roles.includes('petani') || roles.includes('owner'));
-  const isVillageGov = !isAdmin && roles.includes('pemerintah_desa');
-  const isFieldWorker =
-    !isAdmin &&
-    !isOwner &&
-    !isVillageGov &&
-    (roles.includes('tenaga_kerja') || roles.includes('farmer'));
 
   const hasPermission = useCallback(
     (perm: string) => isSuperAdmin || permissions.includes(perm),
     [isSuperAdmin, permissions],
   );
 
-  // Target 5-group sidebar mapping per PRD_WEB_UI_NAVIGATION_AND_MINOR_IMPROVEMENTS §6
+  // Role-differentiated sidebar mapping:
+  // - Super Admin: UNCHANGED full 5-group administrative navigation
+  // - Petani: Garden-centric hierarchy (Dashboard Petani -> Kebun Saya -> Dashboard Kebun: Ringkasan & Cuaca, Pohon, Catatan Kebun, Panen)
   const sidebarGroups: SidebarGroup[] = useMemo(() => {
     const groups: SidebarGroup[] = [];
 
-    // 1. Wilayah & Kepemilikan: Desa; Blok; Kebun; Petani (memuat pilihan Petani & Tenaga Kerja)
-    const territoryItems: SidebarLeafItem[] = [];
-    if (hasPermission('territory.view')) {
-      territoryItems.push(
-        { key: 'villages', label: 'Desa', path: ROUTES.villages },
-        { key: 'blocks', label: 'Blok', path: ROUTES.blocks },
-        { key: 'gardens', label: 'Kebun', path: ROUTES.gardens },
-      );
-    }
-    if (hasPermission('ownership.view')) {
-      territoryItems.push({
-        key: 'actors-petani',
-        matchKeys: ['actors', 'actors-tenaga-kerja'],
-        label: 'Petani',
-        path: ROUTES.actors,
-      });
-    }
-    if (territoryItems.length > 0) {
-      groups.push({
-        id: 'territory',
-        title: 'Wilayah & Kepemilikan',
-        items: territoryItems,
-      });
+    if (!isSuperAdmin) {
+      if (hasPermission('territory.view')) {
+        groups.push({
+          id: 'territory',
+          title: 'Kebun',
+          items: [{ key: 'gardens', label: 'Kebun Saya', path: ROUTES.gardens }],
+        });
+      }
+
+      if (activeGarden) {
+        const gardenBase = ROUTES.gardenDetail(activeGarden.id);
+        const contextItems: SidebarLeafItem[] = [
+          {
+            key: 'garden-overview',
+            label: 'Dashboard Kebun',
+            path: gardenBase,
+          },
+        ];
+        if (hasPermission('trees.view')) {
+          contextItems.push({
+            key: 'garden-trees',
+            matchKeys: ['trees', 'tree-measurements'],
+            label: 'Pohon',
+            path: `${gardenBase}?tab=trees`,
+          });
+        }
+        if (hasPermission('activities.view')) {
+          contextItems.push({
+            key: 'garden-notes',
+            matchKeys: ['activities', 'act-fertilization', 'act-spraying', 'act-flowering-fruit'],
+            label: 'Catatan Kebun',
+            path: `${gardenBase}?tab=notes`,
+          });
+        }
+        if (hasPermission('harvest.view') || hasPermission('reports.view')) {
+          contextItems.push({
+            key: 'garden-harvest',
+            matchKeys: ['harvest', 'harvest-seasons', 'harvest-sessions'],
+            label: 'Panen',
+            path: `${gardenBase}?tab=harvest`,
+          });
+        }
+
+        groups.push({
+          id: 'garden-context',
+          title: activeGarden.name,
+          items: contextItems,
+        });
+      }
+
+      return groups;
     }
 
-    // 2. Pohon & Varietas: Varietas Durian; Pohon Durian; Pengukuran Pohon
-    const treeItems: SidebarLeafItem[] = [];
-    if (hasPermission('trees.view')) {
-      treeItems.push(
-        { key: 'varieties', label: 'Varietas Durian', path: ROUTES.varieties },
-        { key: 'trees', label: 'Pohon Durian', path: ROUTES.trees },
-      );
-    }
-    if (hasPermission('trees.view') || hasPermission('trees.measure')) {
-      treeItems.push({
+    // SUPER ADMIN (UNCHANGED): 1. Wilayah & Kepemilikan
+    const territoryItems: SidebarLeafItem[] = [
+      { key: 'villages', label: 'Desa', path: ROUTES.villages },
+      { key: 'blocks', label: 'Blok', path: ROUTES.blocks },
+      { key: 'gardens', label: 'Kebun', path: ROUTES.gardens },
+      {
+        key: 'actors-petani',
+        matchKeys: ['actors'],
+        label: 'Petani',
+        path: ROUTES.actors,
+      },
+    ];
+    groups.push({
+      id: 'territory',
+      title: 'Wilayah & Kepemilikan',
+      items: territoryItems,
+    });
+
+    // 2. Pohon & Varietas
+    const treeItems: SidebarLeafItem[] = [
+      { key: 'varieties', label: 'Varietas Durian', path: ROUTES.varieties },
+      { key: 'trees', label: 'Pohon Durian', path: ROUTES.trees },
+      {
         key: 'tree-measurements',
         label: 'Pengukuran Pohon',
         path: ROUTES.treeMeasurements,
-      });
-    }
-    if (treeItems.length > 0) {
-      groups.push({
-        id: 'trees',
-        title: 'Pohon & Varietas',
-        items: treeItems,
-      });
-    }
+      },
+    ];
+    groups.push({
+      id: 'trees',
+      title: 'Pohon & Varietas',
+      items: treeItems,
+    });
 
-    // 3. Produk & Aktivitas: Produk Pertanian; Pemupukan; Penyemprotan; Pembungaan & Perkembangan Buah
-    const activityItems: SidebarLeafItem[] = [];
-    if (hasPermission('products.view')) {
-      activityItems.push({
-        key: 'products',
-        label: 'Produk Pertanian',
-        path: ROUTES.products,
-      });
-    }
-    if (hasPermission('activities.view')) {
-      activityItems.push(
-        {
-          key: 'act-fertilization',
-          matchKeys: ['activities'],
-          label: 'Pemupukan',
-          path: ROUTES.activityFertilization,
-        },
-        {
-          key: 'act-spraying',
-          label: 'Penyemprotan',
-          path: ROUTES.activitySpraying,
-        },
-        {
-          key: 'act-flowering-fruit',
-          label: 'Pembungaan & Perkembangan Buah',
-          path: ROUTES.activityFloweringFruit,
-        },
-      );
-    }
-    if (activityItems.length > 0) {
-      groups.push({
-        id: 'activities',
-        title: 'Produk & Aktivitas',
-        items: activityItems,
-      });
-    }
+    // 3. Produk & Aktivitas
+    const activityItems: SidebarLeafItem[] = [
+      { key: 'products', label: 'Produk Pertanian', path: ROUTES.products },
+      {
+        key: 'act-fertilization',
+        matchKeys: ['activities'],
+        label: 'Pemupukan',
+        path: ROUTES.activityFertilization,
+      },
+      {
+        key: 'act-spraying',
+        label: 'Penyemprotan',
+        path: ROUTES.activitySpraying,
+      },
+      {
+        key: 'act-flowering-fruit',
+        label: 'Pembungaan & Perkembangan Buah',
+        path: ROUTES.activityFloweringFruit,
+      },
+    ];
+    groups.push({
+      id: 'activities',
+      title: 'Produk & Aktivitas',
+      items: activityItems,
+    });
 
-    // 4. Panen: Musim Panen; Sesi Panen
-    if (hasPermission('harvest.view') || hasPermission('reports.view')) {
-      const harvestItems: SidebarLeafItem[] = [];
-      if (hasPermission('harvest.view')) {
-        harvestItems.push({
+    // 4. Panen
+    groups.push({
+      id: 'harvest',
+      title: 'Panen',
+      items: [
+        {
           key: 'harvest-seasons',
           label: 'Musim Panen',
           path: ROUTES.harvestSeasons,
-        });
-      }
-      harvestItems.push({
-        key: 'harvest-sessions',
-        matchKeys: ['harvest'],
-        label: 'Sesi Panen',
-        path: ROUTES.harvestSessions,
-      });
-      groups.push({
-        id: 'harvest',
-        title: 'Panen',
-        items: harvestItems,
-      });
-    }
+        },
+        {
+          key: 'harvest-sessions',
+          matchKeys: ['harvest'],
+          label: 'Sesi Panen',
+          path: ROUTES.harvestSessions,
+        },
+      ],
+    });
 
-    // 5. Sistem & Audit: Role & Permission; Pusat QR Code; Audit Log; Log Sinkronisasi; Pusat Data Terhapus
-    const systemItems: SidebarLeafItem[] = [];
-    if (
-      hasPermission('users.view') ||
-      hasPermission('users.manage') ||
-      hasPermission('organizations.view') ||
-      hasPermission('roles.view')
-    ) {
-      systemItems.push({
-        key: 'admin-roles',
-        matchKeys: ['admin', 'admin-users'],
-        label: 'Role & Permission',
-        path: ROUTES.adminRoles,
-      });
-    }
-    if (hasPermission('trees.view')) {
-      systemItems.push({
-        key: 'qrCodes',
-        label: 'Pusat QR Code',
-        path: ROUTES.qrCodes,
-      });
-    }
-    if (hasPermission('audit.view')) {
-      systemItems.push({
-        key: 'admin-audit',
-        label: 'Audit Log',
-        path: ROUTES.adminAudit,
-      });
-    }
-    if (hasPermission('audit.view') || (isAdmin && hasPermission('sync.access'))) {
-      systemItems.push({
-        key: 'admin-sync',
-        label: 'Log Sinkronisasi',
-        path: ROUTES.adminSync,
-      });
-    }
-    if (isSuperAdmin) {
-      systemItems.push({
-        key: 'admin-trash',
-        label: 'Pusat Data Terhapus',
-        path: ROUTES.adminTrash,
-      });
-    }
-    if (systemItems.length > 0) {
-      groups.push({
-        id: 'system',
-        title: 'Sistem & Audit',
-        items: systemItems,
-      });
-    }
+    // 5. Sistem & Audit
+    groups.push({
+      id: 'system',
+      title: 'Sistem & Audit',
+      items: [
+        {
+          key: 'admin-roles',
+          matchKeys: ['admin', 'admin-users'],
+          label: 'Role & Permission',
+          path: ROUTES.adminRoles,
+        },
+        {
+          key: 'qrCodes',
+          label: 'Pusat QR Code',
+          path: ROUTES.qrCodes,
+        },
+        {
+          key: 'admin-audit',
+          label: 'Audit Log',
+          path: ROUTES.adminAudit,
+        },
+        {
+          key: 'admin-sync',
+          label: 'Log Sinkronisasi',
+          path: ROUTES.adminSync,
+        },
+        {
+          key: 'admin-trash',
+          label: 'Pusat Data Terhapus',
+          path: ROUTES.adminTrash,
+        },
+      ],
+    });
 
     return groups;
-  }, [hasPermission, isAdmin, isSuperAdmin]);
+  }, [hasPermission, isSuperAdmin, activeGarden]);
 
   // Restore saved sidebar scroll position once on initial shell mount
   useLayoutEffect(() => {
@@ -547,13 +591,7 @@ export function WorkspaceShell({
     }
   }
 
-  const portalSubtitle = isOwner
-    ? 'Petani / Pengelola Kebun'
-    : isVillageGov
-      ? 'Pemerintah Desa'
-      : isFieldWorker
-        ? 'Tenaga Kerja'
-        : 'Pengelola';
+  const portalSubtitle = isSuperAdmin ? 'Super Admin' : 'Petani';
 
   const primaryRoleLabel = roles[0] ? formatRoleLabel(roles[0]) : portalSubtitle;
   const userInitial = (user?.name?.trim()?.[0] ?? 'D').toUpperCase();
@@ -629,8 +667,16 @@ export function WorkspaceShell({
                 <span className="sidebar-item-icon">
                   <DashboardIcon size={17} />
                 </span>
-                {!sidebarCollapsed && <span className="sidebar-item-label">Dashboard</span>}
-                {sidebarCollapsed && <span className="sr-only">Dashboard</span>}
+                {!sidebarCollapsed && (
+                  <span className="sidebar-item-label">
+                    {isSuperAdmin ? 'Dashboard' : 'Dashboard Petani'}
+                  </span>
+                )}
+                {sidebarCollapsed && (
+                  <span className="sr-only">
+                    {isSuperAdmin ? 'Dashboard' : 'Dashboard Petani'}
+                  </span>
+                )}
               </a>
             </div>
 
@@ -854,14 +900,15 @@ export function WorkspaceShell({
 export function AdminLayout({
   activePage,
   breadcrumbTitle,
+  activeGarden,
   onNavigate,
   children,
 }: AdminLayoutProps) {
   const shell = useContext(WorkspaceShellContext);
 
   useLayoutEffect(() => {
-    shell?.syncPageChrome(activePage, breadcrumbTitle);
-  }, [shell, activePage, breadcrumbTitle]);
+    shell?.syncPageChrome(activePage, breadcrumbTitle, activeGarden);
+  }, [shell, activePage, breadcrumbTitle, activeGarden]);
 
   if (shell) {
     return <>{children}</>;

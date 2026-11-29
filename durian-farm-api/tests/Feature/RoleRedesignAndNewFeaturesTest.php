@@ -227,63 +227,49 @@ class RoleRedesignAndNewFeaturesTest extends TestCase
         $this->assertMatchesRegularExpression('/^\d{2}\.\d{2}\.\d{2}$/', $this->block1->block_code);
         $this->assertStringStartsWith($this->villageBanyumas->village_code.'.', $this->block1->block_code);
 
-        // Garden code auto-generated as 2 digits
+        // Garden code auto-generated as 3 digits starting from 100
         $this->assertNotNull($this->garden1->garden_code);
-        $this->assertSame(2, strlen($this->garden1->garden_code));
+        $this->assertSame(3, strlen($this->garden1->garden_code));
+        $this->assertSame('100', $this->garden1->garden_code);
         $this->assertSame('active', $this->garden1->status);
     }
 
     /**
-     * Test Block approval workflow for Pemerintah Desa requests.
+     * Test that only Super Admin can create/manage master blocks.
      */
     public function test_block_approval_workflow(): void
     {
         $tokenDesa = $this->pemerintahDesa->createToken('desa')->plainTextToken;
-        $tokenAdmin = $this->admin->createToken('admin')->plainTextToken;
+        $tokenSuperAdmin = $this->superAdmin->createToken('super-admin')->plainTextToken;
 
-        // 1. Pemerintah desa requests a new block -> status pending_addition
+        // 1. Non-super-admin cannot create master blocks
         auth()->forgetGuards();
-        $createResp = $this->withHeader('Authorization', 'Bearer '.$tokenDesa)
+        $this->withHeader('Authorization', 'Bearer '.$tokenDesa)
             ->postJson('/api/v1/blocks', [
                 'village_id' => $this->villageBanyumas->id,
                 'name' => 'Blok Usulan Warga',
                 'area_hectares' => 2.5,
+            ])
+            ->assertStatus(403);
+
+        // 2. Super Admin can create and delete master blocks directly
+        auth()->forgetGuards();
+        $createResp = $this->withHeader('Authorization', 'Bearer '.$tokenSuperAdmin)
+            ->postJson('/api/v1/blocks', [
+                'village_id' => $this->villageBanyumas->id,
+                'name' => 'Blok Ekspansi 31',
+                'area_hectares' => 2.5,
             ]);
 
         $createResp->assertStatus(201)
-            ->assertJsonPath('data.approval_status', 'pending_addition');
-
-        $blockId = $createResp->json('data.id');
-        $block = Block::find($blockId);
-        $this->assertSame('pending_addition', $block->approval_status);
-        $this->assertSame($this->pemerintahDesa->id, $block->requested_by);
-
-        // 2. Admin approves the block addition -> status approved
-        auth()->forgetGuards();
-        $approveResp = $this->withHeader('Authorization', 'Bearer '.$tokenAdmin)
-            ->postJson("/api/v1/blocks/{$blockId}/approve");
-
-        $approveResp->assertStatus(200)
             ->assertJsonPath('data.approval_status', 'approved');
 
-        $this->assertSame('approved', $block->fresh()->approval_status);
+        $blockId = $createResp->json('data.id');
 
-        // 3. Pemerintah desa requests deletion of the block -> status pending_deletion
         auth()->forgetGuards();
-        $deleteRequestResp = $this->withHeader('Authorization', 'Bearer '.$tokenDesa)
-            ->deleteJson("/api/v1/blocks/{$blockId}");
-
-        $deleteRequestResp->assertStatus(200)
-            ->assertJsonPath('data.approval_status', 'pending_deletion');
-
-        $this->assertSame('pending_deletion', $block->fresh()->approval_status);
-
-        // 4. Admin approves block deletion -> block is soft deleted
-        auth()->forgetGuards();
-        $approveDeleteResp = $this->withHeader('Authorization', 'Bearer '.$tokenAdmin)
-            ->postJson("/api/v1/blocks/{$blockId}/approve");
-
-        $approveDeleteResp->assertStatus(200);
+        $this->withHeader('Authorization', 'Bearer '.$tokenSuperAdmin)
+            ->deleteJson("/api/v1/blocks/{$blockId}")
+            ->assertStatus(200);
         $this->assertSoftDeleted('blocks', ['id' => $blockId]);
     }
 

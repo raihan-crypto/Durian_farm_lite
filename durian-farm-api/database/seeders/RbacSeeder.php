@@ -90,7 +90,6 @@ class RbacSeeder extends Seeder
             return in_array($key, [
                 'territory.view',
                 'gardens.manage',
-                'ownership.view',
                 'trees.view',
                 'trees.manage',
                 'trees.measure',
@@ -101,6 +100,7 @@ class RbacSeeder extends Seeder
                 'products.view',
                 'reports.view',
                 'reports.export',
+                'sync.access',
             ], true);
         })->pluck('id');
         $petani->permissions()->sync($petaniPermissions);

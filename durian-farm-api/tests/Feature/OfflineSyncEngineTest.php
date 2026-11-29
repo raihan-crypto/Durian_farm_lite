@@ -93,7 +93,7 @@ class OfflineSyncEngineTest extends TestCase
             'status' => 'active',
         ]);
 
-        $farmerRole = Role::where('name', 'farmer')->firstOrFail();
+        $farmerRole = Role::where('name', 'tenaga_kerja')->firstOrFail();
         $this->farmerUser = User::create([
             'name' => 'Petani Offline',
             'email' => 'petani.sync@durianfarm.test',

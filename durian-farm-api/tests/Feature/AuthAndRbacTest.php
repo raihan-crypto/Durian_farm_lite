@@ -30,7 +30,7 @@ class AuthAndRbacTest extends TestCase
             'phone' => '08123456789',
             'is_active' => true,
         ]);
-        $farmerRole = Role::where('name', 'farmer')->first();
+        $farmerRole = Role::where('name', 'petani')->first();
         $user->roles()->attach($farmerRole->id);
 
         $response = $this->postJson('/api/v1/auth/login', [
@@ -111,7 +111,7 @@ class AuthAndRbacTest extends TestCase
             'password' => Hash::make('password123'),
             'is_active' => true,
         ]);
-        $managerRole = Role::where('name', 'plantation_manager')->first();
+        $managerRole = Role::where('name', 'petani')->first();
         $user->roles()->attach($managerRole->id);
 
         $token = $user->createToken('test')->plainTextToken;
@@ -169,7 +169,7 @@ class AuthAndRbacTest extends TestCase
             'password' => Hash::make('password123'),
             'is_active' => true,
         ]);
-        $farmerRole = Role::where('name', 'farmer')->first();
+        $farmerRole = Role::where('name', 'petani')->first();
         $farmer->roles()->attach($farmerRole->id);
 
         $token = $farmer->createToken('test')->plainTextToken;

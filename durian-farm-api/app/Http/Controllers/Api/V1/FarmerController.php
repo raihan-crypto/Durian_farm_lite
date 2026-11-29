@@ -25,14 +25,43 @@ class FarmerController extends Controller
 
     public function __construct(protected TerritoryScopeService $territoryScope) {}
 
+    protected function denyUnlessSuperAdmin(Request $request): ?JsonResponse
+    {
+        $user = $request->user();
+        if (! $user || ! $user->hasRole('super_admin')) {
+            return $this->errorResponse('Halaman dan data master Petani hanya dapat diakses oleh Super Admin', 403);
+        }
+
+        return null;
+    }
+
     /**
      * Display a listing of farmers.
      */
     public function index(Request $request): JsonResponse
     {
+        if ($denied = $this->denyUnlessSuperAdmin($request)) {
+            return $denied;
+        }
+
         $query = Farmer::query()
             ->with('user')
             ->withCount(['blockFarmers', 'gardenFarmers']);
+
+        $user = $request->user();
+        $accessibleGardenIds = $this->territoryScope->getAccessibleGardenIds($user);
+        $accessibleBlockIds = $this->territoryScope->getAccessibleBlockIds($user);
+        if ($accessibleGardenIds !== null) {
+            $query->where(function (Builder $q) use ($user, $accessibleGardenIds, $accessibleBlockIds) {
+                $q->where('user_id', $user->id);
+                if (! empty($accessibleGardenIds)) {
+                    $q->orWhereHas('gardenFarmers', fn (Builder $gf) => $gf->whereIn('garden_id', $accessibleGardenIds));
+                }
+                if (! empty($accessibleBlockIds)) {
+                    $q->orWhereHas('blockFarmers', fn (Builder $bf) => $bf->whereIn('block_id', $accessibleBlockIds));
+                }
+            });
+        }
 
         if ($request->filled('search')) {
             $search = $request->string('search')->toString();
@@ -84,6 +113,10 @@ class FarmerController extends Controller
      */
     public function store(FarmerRequest $request): JsonResponse
     {
+        if ($denied = $this->denyUnlessSuperAdmin($request)) {
+            return $denied;
+        }
+
         $farmer = Farmer::create($request->validated());
         $farmer->load('user')->loadCount(['blockFarmers', 'gardenFarmers']);
 
@@ -97,8 +130,12 @@ class FarmerController extends Controller
     /**
      * Display the specified farmer with assignments.
      */
-    public function show(string $id): JsonResponse
+    public function show(Request $request, string $id): JsonResponse
     {
+        if ($denied = $this->denyUnlessSuperAdmin($request)) {
+            return $denied;
+        }
+
         $farmer = Farmer::query()
             ->with([
                 'user',
@@ -112,6 +149,21 @@ class FarmerController extends Controller
             return $this->errorResponse('Petani tidak ditemukan', 404);
         }
 
+        $user = $request->user();
+        $accessibleGardenIds = $this->territoryScope->getAccessibleGardenIds($user);
+        $accessibleBlockIds = $this->territoryScope->getAccessibleBlockIds($user);
+        if ($accessibleGardenIds !== null) {
+            $isSelfFarmer = $farmer->user_id !== null && $farmer->user_id === $user->id;
+            $hasGarden = ! empty($accessibleGardenIds)
+                && $farmer->gardenFarmers->pluck('garden_id')->intersect($accessibleGardenIds)->isNotEmpty();
+            $hasBlock = ! empty($accessibleBlockIds)
+                && $farmer->blockFarmers->pluck('block_id')->intersect($accessibleBlockIds)->isNotEmpty();
+
+            if (! $isSelfFarmer && ! $hasGarden && ! $hasBlock) {
+                return $this->errorResponse('Anda tidak memiliki akses ke data petani ini', 403);
+            }
+        }
+
         return $this->successResponse(new FarmerResource($farmer), 'Detail petani berhasil dimuat');
     }
 
@@ -120,6 +172,10 @@ class FarmerController extends Controller
      */
     public function update(FarmerRequest $request, string $id): JsonResponse
     {
+        if ($denied = $this->denyUnlessSuperAdmin($request)) {
+            return $denied;
+        }
+
         $farmer = Farmer::find($id);
 
         if (! $farmer) {
@@ -135,8 +191,12 @@ class FarmerController extends Controller
     /**
      * Remove the specified farmer if no active assignments exist.
      */
-    public function destroy(string $id): JsonResponse
+    public function destroy(Request $request, string $id): JsonResponse
     {
+        if ($denied = $this->denyUnlessSuperAdmin($request)) {
+            return $denied;
+        }
+
         $farmer = Farmer::find($id);
 
         if (! $farmer) {

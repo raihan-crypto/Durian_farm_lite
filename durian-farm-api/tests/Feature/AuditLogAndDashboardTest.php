@@ -87,7 +87,7 @@ class AuditLogAndDashboardTest extends TestCase
 
     public function test_non_super_admin_cannot_view_audit_logs(): void
     {
-        $farmerRole = Role::where('name', 'farmer')->firstOrFail();
+        $farmerRole = Role::where('name', 'tenaga_kerja')->firstOrFail();
         $farmerUser = User::create([
             'name' => 'Petani Biasa',
             'email' => 'petani.noaudit@durianfarm.test',
@@ -133,7 +133,7 @@ class AuditLogAndDashboardTest extends TestCase
             ->assertJsonPath('data.harvest_totals.total_weight_kg', 15.5);
 
         // Farmer assigned only to Garden A sees only 1 garden and 1 tree
-        $farmerRole = Role::where('name', 'farmer')->firstOrFail();
+        $farmerRole = Role::where('name', 'tenaga_kerja')->firstOrFail();
         $farmerUser = User::create([
             'name' => 'Petani Dashboard',
             'email' => 'petani.dash@durianfarm.test',

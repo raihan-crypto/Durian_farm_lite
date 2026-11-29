@@ -166,6 +166,7 @@ class TrashBinSecurityTest extends TestCase
             'regency' => 'Kabupaten H',
             'province' => 'Provinsi I',
         ]);
+        Block::withTrashed()->where('village_id', $village->id)->forceDelete();
         $village->delete();
 
         $this->assertSoftDeleted('villages', ['id' => $village->id]);
@@ -220,7 +221,7 @@ class TrashBinSecurityTest extends TestCase
 
     public function test_api_reference_catalog_returns_hierarchical_banyumas_villages(): void
     {
-        $response = $this->actingAs($this->regularAdmin, 'sanctum')
+        $response = $this->actingAs($this->superAdmin, 'sanctum')
             ->getJson('/api/v1/villages/reference-catalog');
 
         $response->assertOk()

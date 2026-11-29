@@ -14,6 +14,7 @@ use App\Traits\ApiResponse;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class VillageController extends Controller
 {
@@ -21,12 +22,25 @@ class VillageController extends Controller
 
     public function __construct(protected TerritoryScopeService $territoryScope) {}
 
+    protected function denyUnlessSuperAdmin(Request $request): ?JsonResponse
+    {
+        $user = $request->user();
+        if (! $user || ! $user->hasRole('super_admin')) {
+            return $this->errorResponse('Halaman dan pengelolaan master Desa hanya dapat diakses oleh Super Admin', 403);
+        }
+
+        return null;
+    }
+
     /**
      * Structured, versioned administrative reference catalog for Kabupaten Banyumas
      * (Provinsi -> Kabupaten/Kota -> Kecamatan -> Desa) per FR-TG-01 & FR-TG-02.
      */
-    public function referenceCatalog(): JsonResponse
+    public function referenceCatalog(Request $request): JsonResponse
     {
+        if ($denied = $this->denyUnlessSuperAdmin($request)) {
+            return $denied;
+        }
         $districts = [];
         foreach (BanyumasRegionData::DISTRICTS as $districtName => $villages) {
             $districtCode = BanyumasRegionData::DISTRICT_CODES[$districtName] ?? BanyumasRegionData::UNKNOWN_DISTRICT_CODE;
@@ -66,6 +80,10 @@ class VillageController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
+        if ($denied = $this->denyUnlessSuperAdmin($request)) {
+            return $denied;
+        }
+
         $user = $request->user();
         $query = $this->baseVillageQuery($user);
 
@@ -115,12 +133,16 @@ class VillageController extends Controller
      */
     public function store(VillageRequest $request): JsonResponse
     {
-        $village = Village::create($request->validated());
+        if ($denied = $this->denyUnlessSuperAdmin($request)) {
+            return $denied;
+        }
+
+        $village = DB::transaction(fn () => Village::create($request->validated()));
         $village = $this->baseVillageQuery($request->user())->find($village->id);
 
         return $this->successResponse(
             new VillageResource($village),
-            'Desa berhasil dibuat',
+            'Desa berhasil dibuat beserta 30 master blok awal (01-30)',
             201
         );
     }
@@ -130,6 +152,10 @@ class VillageController extends Controller
      */
     public function show(Request $request, string $id): JsonResponse
     {
+        if ($denied = $this->denyUnlessSuperAdmin($request)) {
+            return $denied;
+        }
+
         $user = $request->user();
         $accessibleBlockIds = $this->territoryScope->getAccessibleBlockIds($user);
         $accessibleGardenIds = $this->territoryScope->getAccessibleGardenIds($user);
@@ -153,6 +179,7 @@ class VillageController extends Controller
                                 }
                             },
                         ])
+                        ->orderBy('block_code')
                         ->orderBy('name');
                 },
             ])
@@ -174,6 +201,10 @@ class VillageController extends Controller
      */
     public function update(VillageRequest $request, string $id): JsonResponse
     {
+        if ($denied = $this->denyUnlessSuperAdmin($request)) {
+            return $denied;
+        }
+
         $village = Village::find($id);
 
         if (! $village) {
@@ -191,10 +222,14 @@ class VillageController extends Controller
     }
 
     /**
-     * Remove the specified village if it has no blocks.
+     * Remove the specified village if it has no gardens.
      */
     public function destroy(Request $request, string $id): JsonResponse
     {
+        if ($denied = $this->denyUnlessSuperAdmin($request)) {
+            return $denied;
+        }
+
         $village = Village::find($id);
 
         if (! $village) {
@@ -205,11 +240,14 @@ class VillageController extends Controller
             return $this->errorResponse('Anda tidak memiliki akses untuk menghapus desa ini', 403);
         }
 
-        if ($village->blocks()->exists()) {
-            return $this->errorResponse('Desa tidak dapat dihapus karena masih memiliki blok terdaftar', 422);
+        if ($village->gardens()->exists()) {
+            return $this->errorResponse('Desa tidak dapat dihapus karena masih memiliki kebun terdaftar', 422);
         }
 
-        $village->delete();
+        DB::transaction(function () use ($village): void {
+            $village->blocks()->get()->each->delete();
+            $village->delete();
+        });
 
         return $this->successResponse(null, 'Desa berhasil dihapus');
     }

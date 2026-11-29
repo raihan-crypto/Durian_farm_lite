@@ -32,9 +32,10 @@ const TIMELINE_LABELS: Record<string, string> = {
 
 export function TreeDetailPage({ treeId, onNavigate }: TreeDetailPageProps) {
   const { roles, permissions } = useAuth();
-  const canManage = roles.includes('super_admin') || permissions.includes('trees.manage');
+  const isSuperAdmin = roles.includes('super_admin');
+  const canManage = isSuperAdmin || permissions.includes('trees.manage');
   const canMeasure =
-    roles.includes('super_admin') ||
+    isSuperAdmin ||
     permissions.includes('trees.measure') ||
     permissions.includes('trees.manage');
 
@@ -124,7 +125,7 @@ export function TreeDetailPage({ treeId, onNavigate }: TreeDetailPageProps) {
     const controller = new AbortController();
     Promise.all([
       apiClient.gardens({ per_page: 100 }, controller.signal).catch(() => null),
-      apiClient.varieties({ per_page: 100 }, controller.signal).catch(() => null),
+      apiClient.treeVarietyOptions(controller.signal).catch(() => null),
     ]).then(([gRes, vRes]) => {
       if (!controller.signal.aborted) {
         setGardens(gRes?.items ?? []);
@@ -295,10 +296,29 @@ export function TreeDetailPage({ treeId, onNavigate }: TreeDetailPageProps) {
   const hasSeparateLocalCode =
     tree && tree.tree_identity_number && tree.tree_code && tree.tree_identity_number !== tree.tree_code;
 
+  const activeGardenForShell =
+    !isSuperAdmin && tree?.garden
+      ? {
+          id: tree.garden_id,
+          name: tree.garden.name,
+          gardenCode: tree.garden.garden_code,
+          locationLabel: [tree.garden.block?.village?.name, tree.garden.block?.name]
+            .filter(Boolean)
+            .join(' → '),
+        }
+      : undefined;
+
   return (
     <AdminLayout
-      activePage="trees"
-      breadcrumbTitle={tree ? `Pohon Durian / ${tree.tree_name || tree.tree_code}` : 'Detail Pohon'}
+      activePage={isSuperAdmin ? 'trees' : 'garden-trees'}
+      breadcrumbTitle={
+        tree
+          ? isSuperAdmin
+            ? `Pohon Durian / ${tree.tree_name || tree.tree_code}`
+            : `${tree.garden?.name ?? 'Kebun'} / Pohon / ${tree.tree_name || tree.tree_code}`
+          : 'Detail Pohon'
+      }
+      activeGarden={activeGardenForShell}
       onNavigate={onNavigate}
     >
       {feedback && (
@@ -322,27 +342,63 @@ export function TreeDetailPage({ treeId, onNavigate }: TreeDetailPageProps) {
         <>
           <section className="card">
             <nav className="breadcrumb-trail" aria-label="Jejak pohon">
-              <button
-                type="button"
-                className="breadcrumb-link"
-                onClick={() => onNavigate(ROUTES.trees)}
-              >
-                Pohon Durian
-              </button>
-              {tree.garden && (
+              {isSuperAdmin ? (
                 <>
-                  <span aria-hidden="true">/</span>
                   <button
                     type="button"
                     className="breadcrumb-link"
-                    onClick={() => onNavigate(ROUTES.gardenDetail(tree.garden_id))}
+                    onClick={() => onNavigate(ROUTES.trees)}
                   >
-                    {tree.garden.name}
+                    Pohon Durian
                   </button>
+                  {tree.garden && (
+                    <>
+                      <span aria-hidden="true">/</span>
+                      <button
+                        type="button"
+                        className="breadcrumb-link"
+                        onClick={() => onNavigate(ROUTES.gardenDetail(tree.garden_id))}
+                      >
+                        {tree.garden.name}
+                      </button>
+                    </>
+                  )}
+                  <span aria-hidden="true">/</span>
+                  <span>{tree.tree_name || tree.tree_code}</span>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="breadcrumb-link"
+                    onClick={() => onNavigate(ROUTES.gardens)}
+                  >
+                    Kebun Saya
+                  </button>
+                  {tree.garden && (
+                    <>
+                      <span aria-hidden="true">→</span>
+                      <button
+                        type="button"
+                        className="breadcrumb-link"
+                        onClick={() => onNavigate(ROUTES.gardenDetail(tree.garden_id))}
+                      >
+                        {tree.garden.name}
+                      </button>
+                    </>
+                  )}
+                  <span aria-hidden="true">→</span>
+                  <button
+                    type="button"
+                    className="breadcrumb-link"
+                    onClick={() => onNavigate(`${ROUTES.gardenDetail(tree.garden_id)}?tab=trees`)}
+                  >
+                    Pohon
+                  </button>
+                  <span aria-hidden="true">→</span>
+                  <span>{tree.tree_name || tree.tree_code}</span>
                 </>
               )}
-              <span aria-hidden="true">/</span>
-              <span>{tree.tree_name || tree.tree_code}</span>
             </nav>
 
             <div className="page-header-row">
@@ -355,6 +411,12 @@ export function TreeDetailPage({ treeId, onNavigate }: TreeDetailPageProps) {
                   Kode Pohon: <strong className="inline-code">{primaryTreeCode}</strong>
                   {hasSeparateLocalCode ? ` • Kode lokal: ${tree.tree_code}` : ''}
                 </p>
+                {!isSuperAdmin && tree.garden && (
+                  <p className="text-sm text-secondary" style={{ marginTop: 4 }}>
+                    Kebun asal: <strong>{tree.garden.name}</strong>
+                    {tree.garden.block?.name ? ` (${tree.garden.block.name})` : ''}
+                  </p>
+                )}
               </div>
               <div className="page-header-actions">
                 <button

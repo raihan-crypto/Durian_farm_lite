@@ -4,6 +4,7 @@ import { useAuth } from '../auth/AuthContext';
 import { AddGardenWizardModal } from '../components/AddGardenWizardModal';
 import { AdminLayout } from '../components/AdminLayout';
 import { CloudSunIcon, RefreshIcon } from '../components/Icons';
+import { PetaniDashboardView } from '../components/PetaniDashboardView';
 import { ROUTES } from '../router';
 import {
   normalizeDashboardSummary,
@@ -38,6 +39,14 @@ function formatDateTimeId(iso: string | null | undefined): string {
 }
 
 export function DashboardPage({ onNavigate }: DashboardPageProps) {
+  const { roles } = useAuth();
+  if (!roles.includes('super_admin')) {
+    return <PetaniDashboardView onNavigate={onNavigate} />;
+  }
+  return <SuperAdminDashboardView onNavigate={onNavigate} />;
+}
+
+function SuperAdminDashboardView({ onNavigate }: DashboardPageProps) {
   const { user, roles, permissions } = useAuth();
   const [summary, setSummary] = useState<NormalizedDashboardSummary | null>(null);
   const [summaryUpdatedAt, setSummaryUpdatedAt] = useState<string | null>(null);
@@ -59,8 +68,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
   const [fetchingLiveWeather, setFetchingLiveWeather] = useState(false);
 
   const isSuperAdmin = roles.includes('super_admin');
-  const isAdmin = isSuperAdmin || roles.includes('admin');
-  const isOwnerRole = (roles.includes('petani') || roles.includes('owner')) && !isAdmin;
+  const isOwnerRole = (roles.includes('petani') || roles.includes('owner')) && !isSuperAdmin;
 
   const hasPerm = useCallback(
     (perm: string) => isSuperAdmin || permissions.includes(perm),
@@ -73,7 +81,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
   const canViewTrees = hasPerm('trees.view');
   const canViewHarvest = hasPerm('harvest.view') || hasPerm('reports.view');
   const canViewOwnership = hasPerm('ownership.view');
-  const canViewSyncLogs = hasPerm('audit.view') || (isAdmin && hasPerm('sync.access'));
+  const canViewSyncLogs = hasPerm('audit.view') || (isSuperAdmin && hasPerm('sync.access'));
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -304,9 +312,9 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
       return {
         label: 'Status sinkronisasi belum tersedia',
         tone: 'neutral',
-        detail: isAdmin
+        detail: isSuperAdmin
           ? 'API ringkasan saat ini belum mengembalikan metrik sinkronisasi.'
-          : 'Ringkasan antrean sinkronisasi global hanya ditampilkan untuk pengelola/admin berizin.',
+          : 'Ringkasan antrean sinkronisasi global ditampilkan untuk Super Admin berizin.',
       };
     }
     if (syncStatusObj.failed_count > 0 && syncStatusObj.conflict_count > 0) {
@@ -620,248 +628,373 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
         </section>
       ) : (
         <>
-          {/* 2. RINGKASAN WILAYAH PERKEBUNAN: Desa, Blok, dan Kebun (PRD §6.1 #2 & Design Spec §5.1) */}
-          <section className="territory-panel" aria-labelledby="territory-summary-heading">
-            <div className="territory-panel-head">
-              <div>
-                <h2 id="territory-summary-heading" className="panel-heading" style={{ margin: 0 }}>
-                  Ringkasan Wilayah Perkebunan
+          {isSuperAdmin ? (
+            <>
+              {/* SUPER ADMIN — 2. RINGKASAN WILAYAH PERKEBUNAN: Desa, Blok, dan Kebun */}
+              <section className="territory-panel" aria-labelledby="territory-summary-heading">
+                <div className="territory-panel-head">
+                  <div>
+                    <h2
+                      id="territory-summary-heading"
+                      className="panel-heading"
+                      style={{ margin: 0 }}
+                    >
+                      Ringkasan Wilayah Perkebunan
+                    </h2>
+                    <p className="text-sm text-secondary">
+                      Cakupan master desa, blok, dan kebun lintas wilayah.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="territory-strip">
+                  <article className="kpi-card">
+                    <span className="kpi-label">Desa</span>
+                    <span className="kpi-value">
+                      {renderMetricValue(
+                        summary?.hasTerritoryData,
+                        formatNumberId(summary?.territory.villages),
+                      )}
+                    </span>
+                    <button
+                      type="button"
+                      className="kpi-link"
+                      onClick={() => onNavigate(ROUTES.villages)}
+                    >
+                      Buka daftar desa →
+                    </button>
+                  </article>
+
+                  <article className="kpi-card">
+                    <span className="kpi-label">Blok</span>
+                    <span className="kpi-value">
+                      {renderMetricValue(
+                        summary?.hasTerritoryData,
+                        formatNumberId(summary?.territory.blocks),
+                      )}
+                    </span>
+                    <button
+                      type="button"
+                      className="kpi-link"
+                      onClick={() => onNavigate(ROUTES.blocks)}
+                    >
+                      Buka daftar blok →
+                    </button>
+                  </article>
+
+                  <article className="kpi-card">
+                    <span className="kpi-label">Kebun</span>
+                    <span className="kpi-value">
+                      {renderMetricValue(
+                        summary?.hasTerritoryData,
+                        formatNumberId(summary?.territory.gardens),
+                      )}
+                    </span>
+                    <button
+                      type="button"
+                      className="kpi-link"
+                      onClick={() => onNavigate(ROUTES.gardens)}
+                    >
+                      Buka daftar kebun →
+                    </button>
+                  </article>
+                </div>
+              </section>
+
+              {/* SUPER ADMIN — 3–5. STRIP METRIK UTAMA: Total Pohon Durian, Petani, Hasil Panen */}
+              <section aria-labelledby="core-metrics-heading">
+                <h2 id="core-metrics-heading" className="sr-only">
+                  Metrik Pohon, Petani, dan Panen
                 </h2>
-                <p className="text-sm text-secondary">
-                  Cakupan wilayah desa, blok, dan kebun yang dapat diakses akun Anda.
-                </p>
-              </div>
-            </div>
 
-            <div className="territory-strip">
-              <article className="kpi-card">
-                <span className="kpi-label">Desa</span>
-                <span className="kpi-value">
-                  {renderMetricValue(
-                    summary?.hasTerritoryData,
-                    formatNumberId(summary?.territory.villages),
-                  )}
-                </span>
-                {canViewTerritory ? (
-                  <button
-                    type="button"
-                    className="kpi-link"
-                    onClick={() => onNavigate(ROUTES.villages)}
-                  >
-                    Buka daftar desa →
-                  </button>
-                ) : (
-                  <span className="kpi-sub">Desa dalam cakupan</span>
-                )}
-              </article>
+                <div className="kpi-grid">
+                  <article className="kpi-card">
+                    <span className="kpi-label">Total Pohon Durian</span>
+                    <span className="kpi-value">
+                      {renderMetricValue(
+                        summary?.hasTerritoryData,
+                        formatNumberId(summary?.territory.trees),
+                        'pohon',
+                      )}
+                    </span>
+                    {canViewTrees ? (
+                      <button
+                        type="button"
+                        className="kpi-link"
+                        onClick={() => onNavigate(ROUTES.trees)}
+                      >
+                        Lihat pohon durian →
+                      </button>
+                    ) : (
+                      <span className="kpi-sub">Populasi dalam cakupan</span>
+                    )}
+                  </article>
 
-              <article className="kpi-card">
-                <span className="kpi-label">Blok</span>
-                <span className="kpi-value">
-                  {renderMetricValue(
-                    summary?.hasTerritoryData,
-                    formatNumberId(summary?.territory.blocks),
-                  )}
-                </span>
-                {canViewTerritory ? (
-                  <button
-                    type="button"
-                    className="kpi-link"
-                    onClick={() => onNavigate(ROUTES.blocks)}
-                  >
-                    Buka daftar blok →
-                  </button>
-                ) : (
-                  <span className="kpi-sub">Blok dalam cakupan</span>
-                )}
-              </article>
+                  <article className="kpi-card">
+                    <span className="kpi-label">Petani</span>
+                    <span className="kpi-value">
+                      {renderMetricValue(
+                        summary?.hasActorsData,
+                        formatNumberId(summary?.actors.owners),
+                        'profil',
+                      )}
+                    </span>
+                    {canViewOwnership ? (
+                      <button
+                        type="button"
+                        className="kpi-link"
+                        onClick={() => onNavigate(ROUTES.actors)}
+                      >
+                        Lihat data petani →
+                      </button>
+                    ) : (
+                      <span className="kpi-sub">Petani dalam cakupan</span>
+                    )}
+                  </article>
 
-              <article className="kpi-card">
-                <span className="kpi-label">Kebun</span>
-                <span className="kpi-value">
-                  {renderMetricValue(
-                    summary?.hasTerritoryData,
-                    formatNumberId(summary?.territory.gardens),
-                  )}
-                </span>
-                {canViewTerritory ? (
-                  <button
-                    type="button"
-                    className="kpi-link"
-                    onClick={() => onNavigate(ROUTES.gardens)}
-                  >
-                    Buka daftar kebun →
-                  </button>
-                ) : (
-                  <span className="kpi-sub">Kebun dalam cakupan</span>
-                )}
-              </article>
-            </div>
-          </section>
+                  <article className="kpi-card">
+                    <span className="kpi-label">Hasil Panen</span>
+                    <span className="kpi-value">
+                      {renderMetricValue(
+                        summary?.hasHarvestData,
+                        formatDecimalId(summary?.harvestTotals.totalWeightKg),
+                        'kg',
+                      )}
+                    </span>
+                    <span className="kpi-sub">
+                      {summary?.hasHarvestData
+                        ? `${formatNumberId(summary.harvestTotals.totalFruits)} buah • Periode: seluruh catatan API`
+                        : 'Periode mengikuti histori panen API'}
+                    </span>
+                    {canViewHarvest && (
+                      <button
+                        type="button"
+                        className="kpi-link"
+                        onClick={() => onNavigate(ROUTES.harvestSessions)}
+                      >
+                        Buka sesi panen →
+                      </button>
+                    )}
+                  </article>
+                </div>
+              </section>
 
-          {/* 3–5. STRIP METRIK UTAMA: Total Pohon Durian, Petani, Tenaga Kerja, Hasil Panen (PRD §6.1 #3–#5) */}
-          <section aria-labelledby="core-metrics-heading">
-            <h2 id="core-metrics-heading" className="sr-only">
-              Metrik Pohon, Petani, Tenaga Kerja, dan Panen
-            </h2>
-
-            <div className="kpi-grid">
-              <article className="kpi-card">
-                <span className="kpi-label">Total Pohon Durian</span>
-                <span className="kpi-value">
-                  {renderMetricValue(
-                    summary?.hasTerritoryData,
-                    formatNumberId(summary?.territory.trees),
-                    'pohon',
-                  )}
-                </span>
-                {canViewTrees ? (
-                  <button
-                    type="button"
-                    className="kpi-link"
-                    onClick={() => onNavigate(ROUTES.trees)}
-                  >
-                    Lihat pohon durian →
-                  </button>
-                ) : (
-                  <span className="kpi-sub">Populasi dalam cakupan</span>
-                )}
-              </article>
-
-              <article className="kpi-card">
-                <span className="kpi-label">Petani</span>
-                <span className="kpi-value">
-                  {renderMetricValue(
-                    summary?.hasActorsData,
-                    formatNumberId(summary?.actors.owners),
-                    'orang',
-                  )}
-                </span>
-                {canViewOwnership ? (
-                  <button
-                    type="button"
-                    className="kpi-link"
-                    onClick={() => onNavigate(`${ROUTES.actors}?type=petani`)}
-                  >
-                    Lihat data petani →
-                  </button>
-                ) : (
-                  <span className="kpi-sub">Pemilik kebun dalam cakupan</span>
-                )}
-              </article>
-
-              <article className="kpi-card">
-                <span className="kpi-label">Tenaga Kerja</span>
-                <span className="kpi-value">
-                  {renderMetricValue(
-                    summary?.hasActorsData,
-                    formatNumberId(summary?.actors.farmers),
-                    'orang',
-                  )}
-                </span>
-                {canViewOwnership ? (
-                  <button
-                    type="button"
-                    className="kpi-link"
-                    onClick={() => onNavigate(`${ROUTES.actors}?type=tenaga_kerja`)}
-                  >
-                    Lihat tenaga kerja →
-                  </button>
-                ) : (
-                  <span className="kpi-sub">Pekerja ditugaskan</span>
-                )}
-              </article>
-
-              <article className="kpi-card">
-                <span className="kpi-label">Hasil Panen</span>
-                <span className="kpi-value">
-                  {renderMetricValue(
-                    summary?.hasHarvestData,
-                    formatDecimalId(summary?.harvestTotals.totalWeightKg),
-                    'kg',
-                  )}
-                </span>
-                <span className="kpi-sub">
-                  {summary?.hasHarvestData
-                    ? `${formatNumberId(summary.harvestTotals.totalFruits)} buah • Periode: seluruh catatan API`
-                    : 'Periode mengikuti histori panen API'}
-                </span>
-                {canViewHarvest && (
-                  <button
-                    type="button"
-                    className="kpi-link"
-                    onClick={() => onNavigate(ROUTES.harvestSessions)}
-                  >
-                    Buka sesi panen →
-                  </button>
-                )}
-              </article>
-            </div>
-          </section>
-
-          {/* 6. STATUS SINKRONISASI MOBILE (PRD §6.1 #6, §6.4 & Design Spec §5.4) */}
-          <section className="sync-panel" aria-labelledby="mobile-sync-heading">
-            <div style={{ display: 'grid', gap: 6 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                <h2 id="mobile-sync-heading" className="panel-heading" style={{ margin: 0 }}>
-                  Status Sinkronisasi Mobile
-                </h2>
-                <span
-                  className={
-                    syncStateInfo.tone === 'neutral'
-                      ? 'status-badge'
-                      : `status-badge status-badge--${syncStateInfo.tone}`
-                  }
-                >
-                  <span>{syncStateInfo.label}</span>
-                </span>
-              </div>
-              <p className="text-sm text-secondary">{syncStateInfo.detail}</p>
-            </div>
-
-            <div className="sync-panel-stats">
-              {syncStatusObj && (
-                <>
-                  <div>
-                    <span className="meta-tile-label">Tersinkron</span>
-                    <div className="meta-tile-value">
-                      {formatNumberId(syncStatusObj.synced_count)}
-                    </div>
+              {/* SUPER ADMIN — 6. STATUS SINKRONISASI MOBILE */}
+              <section className="sync-panel" aria-labelledby="mobile-sync-heading">
+                <div style={{ display: 'grid', gap: 6 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <h2 id="mobile-sync-heading" className="panel-heading" style={{ margin: 0 }}>
+                      Status Sinkronisasi Mobile
+                    </h2>
+                    <span
+                      className={
+                        syncStateInfo.tone === 'neutral'
+                          ? 'status-badge'
+                          : `status-badge status-badge--${syncStateInfo.tone}`
+                      }
+                    >
+                      <span>{syncStateInfo.label}</span>
+                    </span>
                   </div>
-                  <div>
-                    <span className="meta-tile-label">Gagal</span>
-                    <div className="meta-tile-value">
-                      {formatNumberId(syncStatusObj.failed_count)}
-                    </div>
-                  </div>
-                  <div>
-                    <span className="meta-tile-label">Konflik</span>
-                    <div className="meta-tile-value">
-                      {formatNumberId(syncStatusObj.conflict_count)}
-                    </div>
-                  </div>
-                  {syncStatusObj.last_synced_at && (
-                    <div>
-                      <span className="meta-tile-label">Sinkron Terakhir</span>
-                      <div className="meta-tile-value">
-                        {formatDateTimeId(syncStatusObj.last_synced_at)}
+                  <p className="text-sm text-secondary">{syncStateInfo.detail}</p>
+                </div>
+
+                <div className="sync-panel-stats">
+                  {syncStatusObj && (
+                    <>
+                      <div>
+                        <span className="meta-tile-label">Tersinkron</span>
+                        <div className="meta-tile-value">
+                          {formatNumberId(syncStatusObj.synced_count)}
+                        </div>
                       </div>
-                    </div>
+                      <div>
+                        <span className="meta-tile-label">Gagal</span>
+                        <div className="meta-tile-value">
+                          {formatNumberId(syncStatusObj.failed_count)}
+                        </div>
+                      </div>
+                      <div>
+                        <span className="meta-tile-label">Konflik</span>
+                        <div className="meta-tile-value">
+                          {formatNumberId(syncStatusObj.conflict_count)}
+                        </div>
+                      </div>
+                      {syncStatusObj.last_synced_at && (
+                        <div>
+                          <span className="meta-tile-label">Sinkron Terakhir</span>
+                          <div className="meta-tile-value">
+                            {formatDateTimeId(syncStatusObj.last_synced_at)}
+                          </div>
+                        </div>
+                      )}
+                    </>
                   )}
-                </>
-              )}
 
-              {canViewSyncLogs && (
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => onNavigate(ROUTES.adminSync)}
-                >
-                  Log Sinkronisasi →
-                </button>
-              )}
-            </div>
-          </section>
+                  {canViewSyncLogs && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => onNavigate(ROUTES.adminSync)}
+                    >
+                      Log Sinkronisasi →
+                    </button>
+                  )}
+                </div>
+              </section>
+            </>
+          ) : (
+            <>
+              {/* PETANI — Ringkasan Kebun Saya & Metrik Utama (sederhana, tanpa master admin) */}
+              <section className="territory-panel" aria-labelledby="petani-summary-heading">
+                <div className="territory-panel-head">
+                  <div>
+                    <h2
+                      id="petani-summary-heading"
+                      className="panel-heading"
+                      style={{ margin: 0 }}
+                    >
+                      Ringkasan Kebun Saya
+                    </h2>
+                    <p className="text-sm text-secondary">
+                      Ringkasan kebun, populasi pohon, dan hasil panen dalam cakupan akun Anda.
+                    </p>
+                  </div>
+                  {canManageGardens && (
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() => setShowAddGarden(true)}
+                    >
+                      Daftarkan kebun
+                    </button>
+                  )}
+                </div>
+
+                <div className="kpi-grid">
+                  <article className="kpi-card">
+                    <span className="kpi-label">Kebun Saya</span>
+                    <span className="kpi-value">
+                      {renderMetricValue(
+                        summary?.hasTerritoryData,
+                        formatNumberId(summary?.territory.gardens),
+                        'kebun',
+                      )}
+                    </span>
+                    <button
+                      type="button"
+                      className="kpi-link"
+                      onClick={() => onNavigate(ROUTES.gardens)}
+                    >
+                      Kelola kebun saya →
+                    </button>
+                  </article>
+
+                  <article className="kpi-card">
+                    <span className="kpi-label">Total Pohon Durian</span>
+                    <span className="kpi-value">
+                      {renderMetricValue(
+                        summary?.hasTerritoryData,
+                        formatNumberId(summary?.territory.trees),
+                        'pohon',
+                      )}
+                    </span>
+                    {canViewTrees ? (
+                      <button
+                        type="button"
+                        className="kpi-link"
+                        onClick={() => onNavigate(ROUTES.trees)}
+                      >
+                        Lihat pohon durian →
+                      </button>
+                    ) : (
+                      <span className="kpi-sub">Populasi pohon pada kebun Anda</span>
+                    )}
+                  </article>
+
+                  <article className="kpi-card">
+                    <span className="kpi-label">Hasil Panen</span>
+                    <span className="kpi-value">
+                      {renderMetricValue(
+                        summary?.hasHarvestData,
+                        formatDecimalId(summary?.harvestTotals.totalWeightKg),
+                        'kg',
+                      )}
+                    </span>
+                    <span className="kpi-sub">
+                      {summary?.hasHarvestData
+                        ? `${formatNumberId(summary.harvestTotals.totalFruits)} buah • Seluruh catatan kebun`
+                        : 'Mengikuti catatan panen kebun Anda'}
+                    </span>
+                    {canViewHarvest && (
+                      <button
+                        type="button"
+                        className="kpi-link"
+                        onClick={() => onNavigate(ROUTES.harvestSessions)}
+                      >
+                        Buka sesi panen →
+                      </button>
+                    )}
+                  </article>
+                </div>
+              </section>
+
+              {/* PETANI — Jalan Pintas Tugas Rutin */}
+              <section className="card" aria-labelledby="petani-routine-heading">
+                <div style={{ marginBottom: 12 }}>
+                  <h2 id="petani-routine-heading" className="panel-heading" style={{ margin: 0 }}>
+                    Tindakan Rutin Kebun
+                  </h2>
+                  <p className="text-sm text-secondary" style={{ marginTop: 4 }}>
+                    Akses cepat untuk perawatan pohon, pengukuran pertumbuhan, dan pencatatan panen.
+                  </p>
+                </div>
+
+                <div className="quick-actions-grid">
+                  {hasPerm('activities.view') && (
+                    <>
+                      <button
+                        type="button"
+                        className="quick-action-tile"
+                        onClick={() => onNavigate(ROUTES.activityFertilization)}
+                      >
+                        <span className="quick-action-title">Pemupukan</span>
+                        <span className="quick-action-sub">Catat jadwal &amp; dosis pupuk</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="quick-action-tile"
+                        onClick={() => onNavigate(ROUTES.activitySpraying)}
+                      >
+                        <span className="quick-action-title">Penyemprotan</span>
+                        <span className="quick-action-sub">Catat perawatan &amp; proteksi</span>
+                      </button>
+                    </>
+                  )}
+                  {(canViewTrees || hasPerm('trees.measure')) && (
+                    <button
+                      type="button"
+                      className="quick-action-tile"
+                      onClick={() => onNavigate(ROUTES.treeMeasurements)}
+                    >
+                      <span className="quick-action-title">Pengukuran Pohon</span>
+                      <span className="quick-action-sub">Perbarui tinggi &amp; diameter</span>
+                    </button>
+                  )}
+                  {canViewHarvest && (
+                    <button
+                      type="button"
+                      className="quick-action-tile"
+                      onClick={() => onNavigate(ROUTES.harvestSessions)}
+                    >
+                      <span className="quick-action-title">Sesi Panen</span>
+                      <span className="quick-action-sub">Catat buah &amp; berat panen</span>
+                    </button>
+                  )}
+                </div>
+              </section>
+            </>
+          )}
 
           {/* Rincian Tren Sesi & Catatan Panen Terbaru dalam Scope (PRD Induk §4.6) */}
           {summary && (

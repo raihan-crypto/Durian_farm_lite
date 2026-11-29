@@ -9,7 +9,7 @@
 
 ## 1. Ringkasan Produk
 
-Sistem Informasi Manajemen Perkebunan Durian adalah aplikasi terintegrasi untuk mengelola data organisasi perkebunan, wilayah, kebun, blok, pohon durian, petani, pemilik kebun, aktivitas pemeliharaan, perkembangan tanaman, dan hasil panen. Sistem menyediakan dashboard web untuk administrator serta aplikasi mobile untuk petani dan petugas lapangan. Aplikasi mobile dirancang dengan pendekatan offline-first agar pencatatan lapangan tetap dapat dilakukan ketika koneksi internet terbatas.
+Sistem Informasi Manajemen Perkebunan Durian adalah aplikasi terintegrasi untuk mengelola data organisasi perkebunan, wilayah, kebun, blok, pohon durian, petani, pemilik kebun, aktivitas pemeliharaan, perkembangan tanaman, dan hasil panen. Sistem menyediakan dashboard web bagi Super Admin dan aplikasi mobile bagi Petani. Aplikasi mobile dirancang dengan pendekatan offline-first agar pencatatan lapangan tetap dapat dilakukan ketika koneksi internet terbatas.
 
 ## 2. Masalah yang Ingin Diselesaikan
 
@@ -49,30 +49,29 @@ Fondasi tabel monitoring area, perangkat IoT, dan telemetry telah direncanakan/d
 
 | Peran | Tanggung jawab utama |
 |---|---|
-| Super Admin | Mengelola konfigurasi lintas organisasi sesuai kebijakan sistem |
-| Admin Organisasi | Mengelola pengguna dan data dalam organisasinya |
-| Pengelola/Manajer | Memantau kebun, aktivitas, dan laporan sesuai izin |
-| Petani/Petugas Lapangan | Melakukan pencatatan kegiatan pada area yang ditugaskan |
-| Pemilik Kebun | Menjadi pihak pemilik satu atau beberapa kebun; akses aplikasi mengikuti akun dan izin yang diberikan |
-| Pengunjung Publik | Melihat informasi terbatas melalui halaman QR pohon |
+| Super Admin | Mengelola konfigurasi, pengguna, data, dan pengawasan sistem lintas organisasi sesuai kebijakan |
+| Petani | Mengelola kebun yang menjadi cakupan akun dan mencatat kegiatan perkebunan sesuai izin |
 
-Role dan permission merupakan mekanisme otorisasi. Status sebagai petani, pemilik, atau penugasan ke blok/kebun adalah hubungan bisnis yang terpisah dari role aplikasi.
+Pada versi ini hanya ada dua role aplikasi: **Super Admin** dan **Petani**. Pemilik kebun adalah hubungan/kategori bisnis yang melekat pada profil atau relasi kepemilikan, bukan role aplikasi tersendiri. Pengunjung QR hanya dapat melihat whitelist informasi publik tanpa akun atau role aplikasi. Petugas lapangan, admin organisasi, pengelola/manajer, dan pemerintah desa tidak termasuk pengguna/role pada versi ini.
 
 ## 6. Ruang Lingkup Fitur
 
 ### 6.1 Organisasi dan pengguna
 - Mendukung lebih dari satu organisasi.
-- Mengelola akun pengguna, status aktif, role, dan permission.
+- Super Admin mengelola akun pengguna, status aktif, role, dan permission; role yang tersedia hanya Super Admin dan Petani.
+- Petani mengakses fungsi operasional sesuai izin serta hubungan kepemilikan/penugasan yang berlaku.
 - Memastikan pengguna hanya dapat mengakses data organisasi yang berhak diakses.
 - Menyediakan audit untuk perubahan data penting.
 
 ### 6.2 Wilayah dan kebun
 - Mengelola desa.
-- Mengelola blok yang berada dalam desa.
+- Setiap Desa memiliki 30 record Blok awal yang dibuat otomatis. Desa yang sudah ada memerlukan backfill idempotent; desa baru memperoleh blok saat dibuat. Pengelolaan master Desa dan Blok hanya tersedia untuk Super Admin.
 - Mengelola kebun dalam blok.
 - Mengelola pemilik kebun dengan relasi banyak-ke-banyak.
-- Mengelola petani dan penugasannya ke blok dan/atau kebun.
+- Mengelola profil petani dan cakupan kebun/blok yang relevan; penugasan adalah hubungan bisnis, bukan role tambahan.
 - Memastikan satu kebun dapat memiliki lebih dari satu pemilik dan satu pemilik dapat memiliki lebih dari satu kebun.
+- Pembuatan kebun oleh Petani meminta informasi minimum: Desa, Blok, nomor kebun, dan nama kebun. Nomor manual diformat tiga digit; bila kosong, nomor otomatis dimulai dari 100 dan unik pada Blok.
+- Luas kebun diisi pada langkah pelengkapan setelah kebun dibuat dan menggunakan m² untuk penyimpanan, API, serta tampilan. Migrasi nilai lama hektare mengalikan nilainya dengan 10.000. Patokan/deskripsi lokasi juga dilengkapi setelah pembuatan. Form Petani tidak meminta longitude/latitude.
 
 ### 6.3 Pohon durian
 - Setiap pohon memiliki identitas unik UUID.
@@ -118,7 +117,11 @@ Role dan permission merupakan mekanisme otorisasi. Status sebagai petani, pemili
 
 ## 7. Kebutuhan Dashboard dan Laporan
 
-Dashboard dapat menampilkan ringkasan sesuai role dan organisasi, misalnya jumlah kebun, blok, pohon, petani, aktivitas terbaru, status kegiatan, ringkasan musim panen, dan hasil panen. Data harus difilter berdasarkan izin dan organisasi.
+Dashboard Super Admin dan Petani memiliki susunan sesuai tugas masing-masing; perubahan UI pada revisi ini hanya untuk Petani dan tidak mengubah UI Super Admin. Dashboard Petani global berfokus pada **Kebun Saya** dan pemilihan kebun. Setelah kebun dipilih, Dashboard Kebun menampilkan **Ringkasan & Cuaca**, **Info Kebun**, **Pohon**, **Catatan Kebun**, dan **Panen**.
+
+Dalam konteks kebun aktif, Detail Pohon memuat **Pengukuran & riwayat** dan QR; Catatan Kebun menyediakan jenis **Pemupukan**, **Penyemprotan**, **Pembungaan**, dan **Perkembangan buah**; Panen memuat **Sesi & catatan panen** serta **Laporan**. Cuaca mengikuti kebun aktif dan tidak ditampilkan sebagai ringkasan global pada Dashboard Petani. Data harus difilter berdasarkan izin dan scope akun.
+
+Target permission untuk sinkronisasi Petani adalah `sync.access` untuk bootstrap, push, dan pull hanya pada scope akun/kebunnya. Ini tidak memberi akses ke log sync global atau data Petani lain. Permission dan kontrak runtime harus tersedia sebelum UI menyatakan sinkronisasi aktif; dokumentasi kontrak runtime tetap menjadi sumber fakta implementasi.
 
 Laporan awal:
 - Data kebun dan pohon.

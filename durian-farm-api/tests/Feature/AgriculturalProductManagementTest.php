@@ -175,7 +175,7 @@ class AgriculturalProductManagementTest extends TestCase
             'unit' => 'ml',
         ]);
 
-        $farmerRole = Role::where('name', 'farmer')->firstOrFail();
+        $farmerRole = Role::where('name', 'tenaga_kerja')->firstOrFail();
         $farmerUser = User::create([
             'name' => 'Petani Produk',
             'email' => 'petani.prod@durianfarm.test',

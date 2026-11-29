@@ -5,14 +5,8 @@ import type {
   RegistrationBlockOption,
   RegistrationVillageOption,
 } from '../types/api';
+import { formatGardenNumber } from '../utils/format';
 import { ModalDialog } from './ModalDialog';
-import { StepProgress, type StepDefinition } from './StepProgress';
-import { parseCoordinatePair } from './TerritoryLocationCard';
-
-const GARDEN_STEPS: StepDefinition[] = [
-  { id: 'location', label: 'Lokasi' },
-  { id: 'name', label: 'Data kebun' },
-];
 
 interface AddGardenWizardModalProps {
   open: boolean;
@@ -24,9 +18,11 @@ interface AddGardenWizardModalProps {
 }
 
 /**
- * Reusable 2-step "Daftarkan kebun" / "Tambah kebun" modal:
- * Langkah 1 dari 2 — Lokasi bertingkat (Desa -> Blok, reset blok jika desa diubah)
- * Langkah 2 dari 2 — Nama kebun + detail opsional (luas, alamat, koordinat)
+ * Simplified initial garden creation modal per PRD_KEBUN_DAN_WILAYAH (FR-GW-03..FR-GW-05, FR-GW-14):
+ * - Initial form asks ONLY: Desa, Blok (01–30), Nama kebun, and Nomor kebun (optional, 3 digits; auto from 100).
+ * - Does NOT ask for longitude, latitude, luas, or patokan/deskripsi on creation.
+ * - Luas (m²) and patokan/deskripsi are completed afterwards on Garden Detail.
+ * - Success screen displays a concise message and ONE button: "Lihat kebun".
  */
 export function AddGardenWizardModal({
   open,
@@ -37,27 +33,25 @@ export function AddGardenWizardModal({
   initialBlockId = '',
 }: AddGardenWizardModalProps) {
   const nameRef = useRef<HTMLInputElement>(null);
+  const numberRef = useRef<HTMLInputElement>(null);
 
   const [villages, setVillages] = useState<RegistrationVillageOption[]>([]);
   const [blocks, setBlocks] = useState<RegistrationBlockOption[]>([]);
   const [loadingOptions, setLoadingOptions] = useState(false);
   const [optionsError, setOptionsError] = useState<string | null>(null);
 
-  const [step, setStep] = useState(0);
   const [villageId, setVillageId] = useState('');
   const [blockId, setBlockId] = useState('');
   const [resetNotice, setResetNotice] = useState<string | null>(null);
 
   const [gardenName, setGardenName] = useState('');
-  const [areaHectares, setAreaHectares] = useState('');
-  const [address, setAddress] = useState('');
-  const [latitude, setLatitude] = useState('');
-  const [longitude, setLongitude] = useState('');
+  const [gardenNumber, setGardenNumber] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<{
     id: string;
     name: string;
+    gardenCode: string;
     villageName: string;
     blockName: string;
   } | null>(null);
@@ -101,12 +95,8 @@ export function AddGardenWizardModal({
     if (!open) {
       return;
     }
-    setStep(0);
     setGardenName('');
-    setAreaHectares('');
-    setAddress('');
-    setLatitude('');
-    setLongitude('');
+    setGardenNumber('');
     setResetNotice(null);
     setError(null);
     setCreated(null);
@@ -128,25 +118,23 @@ export function AddGardenWizardModal({
     [blocks, blockId],
   );
 
-  function handleNext() {
+  const trimmedNumber = gardenNumber.trim();
+  const formattedNumberPreview = useMemo(() => {
+    if (!trimmedNumber) return null;
+    if (!/^\d{1,3}$/.test(trimmedNumber)) return null;
+    const parsed = Number.parseInt(trimmedNumber, 10);
+    if (!Number.isFinite(parsed) || parsed < 1) return null;
+    return formatGardenNumber(parsed);
+  }, [trimmedNumber]);
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
     if (!villageId) {
       setError('Pilih desa terlebih dahulu.');
       return;
     }
     if (!blockId) {
-      setError('Pilih blok pada desa tersebut sebelum melanjutkan.');
-      return;
-    }
-    setError(null);
-    setResetNotice(null);
-    setStep(1);
-    setTimeout(() => nameRef.current?.focus(), 0);
-  }
-
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
-    if (step === 0) {
-      handleNext();
+      setError('Pilih blok pada desa tersebut terlebih dahulu.');
       return;
     }
     if (!gardenName.trim()) {
@@ -155,19 +143,14 @@ export function AddGardenWizardModal({
       return;
     }
 
-    const hasLat = latitude.trim().length > 0;
-    const hasLng = longitude.trim().length > 0;
-    let parsedCoords: { lat: number; lng: number } | null = null;
-    if (hasLat || hasLng) {
-      if (!hasLat || !hasLng) {
-        setError('Isi Latitude dan Longitude secara berpasangan, atau kosongkan keduanya.');
+    let normalizedCode: string | null = null;
+    if (trimmedNumber) {
+      if (!/^\d{1,3}$/.test(trimmedNumber) || Number.parseInt(trimmedNumber, 10) < 1) {
+        setError('Nomor kebun harus berupa angka 1 sampai 999 (contoh: 27 akan disimpan sebagai 027).');
+        numberRef.current?.focus();
         return;
       }
-      parsedCoords = parseCoordinatePair(latitude, longitude);
-      if (!parsedCoords) {
-        setError('Koordinat tidak valid. Latitude harus -90..90 dan Longitude -180..180.');
-        return;
-      }
+      normalizedCode = formatGardenNumber(trimmedNumber);
     }
 
     setSaving(true);
@@ -176,14 +159,12 @@ export function AddGardenWizardModal({
       const saved = await apiClient.createGarden({
         block_id: blockId,
         name: gardenName.trim(),
-        area_hectares: areaHectares.trim() ? Number(areaHectares) : null,
-        address: address.trim() || undefined,
-        latitude: parsedCoords ? parsedCoords.lat : null,
-        longitude: parsedCoords ? parsedCoords.lng : null,
+        garden_code: normalizedCode,
       });
       setCreated({
         id: saved.id,
         name: saved.name,
+        gardenCode: formatGardenNumber(saved.garden_code),
         villageName: selectedVillageName,
         blockName: selectedBlockName,
       });
@@ -197,18 +178,6 @@ export function AddGardenWizardModal({
     } finally {
       setSaving(false);
     }
-  }
-
-  function resetForAnother() {
-    setCreated(null);
-    setStep(0);
-    setGardenName('');
-    setAreaHectares('');
-    setAddress('');
-    setLatitude('');
-    setLongitude('');
-    setResetNotice(null);
-    setError(null);
   }
 
   return (
@@ -226,18 +195,22 @@ export function AddGardenWizardModal({
             <span>Kebun terdaftar</span>
           </span>
           <h2 id="add-garden-wizard-title">Kebun berhasil ditambahkan</h2>
-          <div className="card-raised" style={{ display: 'grid', gap: 4 }}>
+          <div className="card-raised" style={{ display: 'grid', gap: 6 }}>
             <p className="text-body">
               <strong>{created.name}</strong>
+            </p>
+            <p className="text-sm text-secondary">
+              Nomor kebun: <strong>{created.gardenCode}</strong>
             </p>
             <p className="text-sm text-secondary">
               Lokasi: {created.villageName} → {created.blockName}
             </p>
           </div>
+          <p className="text-sm text-secondary">
+            Anda dapat melengkapi luas kebun (m²) serta patokan atau deskripsi pada halaman detail
+            kebun.
+          </p>
           <div className="modal-actions">
-            <button type="button" className="btn btn-secondary" onClick={resetForAnother}>
-              Tambah kebun lain
-            </button>
             <button
               type="button"
               className="btn btn-primary"
@@ -255,11 +228,10 @@ export function AddGardenWizardModal({
           <div>
             <h2 id="add-garden-wizard-title">Daftarkan kebun</h2>
             <p className="text-sm text-secondary" style={{ marginTop: 4 }}>
-              Pilih lokasi desa dan blok terlebih dahulu, lalu masukkan identitas kebun Anda.
+              Pilih desa dan blok, lalu isi nama serta nomor kebun. Luas (m²) dan patokan dapat
+              dilengkapi setelah kebun berhasil dibuat.
             </p>
           </div>
-
-          <StepProgress steps={GARDEN_STEPS} currentIndex={step} />
 
           {optionsError && (
             <div
@@ -297,231 +269,146 @@ export function AddGardenWizardModal({
           )}
 
           <form onSubmit={handleSubmit} className="auth-form" noValidate>
-            {step === 0 ? (
-              <>
-                <div className="field">
-                  <div className="field-label-row">
-                    <label htmlFor="agw-village" className="field-label">
-                      Desa
-                    </label>
-                    <span className="field-required">Wajib</span>
-                  </div>
-                  <select
-                    id="agw-village"
-                    className="field-input"
-                    value={villageId}
-                    disabled={loadingOptions || Boolean(optionsError)}
-                    onChange={(e) => {
-                      const nextVillage = e.target.value;
-                      const hadBlock = Boolean(blockId);
-                      setVillageId(nextVillage);
-                      const nextBlocks = blocks.filter((b) => b.village_id === nextVillage);
-                      const nextBlock = nextBlocks.length === 1 ? nextBlocks[0].id : '';
-                      setBlockId(nextBlock);
-                      setError(null);
-                      if (hadBlock && nextBlock !== blockId) {
-                        setResetNotice('Pilihan blok direset mengikuti perubahan desa.');
-                      } else {
-                        setResetNotice(null);
-                      }
-                    }}
-                  >
-                    <option value="">
-                      {loadingOptions ? 'Memuat daftar desa…' : '-- Pilih desa --'}
-                    </option>
-                    {villages.map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {v.name}
-                        {v.district ? ` — Kec. ${v.district}` : ''}
-                      </option>
-                    ))}
-                  </select>
+            <div className="form-grid-2">
+              <div className="field">
+                <div className="field-label-row">
+                  <label htmlFor="agw-village" className="field-label">
+                    Desa
+                  </label>
+                  <span className="field-required">Wajib</span>
                 </div>
-
-                <div className="field">
-                  <div className="field-label-row">
-                    <label htmlFor="agw-block" className="field-label">
-                      Blok
-                    </label>
-                    <span className="field-required">Wajib</span>
-                  </div>
-                  <select
-                    id="agw-block"
-                    className="field-input"
-                    value={blockId}
-                    disabled={!villageId || loadingOptions || Boolean(optionsError)}
-                    onChange={(e) => {
-                      setBlockId(e.target.value);
-                      setResetNotice(null);
-                      setError(null);
-                    }}
-                  >
-                    <option value="">
-                      {!villageId
-                        ? 'Pilih desa terlebih dahulu'
-                        : blocksForVillage.length === 0
-                          ? 'Belum ada blok disetujui di desa ini'
-                          : '-- Pilih blok --'}
-                    </option>
-                    {blocksForVillage.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.name}
-                        {b.block_code ? ` (${b.block_code})` : ''}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </>
-            ) : (
-              <>
-                <div
-                  className="status-badge status-badge--success"
-                  style={{ justifySelf: 'start' }}
-                >
-                  <span aria-hidden="true">✓</span>
-                  <span>
-                    Lokasi dipilih: {selectedVillageName} → {selectedBlockName}
-                  </span>
-                </div>
-
-                <div className="field">
-                  <div className="field-label-row">
-                    <label htmlFor="agw-name" className="field-label">
-                      Nama kebun
-                    </label>
-                    <span className="field-required">Wajib</span>
-                  </div>
-                  <input
-                    ref={nameRef}
-                    id="agw-name"
-                    type="text"
-                    className="field-input"
-                    value={gardenName}
-                    onChange={(e) => {
-                      setGardenName(e.target.value);
-                      setError(null);
-                    }}
-                    placeholder="Contoh: Kebun Bawor Sejahtera"
-                  />
-                </div>
-
-                <div className="form-grid-2">
-                  <div className="field">
-                    <div className="field-label-row">
-                      <label htmlFor="agw-area" className="field-label">
-                        Luas Kebun (Ha)
-                      </label>
-                      <span className="field-required">Opsional</span>
-                    </div>
-                    <input
-                      id="agw-area"
-                      type="number"
-                      inputMode="decimal"
-                      step="0.01"
-                      min="0"
-                      className="field-input"
-                      value={areaHectares}
-                      onChange={(e) => setAreaHectares(e.target.value)}
-                    />
-                  </div>
-                  <div className="field">
-                    <div className="field-label-row">
-                      <label htmlFor="agw-address" className="field-label">
-                        Alamat / Patokan
-                      </label>
-                      <span className="field-required">Opsional</span>
-                    </div>
-                    <input
-                      id="agw-address"
-                      type="text"
-                      className="field-input"
-                      value={address}
-                      onChange={(e) => setAddress(e.target.value)}
-                    />
-                  </div>
-                </div>
-
-                <div className="form-grid-2">
-                  <div className="field">
-                    <div className="field-label-row">
-                      <label htmlFor="agw-lat" className="field-label">
-                        Latitude
-                      </label>
-                      <span className="field-required">Opsional</span>
-                    </div>
-                    <input
-                      id="agw-lat"
-                      type="number"
-                      inputMode="decimal"
-                      step="any"
-                      className="field-input"
-                      value={latitude}
-                      onChange={(e) => setLatitude(e.target.value)}
-                      placeholder="Contoh: -7.5891"
-                    />
-                  </div>
-                  <div className="field">
-                    <div className="field-label-row">
-                      <label htmlFor="agw-lng" className="field-label">
-                        Longitude
-                      </label>
-                      <span className="field-required">Opsional</span>
-                    </div>
-                    <input
-                      id="agw-lng"
-                      type="number"
-                      inputMode="decimal"
-                      step="any"
-                      className="field-input"
-                      value={longitude}
-                      onChange={(e) => setLongitude(e.target.value)}
-                      placeholder="Contoh: 109.2984"
-                    />
-                  </div>
-                </div>
-
-                <div className="card-raised" aria-label="Ringkasan pendaftaran kebun">
-                  <p className="text-sm text-secondary">
-                    <strong>Ringkasan:</strong> {selectedVillageName} → {selectedBlockName}
-                    {gardenName.trim() ? ` → ${gardenName.trim()}` : ''}
-                  </p>
-                </div>
-              </>
-            )}
-
-            <div className="modal-actions">
-              {step === 0 ? (
-                <button type="button" className="btn btn-secondary" onClick={onClose}>
-                  Batal
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  disabled={saving}
-                  onClick={() => {
+                <select
+                  id="agw-village"
+                  className="field-input"
+                  value={villageId}
+                  disabled={loadingOptions || Boolean(optionsError) || saving}
+                  onChange={(e) => {
+                    const nextVillage = e.target.value;
+                    const hadBlock = Boolean(blockId);
+                    setVillageId(nextVillage);
+                    const nextBlocks = blocks.filter((b) => b.village_id === nextVillage);
+                    const nextBlock = nextBlocks.length === 1 ? nextBlocks[0].id : '';
+                    setBlockId(nextBlock);
                     setError(null);
-                    setStep(0);
+                    if (hadBlock && nextBlock !== blockId) {
+                      setResetNotice('Pilihan blok direset mengikuti perubahan desa.');
+                    } else {
+                      setResetNotice(null);
+                    }
                   }}
                 >
-                  Kembali
-                </button>
-              )}
+                  <option value="">
+                    {loadingOptions ? 'Memuat daftar desa…' : '-- Pilih desa --'}
+                  </option>
+                  {villages.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.name}
+                      {v.district ? ` — Kec. ${v.district}` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-              {step === 0 ? (
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  disabled={Boolean(optionsError) || loadingOptions}
-                  onClick={handleNext}
+              <div className="field">
+                <div className="field-label-row">
+                  <label htmlFor="agw-block" className="field-label">
+                    Blok
+                  </label>
+                  <span className="field-required">Wajib</span>
+                </div>
+                <select
+                  id="agw-block"
+                  className="field-input"
+                  value={blockId}
+                  disabled={!villageId || loadingOptions || Boolean(optionsError) || saving}
+                  onChange={(e) => {
+                    setBlockId(e.target.value);
+                    setResetNotice(null);
+                    setError(null);
+                  }}
                 >
-                  Lanjut
-                </button>
-              ) : (
-                <button type="submit" className="btn btn-primary" disabled={saving}>
-                  {saving ? 'Menyimpan…' : error ? 'Coba lagi' : 'Simpan kebun'}
-                </button>
-              )}
+                  <option value="">
+                    {!villageId
+                      ? 'Pilih desa terlebih dahulu'
+                      : blocksForVillage.length === 0
+                        ? 'Belum ada blok tersedia di desa ini'
+                        : '-- Pilih blok --'}
+                  </option>
+                  {blocksForVillage.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                      {b.block_code ? ` (${b.block_code})` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="form-grid-2">
+              <div className="field">
+                <div className="field-label-row">
+                  <label htmlFor="agw-name" className="field-label">
+                    Nama kebun
+                  </label>
+                  <span className="field-required">Wajib</span>
+                </div>
+                <input
+                  ref={nameRef}
+                  id="agw-name"
+                  type="text"
+                  className="field-input"
+                  value={gardenName}
+                  disabled={saving}
+                  onChange={(e) => {
+                    setGardenName(e.target.value);
+                    setError(null);
+                  }}
+                  placeholder="Contoh: Kebun Bawor Sejahtera"
+                />
+              </div>
+
+              <div className="field">
+                <div className="field-label-row">
+                  <label htmlFor="agw-number" className="field-label">
+                    Nomor kebun
+                  </label>
+                  <span className="field-required">Opsional</span>
+                </div>
+                <input
+                  ref={numberRef}
+                  id="agw-number"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={3}
+                  className="field-input"
+                  value={gardenNumber}
+                  disabled={saving}
+                  onChange={(e) => {
+                    const digitsOnly = e.target.value.replace(/\D/g, '').slice(0, 3);
+                    setGardenNumber(digitsOnly);
+                    setError(null);
+                  }}
+                  placeholder="Contoh: 27 (atau kosongkan)"
+                />
+                <span className="text-sm text-secondary">
+                  {formattedNumberPreview
+                    ? `Disimpan sebagai nomor tiga digit: ${formattedNumberPreview} (unik dalam blok).`
+                    : 'Kosongkan untuk nomor otomatis mulai dari 100 (unik dalam blok).'}
+                </span>
+              </div>
+            </div>
+
+            <div className="modal-actions">
+              <button type="button" className="btn btn-secondary" disabled={saving} onClick={onClose}>
+                Batal
+              </button>
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={saving || loadingOptions || Boolean(optionsError)}
+              >
+                {saving ? 'Menyimpan…' : error ? 'Coba lagi' : 'Simpan kebun'}
+              </button>
             </div>
           </form>
         </>

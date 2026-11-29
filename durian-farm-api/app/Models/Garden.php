@@ -31,6 +31,7 @@ class Garden extends Model
         'name',
         'ownership_type',
         'garden_code',
+        'area_m2',
         'area_hectares',
         'address',
         'latitude',
@@ -42,6 +43,7 @@ class Garden extends Model
     protected function casts(): array
     {
         return [
+            'area_m2' => 'decimal:2',
             'area_hectares' => 'decimal:4',
             'latitude' => 'decimal:7',
             'longitude' => 'decimal:7',
@@ -51,11 +53,26 @@ class Garden extends Model
     protected static function booted(): void
     {
         static::saving(function (Garden $garden) {
+            $codeService = app(TerritoryCodeService::class);
+
+            if ($garden->garden_code !== null && trim((string) $garden->garden_code) !== '') {
+                $garden->garden_code = $codeService->normalizeGardenCode($garden->garden_code);
+            } elseif ($garden->block_id) {
+                $garden->garden_code = $codeService->gardenCodeFor($garden);
+            }
+
+            if ($garden->isDirty('area_m2')) {
+                $garden->area_hectares = $garden->area_m2 !== null
+                    ? round((float) $garden->area_m2 / 10000, 4)
+                    : null;
+            } elseif ($garden->isDirty('area_hectares')) {
+                $garden->area_m2 = $garden->area_hectares !== null
+                    ? round((float) $garden->area_hectares * 10000, 2)
+                    : null;
+            }
+
             app(TerritoryDuplicateGuard::class)->assertGardenIsUnique($garden);
 
-            if (empty($garden->garden_code) && $garden->block_id) {
-                $garden->garden_code = app(TerritoryCodeService::class)->gardenCodeFor($garden);
-            }
             if (empty($garden->status)) {
                 $garden->status = 'active';
             }

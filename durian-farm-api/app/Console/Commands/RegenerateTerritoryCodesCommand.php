@@ -89,16 +89,28 @@ class RegenerateTerritoryCodesCommand extends Command
         $this->info('2. Ringkasan Kode Blok:');
         $this->table(['ID', 'Nama Blok', 'Desa', 'Kode Lama', 'Kode Baru', 'Status'], $blockRows);
 
-        // 3. Kebun
+        // 3. Kebun (3 digit; pertahankan nomor valid yang sudah ada, auto mulai dari 100)
         $gardens = Garden::withTrashed()->orderBy('created_at')->get();
         $gardenRows = [];
         $newGardenCodes = [];
-        $blockGardenOrder = [];
+        $usedGardenNumbersByBlock = [];
 
         foreach ($gardens as $garden) {
             $blockId = $garden->block_id;
-            $blockGardenOrder[$blockId] = ($blockGardenOrder[$blockId] ?? 0) + 1;
-            $newGardenCode = sprintf('%02d', $blockGardenOrder[$blockId]);
+            $usedGardenNumbersByBlock[$blockId] ??= [];
+
+            $existingNum = $territoryCodeService->lastSegmentAsInt($garden->garden_code);
+            if ($existingNum >= 1 && ! isset($usedGardenNumbersByBlock[$blockId][$existingNum])) {
+                $assignedNum = $existingNum;
+            } else {
+                $assignedNum = TerritoryCodeService::AUTO_GARDEN_NUMBER_START;
+                while (isset($usedGardenNumbersByBlock[$blockId][$assignedNum])) {
+                    $assignedNum++;
+                }
+            }
+
+            $usedGardenNumbersByBlock[$blockId][$assignedNum] = true;
+            $newGardenCode = sprintf('%03d', $assignedNum);
             $newGardenCodes[$garden->id] = $newGardenCode;
 
             $oldCode = $garden->garden_code ?: '-';

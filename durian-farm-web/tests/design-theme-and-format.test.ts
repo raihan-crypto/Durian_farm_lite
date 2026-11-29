@@ -11,10 +11,15 @@ import {
 } from '../src/theme/theme';
 import {
   describeRoleScope,
+  formatAreaM2,
   formatDateId,
   formatDecimalId,
+  formatGardenNumber,
   formatNumberId,
   formatRoleLabel,
+  isActiveProductRole,
+  PRODUCT_ROLE_OPTIONS,
+  resolveAreaM2,
 } from '../src/utils/format';
 import { resolveTreeStatusMeta, TREE_STATUS_META } from '../src/utils/treeStatus';
 
@@ -55,10 +60,20 @@ test('format helpers output local Indonesian numbers, dates (dd MMM yyyy), and r
   assert.equal(formatDateId('2026-05-03T10:15:00Z'), '03 Mei 2026');
   assert.equal(formatDateId(null), 'Belum tercatat');
 
-  assert.equal(formatRoleLabel('super_admin'), 'Super Administrator');
-  assert.equal(formatRoleLabel('pemerintah_desa'), 'Pemerintah Desa');
+  assert.deepEqual(
+    PRODUCT_ROLE_OPTIONS.map((r) => r.value),
+    ['petani', 'super_admin'],
+  );
+  assert.equal(isActiveProductRole('super_admin'), true);
+  assert.equal(isActiveProductRole('petani'), true);
+  assert.equal(isActiveProductRole('tenaga_kerja'), false);
+  assert.equal(isActiveProductRole('pemerintah_desa'), false);
+  assert.equal(isActiveProductRole('admin'), false);
+
+  assert.equal(formatRoleLabel('super_admin'), 'Super Admin');
+  assert.equal(formatRoleLabel('petani'), 'Petani');
+  assert.match(describeRoleScope(['super_admin']), /lintas organisasi/i);
   assert.match(describeRoleScope(['petani']), /kebun milik Anda/i);
-  assert.match(describeRoleScope(['tenaga_kerja']), /ditugaskan/i);
 });
 
 test('DARK_MODE_TOKENS match TERRITORY_GARDEN_DARKMODE_DESIGN_SPEC §6 and meet WCAG AA contrast', () => {
@@ -110,4 +125,22 @@ test('TREE_STATUS_META maps all 7 domain statuses with distinct labels, semantic
 
   assert.equal(resolveTreeStatusMeta('monitoring').label, 'Dipantau');
   assert.equal(resolveTreeStatusMeta('removed').tokenRole, 'neutral-divider');
+});
+
+test('formatGardenNumber normalizes manual and auto garden numbers to 3 digits', () => {
+  assert.equal(formatGardenNumber('27'), '027');
+  assert.equal(formatGardenNumber(7), '007');
+  assert.equal(formatGardenNumber('100'), '100');
+  assert.equal(formatGardenNumber('027'), '027');
+  assert.equal(formatGardenNumber(''), '—');
+  assert.equal(formatGardenNumber(null), '—');
+});
+
+test('resolveAreaM2 and formatAreaM2 display canonical m² and convert legacy hectares (1 ha = 10.000 m²)', () => {
+  assert.equal(resolveAreaM2(2500, 0.25), 2500);
+  assert.equal(resolveAreaM2(null, 1.5), 15000);
+  assert.equal(resolveAreaM2(null, null), null);
+  assert.equal(formatAreaM2(2500), '2.500 m²');
+  assert.equal(formatAreaM2(null, 1.25), '12.500 m²');
+  assert.equal(formatAreaM2(null, null, 'Luas belum diisi'), 'Luas belum diisi');
 });

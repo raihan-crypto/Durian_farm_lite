@@ -132,16 +132,16 @@ class TerritoryRevisionAndDetailFeaturesTest extends TestCase
 
     public function test_block_code_combines_village_code_and_sequence_in_village(): void
     {
-        // First block in 06.01 => 06.01.01
-        $this->assertSame('06.01.01', $this->blockKemranjen->block_code);
+        // Village auto-seeds Blok 01..30 (06.01.01..06.01.30), so custom Blok Utara gets 06.01.31
+        $this->assertSame('06.01.31', $this->blockKemranjen->block_code);
 
-        // Second block in 06.01 => 06.01.02
+        // Next custom block in 06.01 => 06.01.32
         $block2 = Block::create([
             'village_id' => $this->villageKemranjen->id,
             'name' => 'Blok Selatan',
             'approval_status' => 'approved',
         ]);
-        $this->assertSame('06.01.02', $block2->block_code);
+        $this->assertSame('06.01.32', $block2->block_code);
     }
 
     public function test_duplicate_village_block_and_garden_are_rejected_including_trashed(): void
@@ -253,7 +253,7 @@ class TerritoryRevisionAndDetailFeaturesTest extends TestCase
         $this->view('filament.modals.owner-detail', ['record' => $this->petaniOwner])
             ->assertSee('Kebun Bawor Utama')
             ->assertSee('Blok Utara')
-            ->assertSee('06.01.01');
+            ->assertSee('06.01.31');
 
         // Detail Tenaga Kerja action mounts cleanly & view renders bound garden + block
         Livewire::test(ManageFarmers::class)
@@ -263,13 +263,11 @@ class TerritoryRevisionAndDetailFeaturesTest extends TestCase
         $this->view('filament.modals.farmer-detail', ['record' => $this->workerA])
             ->assertSee('Kebun Bawor Utama')
             ->assertSee('Blok Utara')
-            ->assertSee('06.01.01');
+            ->assertSee('06.01.31');
 
-        // Petani logged in only sees their own profile in ManageOwners
+        // Petani tidak memiliki akses ke halaman master Petani (Super Admin only)
         $this->actingAs($this->petaniUser);
-        Livewire::test(ManageOwners::class)
-            ->assertCanSeeTableRecords([$this->petaniOwner])
-            ->assertCanNotSeeTableRecords([$this->otherOwner]);
+        Livewire::test(ManageOwners::class)->assertForbidden();
     }
 
     public function test_village_and_block_detail_modals_render_without_village_code_in_village_detail(): void
@@ -290,7 +288,7 @@ class TerritoryRevisionAndDetailFeaturesTest extends TestCase
             ->assertSuccessful();
 
         $this->view('filament.modals.block-detail', ['record' => $this->blockKemranjen])
-            ->assertSee('06.01.01')
+            ->assertSee('06.01.31')
             ->assertSee('Kebun Bawor Utama');
 
         $this->view('filament.modals.garden-detail', ['record' => $this->gardenKemranjen])
@@ -328,7 +326,7 @@ class TerritoryRevisionAndDetailFeaturesTest extends TestCase
             ->assertExitCode(0);
 
         $this->assertSame('06.01', $this->villageKemranjen->fresh()->village_code);
-        $this->assertSame('06.01.01', $this->blockKemranjen->fresh()->block_code);
-        $this->assertStringStartsWith('06.01.01.01-BWR-', $tree->fresh()->tree_identity_number);
+        $this->assertSame('06.01.31', $this->blockKemranjen->fresh()->block_code);
+        $this->assertStringStartsWith('06.01.31.100-BWR-', $tree->fresh()->tree_identity_number);
     }
 }

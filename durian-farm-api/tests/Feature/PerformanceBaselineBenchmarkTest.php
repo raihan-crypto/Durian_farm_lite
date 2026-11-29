@@ -37,7 +37,7 @@ class PerformanceBaselineBenchmarkTest extends TestCase
         parent::setUp();
         $this->seed(RbacSeeder::class);
 
-        $adminRole = Role::where('name', 'admin')->firstOrFail();
+        $adminRole = Role::where('name', 'super_admin')->firstOrFail();
         $this->user = User::create([
             'name' => 'Benchmark Admin',
             'email' => 'benchmark@durianfarm.test',

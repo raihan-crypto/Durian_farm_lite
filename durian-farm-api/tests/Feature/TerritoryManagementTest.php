@@ -59,7 +59,7 @@ class TerritoryManagementTest extends TestCase
                 'success' => true,
                 'data' => [
                     'name' => 'Desa Sukamaju',
-                    'blocks_count' => 0,
+                    'blocks_count' => 30,
                     'gardens_count' => 0,
                     'trees_count' => 0,
                 ],
@@ -98,7 +98,7 @@ class TerritoryManagementTest extends TestCase
             ->getJson('/api/v1/villages?search=Sukamaju');
 
         $listResponse->assertStatus(200)
-            ->assertJsonPath('data.items.0.blocks_count', 1)
+            ->assertJsonPath('data.items.0.blocks_count', 31)
             ->assertJsonPath('data.items.0.gardens_count', 1)
             ->assertJsonPath('data.items.0.trees_count', 2);
 
@@ -106,10 +106,13 @@ class TerritoryManagementTest extends TestCase
             ->getJson("/api/v1/villages/{$villageId}");
 
         $showResponse->assertStatus(200)
-            ->assertJsonPath('data.blocks_count', 1)
+            ->assertJsonPath('data.blocks_count', 31)
             ->assertJsonPath('data.gardens_count', 1)
-            ->assertJsonPath('data.trees_count', 2)
-            ->assertJsonPath('data.blocks.0.trees_count', 2);
+            ->assertJsonPath('data.trees_count', 2);
+
+        $utaraBlock = collect($showResponse->json('data.blocks'))->firstWhere('id', $block->id);
+        $this->assertNotNull($utaraBlock);
+        $this->assertSame(2, $utaraBlock['trees_count']);
 
         $updateResponse = $this->withHeader('Authorization', 'Bearer '.$this->adminToken)
             ->putJson("/api/v1/villages/{$villageId}", [
@@ -163,7 +166,7 @@ class TerritoryManagementTest extends TestCase
         ]);
 
         $listResponse = $this->withHeader('Authorization', 'Bearer '.$this->adminToken)
-            ->getJson("/api/v1/blocks?village_id={$village->id}");
+            ->getJson("/api/v1/blocks?village_id={$village->id}&search=Blok%20A");
 
         $listResponse->assertStatus(200)
             ->assertJsonPath('data.items.0.gardens_count', 1);
@@ -290,7 +293,7 @@ class TerritoryManagementTest extends TestCase
         $gardenB1_2 = Garden::create(['block_id' => $blockB1->id, 'name' => 'Kebun B1-2']);
         $gardenB2_1 = Garden::create(['block_id' => $blockB2->id, 'name' => 'Kebun B2-1 Expired']);
 
-        $farmerRole = Role::where('name', 'farmer')->firstOrFail();
+        $farmerRole = Role::where('name', 'tenaga_kerja')->firstOrFail();
         $farmerUser = User::create([
             'name' => 'Petani Lapangan',
             'email' => 'petani.scope@durianfarm.test',
@@ -356,23 +359,18 @@ class TerritoryManagementTest extends TestCase
             ->getJson("/api/v1/gardens/{$gardenB2_1->id}")
             ->assertStatus(403);
 
-        // Blocks listing: only Block A1 and Block B1
-        $blocksResp = $this->withHeader('Authorization', 'Bearer '.$farmerToken)
-            ->getJson('/api/v1/blocks');
-
-        $blocksResp->assertStatus(200)
-            ->assertJsonCount(2, 'data.items');
+        // Master Blocks and Villages endpoints are restricted to Super Admin only (403 for non-super-admin)
+        $this->withHeader('Authorization', 'Bearer '.$farmerToken)
+            ->getJson('/api/v1/blocks')
+            ->assertStatus(403);
 
         $this->withHeader('Authorization', 'Bearer '.$farmerToken)
             ->getJson("/api/v1/blocks/{$blockB2->id}")
             ->assertStatus(403);
 
-        // Villages listing: only Village A and Village B
-        $villagesResp = $this->withHeader('Authorization', 'Bearer '.$farmerToken)
-            ->getJson('/api/v1/villages');
-
-        $villagesResp->assertStatus(200)
-            ->assertJsonCount(2, 'data.items');
+        $this->withHeader('Authorization', 'Bearer '.$farmerToken)
+            ->getJson('/api/v1/villages')
+            ->assertStatus(403);
 
         $this->withHeader('Authorization', 'Bearer '.$farmerToken)
             ->getJson("/api/v1/villages/{$villageC->id}")
@@ -384,7 +382,7 @@ class TerritoryManagementTest extends TestCase
         $village = Village::create(['name' => 'Desa Protected']);
         $block = Block::create(['village_id' => $village->id, 'name' => 'Blok Protected']);
 
-        $farmerRole = Role::where('name', 'farmer')->firstOrFail();
+        $farmerRole = Role::where('name', 'tenaga_kerja')->firstOrFail();
         $farmerUser = User::create([
             'name' => 'Petani Biasa',
             'email' => 'petani.denied@durianfarm.test',

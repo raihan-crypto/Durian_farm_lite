@@ -18,6 +18,8 @@ Owner baru perlu menyelesaikan pembuatan akun dengan singkat. Pemilihan desa dan
 
 Daftar kebun perlu memperlihatkan konteks lokasi, pemilik, luas, serta ringkasan pohon. Data harus tetap terisolasi: owner hanya melihat kebun yang memiliki hubungan kepemilikan aktif dengannya; pemilik lain tidak dapat melihat kebun tersebut kecuali ia juga tercatat sebagai owner aktif. Otorisasi tetap diberlakukan di backend.
 
+Untuk versi produk yang difokuskan pada Super Admin dan Petani, pembuatan kebun Petani harus dimulai dari informasi minimum. Detail operasional dapat dilengkapi setelah kebun tercatat agar form awal tidak membebani pengguna.
+
 ## 2. Tujuan dan Bukan Tujuan
 
 ### Tujuan
@@ -28,6 +30,8 @@ Daftar kebun perlu memperlihatkan konteks lokasi, pemilik, luas, serta ringkasan
 - Menyediakan tindakan lihat, tambah, ubah, dan hapus kebun sesuai izin serta aturan ketergantungan data.
 - Menampilkan ringkasan pohon yang mudah dipahami tanpa memadatkan seluruh detail ke dalam satu baris.
 - Menjaga isolasi data menurut hubungan kepemilikan, penugasan, role, dan cakupan wilayah yang berlaku.
+- Memisahkan akses administrasi Super Admin dari pengalaman kerja Petani yang ringkas.
+- Membuat kebun baru dengan data minimum lalu melengkapi informasi opsional pada langkah berikutnya.
 
 ### Bukan Tujuan
 
@@ -42,32 +46,36 @@ Daftar kebun perlu memperlihatkan konteks lokasi, pemilik, luas, serta ringkasan
 
 | Aktor | Daftar yang dapat dilihat | Tindakan yang ditampilkan |
 |---|---|---|
-| `petani` / owner | Hanya kebun dengan relasi kepemilikan aktif pada profil owner yang terkait ke akun | Lihat dan kelola kebun sesuai permission backend; tidak dapat melihat kebun owner lain tanpa relasi kepemilikan aktif |
-| `tenaga_kerja` | Kebun dan blok dengan penugasan aktif | Lihat kebun untuk tugas lapangan; tindakan kelola hanya jika permission memang diberikan |
-| `pemerintah_desa` | Kebun dalam desa pada cakupan akunnya | Lihat ringkasan wilayah dan tindakan yang diizinkan role; bukan kontrol kelola kebun owner |
-| `admin`, `super_admin` | Cakupan sesuai permission dan kebijakan organisasi | Administrasi dan pengelolaan sesuai permission; akses lebih luas tidak mengubah cakupan owner di sisi owner |
+| `petani` | Kebun dalam cakupan akun melalui relasi kepemilikan aktif dan/atau hubungan bisnis yang disetujui | Mengelola kebun miliknya; tidak mengakses master Desa, Blok, Petani, atau Varietas |
+| `super_admin` | Cakupan lintas organisasi sesuai kebijakan sistem | Administrasi dan pengelolaan sesuai permission; seluruh operasi tetap diaudit |
 
-Dasar implementasi yang telah diverifikasi: `TerritoryScopeService` membatasi owner ke kebun dengan relasi `garden_owners` aktif, petani tenaga kerja ke penugasan, pemerintah desa ke desanya, serta role admin tertentu ke seluruh wilayah. Matriks permission saat ini memberi `gardens.manage` kepada `petani`, `admin`, dan `super_admin`; implementasi harus tetap memeriksa izin dan scope server pada setiap operasi.
+Role aplikasi pada versi ini hanya `petani` dan `super_admin`. Pemilik kebun adalah profil/relasi bisnis, bukan role tersendiri. Cakupan Super Admin dan Petani di server harus tetap diperiksa pada setiap operasi. Dokumen ini menyatakan target produk; perilaku runtime aktual masih perlu diselaraskan melalui perubahan implementasi dan verifikasi terpisah.
 
 ## 4. Alur Produk
 
 ### 4.1 Registrasi akun owner
 
-`Pilih peran Pemilik Kebun → isi data akun wajib → buat akun → masuk ke dashboard`.
+`Pilih peran Petani → isi data akun wajib → buat akun → masuk ke dashboard`.
 
 Form registrasi akun tidak meminta desa atau blok. Registrasi akun berhasil secara terpisah dari pembuatan kebun. Sesudah masuk, dashboard menunjukkan keadaan awal **Belum ada kebun terdaftar** dan satu tindakan utama **Daftarkan kebun**. Jangan menyatakan kebun telah terdaftar sebelum data kebun berhasil disimpan.
 
 ### 4.2 Daftarkan kebun melalui dashboard
 
-`Dashboard → Daftarkan kebun → pilih desa → pilih blok pada desa → isi nama kebun dan field wajib yang didukung → simpan → konfirmasi berhasil → buka detail kebun`.
+`Dashboard → Daftarkan kebun → pilih desa → pilih blok pada desa → masukkan nomor kebun (atau gunakan nomor otomatis) → isi nama kebun → simpan → konfirmasi berhasil → Lihat kebun → lengkapi data opsional`.
 
-Desa dan blok dipilih di dashboard dalam urutan hierarki. Blok hanya menampilkan pilihan dari desa terpilih. Untuk pemilik yang membuat kebun baru, relasi kepemilikan ke akun owner mengikuti kemampuan backend dan hanya dibuat sesuai kebijakan produk. Kebun tidak boleh disimpan sebelum memiliki blok valid karena kontrak/model aktual saat ini mensyaratkan `block_id`.
+Desa dan blok dipilih dalam urutan hierarki. Blok hanya menampilkan pilihan dari desa terpilih. Tahap awal hanya meminta wilayah (Desa dan Blok), nomor kebun, dan nama kebun. Nomor kebun dapat dimasukkan Petani; jika dikosongkan, sistem menghasilkan nomor tersedia mulai dari 100 dan berlanjut ke nomor berikutnya bila sudah dipakai. Nomor ditampilkan sebagai tiga digit (`27` menjadi `027`). Nomor harus unik di dalam blok; benturan nomor ditolak dengan pesan yang membantu.
+
+Setelah kebun berhasil dibuat, tampilkan pesan sukses dengan satu tindakan utama **Lihat kebun**. Detail kebun menyediakan tindakan **Lengkapi data kebun** untuk memasukkan luas dan patokan/deskripsi lokasi. Longitude dan latitude tidak diminta atau ditampilkan pada alur Petani versi ini. Perubahan ini merupakan target produk; backend/schema aktual perlu diselaraskan sebelum dinyatakan tersedia.
 
 ### 4.3 Cari dan lihat daftar/detail
 
 `Kebun Saya → cari/filter → pilih hasil → detail kebun`.
 
-Daftar menampilkan informasi inti dan ringkasan pohon. Detail kebun menampilkan informasi lengkap serta ringkasan pohon menurut umur, status, dan varietas. Informasi yang tidak tersedia atau belum tercatat ditampilkan sebagai **Belum tersedia**, bukan ditebak.
+Daftar menampilkan informasi inti dan ringkasan pohon. Memilih kebun membuka **Dashboard Kebun**, bukan langsung mencampurkan data berbagai kebun. Dashboard Kebun memuat **Ringkasan & Cuaca**, **Info Kebun**, **Pohon**, **Catatan Kebun**, dan **Panen**. Detail kebun menampilkan informasi lengkap serta ringkasan pohon menurut umur, status, dan varietas. Informasi yang tidak tersedia atau belum tercatat ditampilkan sebagai **Belum tersedia**, bukan ditebak.
+
+Semua pohon, pengukuran, QR, catatan, dan panen pada layar ini menggunakan kebun aktif sebagai konteks. Detail Pohon memuat identitas pohon, **Pengukuran & riwayat**, dan QR sesuai izin. Catatan Kebun menyediakan pilihan **Pemupukan**, **Penyemprotan**, **Pembungaan**, atau **Perkembangan buah** dalam satu tujuan UI dengan form sesuai jenis. Panen memuat **Sesi & catatan panen** dan **Laporan**.
+
+Cuaca hanya ditampilkan di Dashboard Kebun berdasarkan kebun yang sedang dibuka; Dashboard Petani global tidak menampilkan cuaca campuran. Kegagalan cuaca tidak boleh menyembunyikan informasi kebun atau menghalangi fitur lainnya.
 
 ### 4.4 Ubah dan hapus kebun
 
@@ -83,19 +91,26 @@ Daftar menampilkan informasi inti dan ringkasan pohon. Detail kebun menampilkan 
 |---|---|
 | `FR-GW-01` | Form registrasi owner tidak meminta input desa atau blok. Akun owner dibuat tanpa mencatat kebun sampai lokasi kebun dilengkapi melalui dashboard. |
 | `FR-GW-02` | Dashboard menampilkan keadaan kosong dan CTA **Daftarkan kebun** jika owner belum memiliki kebun yang dapat diakses. |
-| `FR-GW-03` | Pendaftaran kebun pada dashboard meminta desa, blok dalam desa tersebut, dan nama kebun. Field lain mengikuti implementasi yang disetujui; jangan menambah field wajib tanpa keputusan produk. |
-| `FR-GW-04` | Daftar/detail memuat nama kebun, luas (hektare), blok, desa, owner aktif, dan ringkasan data pohon. |
-| `FR-GW-05` | Ringkasan pohon mencakup umur, jumlah total, jumlah aktif/nonaktif, dan varietas. Rincian tiap pohon tersedia melalui detail atau daftar pohon terkait. |
-| `FR-GW-06` | Umur pohon dihitung dari tanggal tanam (`planted_at`) atau umur tanam yang tercatat (`planting_age_months`); jika keduanya tidak tersedia, UI menunjukkan umur belum tersedia. |
-| `FR-GW-07` | Status aktif berarti `active`; status nonaktif adalah status pohon lain yang dikenal sistem. Detail dapat menunjukkan label setiap status supaya kondisi seperti `sick`, `monitoring`, `dead`, dan `removed` tidak disamarkan menjadi satu kondisi yang sama. |
-| `FR-GW-08` | Varietas ditampilkan sebagai nama varietas terkait pada pohon, diringkas pada daftar dan dirinci pada halaman detail. Data null/unknown diberi label yang jelas. |
-| `FR-GW-09` | Owner hanya dapat melihat kebun yang memiliki relasi kepemilikan aktif dengan owner profile terkait. Jika dua atau lebih owner aktif berelasi pada kebun yang sama, kebun itu dapat terlihat bagi masing-masing owner sesuai scope akun. |
-| `FR-GW-10` | Pencarian daftar kebun tersedia pada web dan mobile, memiliki label yang jelas, mendukung nama kebun, dan memberi hasil/empty state/error state yang dapat dipahami. Pencarian berdasarkan lokasi/pemilik dapat ditambahkan bila didukung kontrak layanan. |
-| `FR-GW-11` | Daftar kebun mendukung pagination/daftar bertahap agar hasil besar tidak membuat layar padat atau lambat. Pencarian/filter mengembalikan pengguna ke halaman hasil pertama. |
-| `FR-GW-12` | Pengguna berizin dapat membuka detail dan mengubah atau menghapus kebun sesuai permission dan dependency guard. Tambah kebun tersedia bagi pengguna berizin. |
-| `FR-GW-13` | UI menampilkan jumlah dan status pohon yang konsisten dengan data sumber; tidak menghitung data di luar scope user. |
-| `FR-GW-14` | Setiap penolakan akses, konflik, validasi, dan ketergantungan penghapusan menjelaskan langkah lanjut tanpa membocorkan data kebun yang tidak berhak dilihat. |
-| `FR-GW-15` | Dari detail kebun, pengguna berizin dapat membuka daftar pohon dan menambah, mengubah, atau menghapus pohon sesuai permission pohon dan dependency guard historis. Pohon yang memiliki riwayat tidak dihapus; pengguna diarahkan untuk mengubah statusnya. |
+| `FR-GW-03` | Tahap awal pembuatan kebun meminta Desa, Blok, nama kebun, dan nomor kebun; luas, patokan, dan data tambahan dilengkapi setelah kebun tersimpan. |
+| `FR-GW-04` | Nomor kebun dapat dimasukkan Petani atau otomatis dibuat dengan mencari nomor tersedia mulai 100 bila kosong; tampilkan dengan tiga digit dan pastikan unik pada blok yang dipilih. |
+| `FR-GW-05` | Pembuatan kebun tidak meminta longitude atau latitude pada versi ini. |
+| `FR-GW-06` | Daftar/detail memuat nama kebun, nomor/kode, luas dalam meter persegi, blok, desa, owner aktif, dan ringkasan data pohon. |
+| `FR-GW-07` | Ringkasan pohon mencakup umur, jumlah total, jumlah aktif/nonaktif, dan varietas. Rincian tersedia pada detail/daftar pohon. |
+| `FR-GW-08` | Umur pohon dihitung dari tanggal tanam atau umur tanam yang tercatat; jika tidak tersedia, UI menyatakan belum tersedia. |
+| `FR-GW-09` | Status pohon rinci tidak disamarkan pada detail. |
+| `FR-GW-10` | Varietas ditampilkan pada detail pohon; Petani tidak mendapat halaman master pengelolaan Varietas. |
+| `FR-GW-11` | Owner bersama hanya dapat melihat kebun yang memiliki relasi kepemilikan aktif dan sesuai scope akun. |
+| `FR-GW-12` | Pencarian kebun mendukung nama dan hasil yang dapat dipahami; pencarian tidak memperluas scope akses. |
+| `FR-GW-13` | Daftar kebun mendukung pagination/daftar bertahap. Pencarian/filter mengembalikan pengguna ke halaman hasil pertama. |
+| `FR-GW-14` | Setelah pembuatan berhasil, layar sukses menyediakan tindakan **Lihat kebun**; data tambahan dilengkapi dari detail kebun. |
+| `FR-GW-15` | Luas disimpan/ditampilkan dengan satuan kanonik m²; migrasi nilai lama hektare menggunakan konversi 1 ha = 10.000 m². |
+| `FR-GW-16` | Penghapusan, perubahan, dan tindakan pohon tetap mengikuti permission serta dependency guard; kegagalan menjelaskan langkah lanjut tanpa membocorkan data. |
+| `FR-GW-17` | Memilih kebun membuka Dashboard Kebun yang menampilkan Ringkasan & Cuaca, Info Kebun, Pohon, Catatan Kebun, dan Panen dalam konteks kebun aktif. |
+| `FR-GW-18` | Cuaca tampil di Dashboard Kebun untuk kebun yang dipilih dan tidak tampil sebagai panel global pada Dashboard Petani. |
+| `FR-GW-19` | Detail Pohon menyediakan Pengukuran & riwayat serta QR sesuai izin; kebun asal pohon terlihat jelas. |
+| `FR-GW-20` | Catatan Kebun menyatukan pilihan Pemupukan, Penyemprotan, Pembungaan, dan Perkembangan buah, dengan field/validasi sesuai jenis. |
+| `FR-GW-21` | Panen dalam Dashboard Kebun menyediakan Sesi & catatan panen dan Laporan untuk kebun aktif. |
+| `FR-GW-22` | `sync.access` adalah permission target bagi Petani untuk sinkronisasi dalam scope akun/kebun; UI tidak mengklaim aktif sebelum backend memberikan izin dan kontrak sync tersedia. |
 
 ## 6. Kebutuhan Data untuk Tampilan
 
@@ -103,7 +118,7 @@ Daftar kolom yang diminta dan sumber data yang sudah diketahui:
 
 | Informasi | Sumber/aturan |
 |---|---|
-| Luas kebun | `gardens.area_hectares`; boleh kosong |
+| Luas kebun | Satuan kanonik produk m² untuk input, storage, API, dan tampilan. Migrasi nilai lama `area_hectares` mengonversi hektare × 10.000 ke m². |
 | Nama kebun | `gardens.name` |
 | Blok dan desa | Relasi kebun ke `blocks` lalu `villages` |
 | Pemilik | Relasi `garden_owners` dengan owner dan tanggal aktif |
@@ -132,7 +147,11 @@ Data luas, umur, status, varietas, relasi owner, serta garden list/detail telah 
 
 - [ ] Registrasi owner dapat diselesaikan tanpa memilih desa atau blok.
 - [ ] Setelah login, owner tanpa kebun melihat CTA untuk mendaftarkan kebun melalui dashboard.
-- [ ] Kebun baru tidak tersimpan sebelum desa dan blok valid dipilih pada dashboard.
+- [ ] Tahap awal hanya meminta desa, blok, nomor kebun, dan nama kebun; data pelengkap tidak memenuhi layar awal.
+- [ ] Nomor kebun manual ditampilkan tiga digit; nomor otomatis dimulai dari 100 bila input kosong dan unik dalam blok.
+- [ ] Form pembuatan kebun Petani tidak menampilkan longitude/latitude.
+- [ ] Setelah sukses, layar menampilkan **Lihat kebun**; luas dan patokan diisi dari alur pelengkapan data.
+- [ ] Luas kebun memakai satuan meter persegi sesuai keputusan penyimpanan yang disepakati.
 - [ ] Blok yang tersedia sesuai dengan desa yang dipilih.
 - [ ] Daftar menampilkan nama kebun, luas, desa, blok, owner, jumlah pohon dan ringkasan aktif/nonaktif.
 - [ ] Detail memungkinkan pengguna meninjau umur dan varietas pohon per pohon serta status yang tersedia.

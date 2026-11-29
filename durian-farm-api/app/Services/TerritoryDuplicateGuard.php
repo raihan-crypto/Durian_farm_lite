@@ -86,12 +86,52 @@ class TerritoryDuplicateGuard
         }
     }
 
+    public function findDuplicateGardenCode(?string $gardenCode, ?string $blockId, ?string $ignoreId = null): ?Garden
+    {
+        if (blank($gardenCode) || blank($blockId)) {
+            return null;
+        }
+
+        $codeService = app(TerritoryCodeService::class);
+        $normalized = $codeService->normalizeGardenCode($gardenCode);
+        $targetInt = $codeService->lastSegmentAsInt($normalized);
+
+        $candidates = Garden::withTrashed()
+            ->where('block_id', $blockId)
+            ->when($ignoreId, fn (Builder $builder) => $builder->whereKeyNot($ignoreId))
+            ->whereNotNull('garden_code')
+            ->get(['id', 'garden_code', 'deleted_at']);
+
+        foreach ($candidates as $candidate) {
+            if ($candidate->garden_code === $normalized) {
+                return $candidate;
+            }
+            if ($targetInt > 0 && $codeService->lastSegmentAsInt($candidate->garden_code) === $targetInt) {
+                return $candidate;
+            }
+        }
+
+        return null;
+    }
+
     public function assertGardenIsUnique(Garden $garden): void
     {
-        $duplicate = $this->findDuplicateGarden($garden->name, $garden->block_id, $garden->exists ? $garden->id : null);
+        $ignoreId = $garden->exists ? $garden->id : null;
+        $duplicate = $this->findDuplicateGarden($garden->name, $garden->block_id, $ignoreId);
 
         if ($duplicate) {
             throw ValidationException::withMessages(['name' => $this->message('Kebun', 'blok', $duplicate)]);
+        }
+
+        if (! blank($garden->garden_code)) {
+            $duplicateCode = $this->findDuplicateGardenCode($garden->garden_code, $garden->block_id, $ignoreId);
+            if ($duplicateCode) {
+                $codeLabel = app(TerritoryCodeService::class)->normalizeGardenCode($garden->garden_code) ?? $garden->garden_code;
+                $msg = $duplicateCode->trashed()
+                    ? "Nomor kebun {$codeLabel} sudah pernah dipakai pada blok ini dan berada di Pusat Data Terhapus. Gunakan nomor lain atau pulihkan data lama."
+                    : "Nomor kebun {$codeLabel} sudah digunakan pada blok ini. Pilih nomor lain atau kosongkan agar dibuat otomatis mulai dari 100.";
+                throw ValidationException::withMessages(['garden_code' => $msg]);
+            }
         }
     }
 

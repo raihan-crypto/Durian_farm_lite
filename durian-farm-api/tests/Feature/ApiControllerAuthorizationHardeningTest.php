@@ -61,7 +61,7 @@ class ApiControllerAuthorizationHardeningTest extends TestCase
             'password' => Hash::make('password123'),
             'is_active' => true,
         ]);
-        $this->admin->roles()->attach(Role::where('name', 'admin')->firstOrFail());
+        $this->admin->roles()->attach(Role::where('name', 'super_admin')->firstOrFail());
         $this->adminToken = $this->admin->createToken('admin')->plainTextToken;
 
         // Scoped user: has territory.manage/gardens.manage permissions, but assigned only to Garden A

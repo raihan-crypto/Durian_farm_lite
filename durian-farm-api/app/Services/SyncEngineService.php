@@ -113,7 +113,7 @@ class SyncEngineService
         $gardens = Garden::query()
             ->when($accessibleGardenIds !== null, fn ($q) => $q->whereIn('id', $accessibleGardenIds))
             ->orderBy('name')
-            ->get(['id', 'block_id', 'name', 'area_hectares', 'address', 'latitude', 'longitude', 'description', 'updated_at']);
+            ->get(['id', 'block_id', 'name', 'garden_code', 'area_m2', 'area_hectares', 'address', 'latitude', 'longitude', 'description', 'updated_at']);
 
         $varieties = Cache::remember('durian:master:varieties:active', 3600, fn () => DurianVariety::query()
             ->where('is_active', true)

@@ -5,7 +5,7 @@
 - **Tanggal**: 2026-11-26
 - **Sumber kebutuhan**: [`PRD.md`](../../../durian-farm-api/docs/PRD.md), [`PRD_KEBUN_DAN_WILAYAH.md`](../business/PRD_KEBUN_DAN_WILAYAH.md), [`UI_UX_GUIDELINES.md`](../../../durian-farm-api/docs/UI_UX_GUIDELINES.md)
 - **Sumber domain terverifikasi**: [`BUSINESS_RULES.md`](../business/BUSINESS_RULES.md), [`RBAC_AND_SECURITY_MATRIX.md`](../security/RBAC_AND_SECURITY_MATRIX.md), [`OFFLINE_SYNC_CONTRACT.md`](../api/OFFLINE_SYNC_CONTRACT.md)
-- **Platform utama dokumen ini**: Flutter Android untuk petani/tenaga kerja; prinsip adaptif juga berlaku pada web admin dan halaman QR publik.
+- **Platform utama dokumen ini**: Flutter Android untuk Petani; prinsip adaptif juga berlaku pada web Super Admin, web Petani, dan halaman QR publik.
 
 > Dokumen ini menetapkan rancangan pengalaman dan tampilan, bukan perubahan pada database, API, role, permission, atau protokol sinkronisasi. Fitur yang masih berupa rekomendasi harus divalidasi produk sebelum implementasi.
 
@@ -19,10 +19,8 @@ Keberhasilan pengalaman diukur lewat uji tugas dengan pengguna: mereka dapat men
 
 | Pengguna | Kebutuhan utama pada UI | Konteks akses |
 |---|---|---|
-| `tenaga_kerja` | Melihat penugasan, mencari pohon, mencatat pengukuran/aktivitas/panen, mengelola antrean offline | Mobile lapangan; wilayah sesuai penugasan; memiliki `sync.access` |
-| `petani` | Melihat kebun yang dimiliki, mengelola data sesuai izin, melihat aktivitas dan laporan | Akses mengikuti permission dan kebun milik; role ini tidak memiliki `sync.access` pada matriks terverifikasi saat ini |
-| `admin` / `super_admin` | Administrasi, pemantauan, data, dan laporan sesuai permission | Umumnya web admin; akses aplikasi tetap mengikuti otorisasi backend |
-| `pemerintah_desa` | Memantau data desa dan mengajukan permintaan blok | Tampilkan tindakan permintaan/pemantauan yang diizinkan; jangan tampilkan kontrol persetujuan admin |
+| `petani` | Mengelola kebun dalam scope akun, mencari pohon, mencatat kegiatan, melihat ringkasan kerja | Web/mobile Petani yang sederhana; menu dan data hanya untuk scope akun |
+| `super_admin` | Administrasi wilayah, master data, pengguna, pengawasan, dan laporan | Web administrasi; akses mengikuti permission backend |
 | Pengunjung QR | Melihat ringkasan pohon yang diizinkan untuk publik | Halaman publik tanpa navigasi internal atau informasi privat |
 
 UI hanya menyembunyikan atau menampilkan affordance berdasarkan izin yang diketahui. Backend tetap sumber otorisasi. Jangan menyamakan role aplikasi dengan hubungan bisnis petani/pemilik atau penugasan wilayah. Apabila pengguna tidak memiliki akses mobile/offline, jangan memberi kesan bahwa catatan akan dapat disinkronkan; tampilkan status dan jalur bantuan yang jelas.
@@ -49,15 +47,17 @@ Gunakan navigasi bawah dengan maksimal empat tujuan tingkat atas yang relevan de
 
 Pola Android: app bar dengan judul dan aksi kontekstual, tombol kembali sistem mempertahankan isian, bottom navigation hanya pada tujuan utama, bottom sheet untuk pilihan singkat, layar penuh untuk formulir, dan dialog hanya untuk konfirmasi tindakan yang berdampak. Jangan mengandalkan gesture tersembunyi; semua tindakan penting harus memiliki kontrol yang terlihat.
 
-### 4.1 Registrasi owner dan penyelesaian data kebun
+### 4.1 Registrasi Petani dan penyelesaian data kebun
 
 PRD fitur [`PRD_KEBUN_DAN_WILAYAH.md`](../business/PRD_KEBUN_DAN_WILAYAH.md) mengubah urutan onboarding. Form registrasi membuat akun tanpa meminta desa atau blok. Pemilihan wilayah dan pendaftaran kebun dilanjutkan dari dashboard setelah akun berhasil dibuat.
 
-`Daftar akun → sukses membuat akun → Dashboard: Daftarkan kebun → pilih desa → pilih blok → nama kebun → simpan → lihat Kebun Saya`.
+`Daftar akun Petani → sukses membuat akun → Dashboard Petani: Daftarkan kebun → pilih desa → pilih blok → nomor kebun → nama kebun → simpan → Lihat kebun → Lengkapi data kebun`.
 
 - **Form akun** hanya meminta data yang wajib untuk membuat akun sesuai form registrasi. Jangan meminta desa, blok, detail pohon, luas kebun, atau mengulang data owner di tahap ini.
 - **Sukses akun** dan **sukses pendaftaran kebun** adalah keadaan berbeda. Setelah akun sukses, bawa pengguna ke dashboard dengan pesan singkat dan satu CTA **Daftarkan kebun**. Jangan menyebut kebun berhasil dibuat sebelum server mengonfirmasi pembuatan kebun.
-- **Form kebun di dashboard** dimulai dengan desa, lalu hanya menampilkan blok di desa tersebut, kemudian nama kebun dan field wajib lain yang disepakati. Satu layar per tugas atau stepper berlabel yang ringkas; jangan memasukkan input desa/blok kembali ke form akun.
+- **Form awal kebun** hanya meminta desa, blok yang tersedia pada desa tersebut, nomor kebun manual/otomatis, dan nama kebun. Field luas, patokan, dan data tambahan ditunda sampai kebun dibuat. Satu layar per tugas atau stepper ringkas.
+- Nomor kebun diketik bila diketahui; jika kosong, gunakan nomor otomatis mulai 100. Tampilkan nomor dengan tiga digit, misalnya `27` menjadi `027`.
+- Luas kebun diinput, disimpan, dan ditampilkan dalam meter persegi (`m²`). Form kebun tidak meminta longitude atau latitude pada versi ini.
 - Beri progres tekstual saat form multi-langkah, misalnya **Langkah 1 dari 2 — Lokasi** dan **Langkah 2 dari 2 — Nama kebun**. Pertahankan isian saat kembali/validasi gagal. Jangan menambah layar tinjau terpisah bila ringkasan dapat ditampilkan pada layar simpan.
 - Jika akun berhasil dibuat tetapi kebun belum dilengkapi, dashboard mempertahankan status **Kebun belum didaftarkan** dan menyediakan CTA yang sama saat pengguna kembali. Pembuatan akun tidak boleh membuat record kebun setengah lengkap yang terlihat seperti sudah aktif.
 - Karena model/API saat ini mengharuskan `block_id` saat menyimpan kebun dan endpoint registrasi owner membuat akun + kebun bersama-sama, alur ini membutuhkan perubahan API/backend agar account-first didukung. Desain tidak meminta kebun disimpan tanpa blok dan tidak menyarankan penyimpanan sementara yang belum ada.
@@ -66,8 +66,8 @@ PRD fitur [`PRD_KEBUN_DAN_WILAYAH.md`](../business/PRD_KEBUN_DAN_WILAYAH.md) men
 
 Daftar hanya menampilkan kebun yang boleh diakses oleh pengguna berdasarkan role, permission, organisasi, dan hubungan kepemilikan/penugasan yang aktif. Filter tampilan bukan pengganti pembatasan akses backend.
 
-- **Desktop:** pencarian menempati area utama toolbar, mudah ditemukan sebelum tabel. Tampilkan tabel dengan nama kebun, desa/blok, pemilik, luas, jumlah pohon, ringkasan status aktif/nonaktif, dan aksi. Detail umur serta varietas per pohon berada pada halaman detail agar tabel tetap mudah dipindai.
-- **Mobile:** pencarian satu baris lebar penuh di atas daftar kartu. Tiap kartu menampilkan nama kebun, desa/blok, luas, jumlah pohon aktif/nonaktif, dan tombol **Lihat detail**. Aksi ubah/hapus berada pada menu aksi yang berlabel, tidak berupa ikon kecil tanpa keterangan.
+- **Desktop:** UI Super Admin menampilkan tabel administrasi sesuai permission. UI Petani menampilkan kebun dalam scope dengan nama, desa/blok, luas m², jumlah pohon, status ringkas, dan aksi. Detail umur serta varietas per pohon berada pada halaman detail agar tabel mudah dipindai.
+- **Mobile:** pencarian satu baris lebar penuh di atas daftar kartu. Tiap kartu Petani menampilkan nama kebun, desa/blok, luas m², jumlah pohon aktif/nonaktif, dan tombol **Lihat detail**. Aksi ubah/hapus berada pada menu aksi berlabel, bukan ikon kecil tanpa keterangan.
 - Gunakan label **Cari kebun**, placeholder contoh “Nama kebun atau lokasi”, tombol hapus kata kunci yang aksesibel, hasil pencarian setelah jeda input singkat, dan indikator loading ringan. Jangan menghilangkan hasil lama sebelum status loading/hasil baru jelas.
 - Lokasi dapat dipersempit dengan filter desa/blok yang opsional. Pada ponsel letakkan filter sekunder dalam panel **Filter** yang bisa dibuka; jangan menampilkan beberapa dropdown padat di samping kolom pencarian.
 - Hasil kosong membedakan **Belum ada kebun** dari **Tidak ada kebun yang cocok**. Pada hasil kosong karena pencarian/filter, sediakan **Hapus pencarian/filter**. Jangan menyarankan buat kebun jika pengguna tidak berizin.
@@ -250,10 +250,10 @@ Halaman QR publik sederhana, ramah ponsel, tanpa menu admin, data kontak pribadi
 - Kebun baru tidak tersimpan sebelum desa dan blok valid dipilih pada dashboard; blok mengikuti desa yang dipilih.
 - Status selesai registrasi akun dibedakan dari status selesai mendaftarkan kebun.
 - Indikator progres pendaftaran kebun menyebut tahap dan jumlah langkah; tahap tidak ditandai selesai sebelum validasi berhasil.
-- Setelah simpan kebun dikonfirmasi server, pengguna melihat pesan sukses yang jelas dan tombol **Lihat kebun**.
+- Setelah simpan kebun dikonfirmasi server, pengguna melihat pesan sukses yang ringkas dan satu tombol **Lihat kebun**. Jangan tampilkan tombol aksi kedua pada layar sukses.
 - Daftar “Kebun Saya” hanya berisi kebun sesuai scope akun; search/filter tidak dapat memperluas akses.
 - Daftar desktop tetap dapat dipindai; pada mobile pencarian lebar penuh dan kartu kebun menampilkan ringkasan inti.
-- Detail kebun menampilkan luas, lokasi, owner aktif, jumlah pohon, status, umur, dan varietas sesuai data yang tersedia.
+- Detail kebun menampilkan luas m², patokan/deskripsi lokasi, owner aktif, jumlah pohon, status, umur, dan varietas sesuai data yang tersedia.
 - Owner bersama yang memiliki relasi kepemilikan aktif dapat melihat kebun bersama itu; owner tanpa relasi tidak dapat melihatnya.
 - Tindakan tambah/ubah/hapus kebun dan pohon hanya muncul sesuai izin; penghapusan kebun dengan pohon, atau pohon dengan histori, ditolak dengan penjelasan dan opsi aman.
 

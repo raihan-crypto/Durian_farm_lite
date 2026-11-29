@@ -217,7 +217,7 @@ class HarvestManagementTest extends TestCase
             'session_name' => 'Sesi B',
         ]);
 
-        $farmerRole = Role::where('name', 'farmer')->firstOrFail();
+        $farmerRole = Role::where('name', 'tenaga_kerja')->firstOrFail();
         $farmerUser = User::create([
             'name' => 'Petani Panen A',
             'email' => 'petani.harvest@durianfarm.test',

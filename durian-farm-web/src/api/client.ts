@@ -5,6 +5,7 @@ import type {
   AgriculturalProductItem,
   ApiEnvelope,
   AuditLogItem,
+  BatchQrMode,
   BatchQrResponse,
   BlockItem,
   DashboardSummary,
@@ -30,11 +31,13 @@ import type {
   RegisterRequestPayload,
   RegistrationOptionsPayload,
   RoleItem,
+  SyncBootstrapPayload,
   SyncLogItem,
   TrashBinPayload,
   TreeHistoryPayload,
   TreeItem,
   TreeMeasurementItem,
+  TreePaginatedResponse,
   TreePhotoItem,
   TreeQrCodeItem,
   UserListItem,
@@ -77,6 +80,7 @@ export interface ListQueryParams {
   session_id?: string;
   status?: string;
   role?: string;
+  owner_type?: string;
   is_active?: boolean | string;
   from_date?: string;
   to_date?: string;
@@ -90,7 +94,7 @@ export interface ApiClient {
   onUnauthorized(listener: UnauthorizedListener): () => void;
   login(email: string, password: string): Promise<LoginPayload>;
   register(payload: RegisterRequestPayload): Promise<RegisterPayload>;
-  registrationOptions(): Promise<RegistrationOptionsPayload>;
+  registrationOptions(signal?: AbortSignal): Promise<RegistrationOptionsPayload>;
   me(): Promise<MePayload>;
   logout(): Promise<void>;
   dashboardSummary(options?: { fresh?: boolean; signal?: AbortSignal }): Promise<DashboardSummary>;
@@ -122,6 +126,8 @@ export interface ApiClient {
   createGarden(payload: {
     block_id: string;
     name: string;
+    garden_code?: string | null;
+    area_m2?: number | null;
     area_hectares?: number | null;
     address?: string;
     latitude?: number | null;
@@ -133,6 +139,8 @@ export interface ApiClient {
     payload: {
       block_id: string;
       name: string;
+      garden_code?: string | null;
+      area_m2?: number | null;
       area_hectares?: number | null;
       address?: string;
       latitude?: number | null;
@@ -150,15 +158,16 @@ export interface ApiClient {
 
   // Varieties
   varieties(params?: Record<string, string | number | undefined>, signal?: AbortSignal): Promise<PaginatedResponse<DurianVarietyItem>>;
+  treeVarietyOptions(signal?: AbortSignal): Promise<{ items: DurianVarietyItem[] }>;
   createVariety(payload: { code?: string; name: string; origin?: string; description?: string; characteristics?: string }): Promise<DurianVarietyItem>;
   updateVariety(id: string, payload: { code?: string; name: string; origin?: string; description?: string; characteristics?: string }): Promise<DurianVarietyItem>;
   deleteVariety(id: string): Promise<void>;
 
   // Trees, Measurements, Photos & QR Optimization
-  trees(params?: Record<string, string | number | undefined>, signal?: AbortSignal): Promise<PaginatedResponse<TreeItem>>;
+  trees(params?: Record<string, string | number | undefined>, signal?: AbortSignal): Promise<TreePaginatedResponse>;
   treeDetail(id: string, signal?: AbortSignal): Promise<TreeItem>;
   createTree(payload: { garden_id: string; variety_id?: string | null; tree_name?: string; planted_at?: string | null; planting_age_months?: number | null; status?: string; notes?: string }): Promise<TreeItem>;
-  updateTree(id: string, payload: { garden_id: string; variety_id?: string | null; tree_name?: string; planted_at?: string | null; planting_age_months?: number | null; status?: string; notes?: string }): Promise<TreeItem>;
+  updateTree(id: string, payload: { garden_id?: string; variety_id?: string | null; tree_name?: string; planted_at?: string | null; planting_age_months?: number | null; status?: string; notes?: string }): Promise<TreeItem>;
   deleteTree(id: string): Promise<void>;
   treeHistory(id: string, signal?: AbortSignal): Promise<TreeHistoryPayload>;
   treeMeasurements(id: string, signal?: AbortSignal): Promise<PaginatedResponse<TreeMeasurementItem>>;
@@ -166,12 +175,15 @@ export interface ApiClient {
   uploadTreePhoto(treeId: string, file: File, caption?: string): Promise<TreePhotoItem>;
   deleteTreePhoto(treeId: string, photoId: string): Promise<void>;
   qrPublicFieldsMeta(signal?: AbortSignal): Promise<QrPublicFieldsMeta>;
-  treeQrCode(id: string, signal?: AbortSignal): Promise<TreeQrCodeItem>;
+  treeQrCode(
+    id: string,
+    optionsOrSignal?: AbortSignal | { includeSvg?: boolean; size?: number; signal?: AbortSignal },
+  ): Promise<TreeQrCodeItem>;
   updateTreeQrCode(id: string, payload: { is_active?: boolean; public_fields?: string[] | null }): Promise<TreeQrCodeItem>;
-  regenerateTreeQrCode(id: string): Promise<TreeQrCodeItem>;
+  regenerateTreeQrCode(id: string, options?: { includeSvg?: boolean; size?: number }): Promise<TreeQrCodeItem>;
   fetchTreeQrImageBlob(id: string, options?: { format?: 'svg' | 'png'; size?: number; signal?: AbortSignal }): Promise<Blob>;
   batchTreeQrCodes(payload: {
-    mode?: 'ensure' | 'regenerate';
+    mode?: BatchQrMode;
     village_id?: string;
     block_id?: string;
     garden_id?: string;
@@ -233,6 +245,7 @@ export interface ApiClient {
   createOrganization(payload: { name: string; code?: string; address?: string }): Promise<OrganizationItem>;
   roles(signal?: AbortSignal): Promise<RoleItem[]>;
   auditLogs(params?: ListQueryParams, signal?: AbortSignal): Promise<PaginatedResponse<AuditLogItem>>;
+  syncBootstrap(signal?: AbortSignal): Promise<SyncBootstrapPayload>;
   syncLogs(params?: ListQueryParams, signal?: AbortSignal): Promise<PaginatedResponse<SyncLogItem>>;
   trashBin(entity?: string, signal?: AbortSignal): Promise<TrashBinPayload>;
   restoreTrashItem(entity: string, id: string): Promise<{ entity: string; id: string; name: string }>;
@@ -373,8 +386,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       );
     },
 
-    registrationOptions(): Promise<RegistrationOptionsPayload> {
-      return request<RegistrationOptionsPayload>('/api/v1/public/registration-options', { method: 'GET' }, false);
+    registrationOptions(signal?: AbortSignal): Promise<RegistrationOptionsPayload> {
+      return request<RegistrationOptionsPayload>('/api/v1/public/registration-options', { method: 'GET', signal }, false);
     },
 
     me(): Promise<MePayload> {
@@ -490,6 +503,9 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     varieties(params, signal) {
       return request<PaginatedResponse<DurianVarietyItem>>(`/api/v1/durian-varieties${toQueryString(params)}`, { method: 'GET', signal }, true);
     },
+    treeVarietyOptions(signal) {
+      return request<{ items: DurianVarietyItem[] }>('/api/v1/trees/varieties', { method: 'GET', signal }, true);
+    },
     createVariety(payload) {
       return request<DurianVarietyItem>('/api/v1/durian-varieties', { method: 'POST', body: JSON.stringify(payload) }, true);
     },
@@ -502,7 +518,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
 
     // Trees, Measurements, Photos & QR
     trees(params, signal) {
-      return request<PaginatedResponse<TreeItem>>(`/api/v1/trees${toQueryString(params)}`, { method: 'GET', signal }, true);
+      return request<TreePaginatedResponse>(`/api/v1/trees${toQueryString(params)}`, { method: 'GET', signal }, true);
     },
     treeDetail(id, signal) {
       return request<TreeItem>(`/api/v1/trees/${encodeURIComponent(id)}`, { method: 'GET', signal }, true);
@@ -539,14 +555,33 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     qrPublicFieldsMeta(signal) {
       return request<QrPublicFieldsMeta>('/api/v1/trees/qr-public-fields', { method: 'GET', signal }, true);
     },
-    treeQrCode(id, signal) {
-      return request<TreeQrCodeItem>(`/api/v1/trees/${encodeURIComponent(id)}/qr-code`, { method: 'GET', signal }, true);
+    treeQrCode(id, optionsOrSignal) {
+      const isAbortSignal =
+        optionsOrSignal !== undefined &&
+        typeof optionsOrSignal === 'object' &&
+        'aborted' in optionsOrSignal;
+      const signal = isAbortSignal ? optionsOrSignal : optionsOrSignal?.signal;
+      const query = !isAbortSignal && optionsOrSignal?.includeSvg
+        ? toQueryString({ include_svg: 1, size: optionsOrSignal.size ?? 320 })
+        : '';
+      return request<TreeQrCodeItem>(
+        `/api/v1/trees/${encodeURIComponent(id)}/qr-code${query}`,
+        { method: 'GET', signal },
+        true,
+      );
     },
     updateTreeQrCode(id, payload) {
       return request<TreeQrCodeItem>(`/api/v1/trees/${encodeURIComponent(id)}/qr-code`, { method: 'PUT', body: JSON.stringify(payload) }, true);
     },
-    regenerateTreeQrCode(id) {
-      return request<TreeQrCodeItem>(`/api/v1/trees/${encodeURIComponent(id)}/qr-code/regenerate`, { method: 'POST' }, true);
+    regenerateTreeQrCode(id, options) {
+      const query = options?.includeSvg
+        ? toQueryString({ include_svg: 1, size: options.size ?? 320 })
+        : '';
+      return request<TreeQrCodeItem>(
+        `/api/v1/trees/${encodeURIComponent(id)}/qr-code/regenerate${query}`,
+        { method: 'POST' },
+        true,
+      );
     },
     async fetchTreeQrImageBlob(id, reqOptions = {}): Promise<Blob> {
       const format = reqOptions.format ?? 'svg';
@@ -717,6 +752,9 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     },
     auditLogs(params, signal) {
       return request<PaginatedResponse<AuditLogItem>>(`/api/v1/audit-logs${toQueryString(params)}`, { method: 'GET', signal }, true);
+    },
+    syncBootstrap(signal) {
+      return request<SyncBootstrapPayload>('/api/v1/sync/bootstrap', { method: 'GET', signal }, true);
     },
     syncLogs(params, signal) {
       return request<PaginatedResponse<SyncLogItem>>(`/api/v1/sync/logs${toQueryString(params)}`, { method: 'GET', signal }, true);

@@ -162,14 +162,23 @@ class TerritoryScopeService
                 : Garden::query()->whereIn('block_id', $blockIds)->pluck('id')->all();
         }
 
-        // 2. Petani (Pengelola Kebun): gardens they own
+        // 2. Petani: gardens with active ownership and/or active garden/block assignments
         if (in_array('petani', $roleNames, true) || in_array('owner', $roleNames, true)) {
             $owner = $user->ownerProfile ?? Owner::query()->where('user_id', $user->id)->first();
-            if (! $owner) {
-                return $this->memoizedGardenIds[$user->id] = [];
+            $ownedGardenIds = $owner ? $this->getActiveGardenIdsForOwner($owner) : [];
+
+            $farmer = $user->farmerProfile ?? Farmer::query()->where('user_id', $user->id)->first();
+            $assignedGardenIds = [];
+            if ($farmer) {
+                $directGardenIds = $this->getActiveDirectGardenIdsForFarmer($farmer);
+                $assignedBlockIds = $this->getActiveBlockIdsForFarmer($farmer);
+                $blockGardenIds = empty($assignedBlockIds)
+                    ? []
+                    : Garden::query()->whereIn('block_id', $assignedBlockIds)->pluck('id')->all();
+                $assignedGardenIds = array_merge($directGardenIds, $blockGardenIds);
             }
 
-            return $this->memoizedGardenIds[$user->id] = $this->getActiveGardenIdsForOwner($owner);
+            return $this->memoizedGardenIds[$user->id] = array_values(array_unique(array_merge($ownedGardenIds, $assignedGardenIds)));
         }
 
         // 3. Tenaga Kerja Kebun (or legacy farmer): gardens directly assigned or via assigned blocks
@@ -217,14 +226,17 @@ class TerritoryScopeService
             return $this->memoizedBlockIds[$user->id] = Block::query()->where('village_id', $user->village_id)->pluck('id')->all();
         }
 
-        // 2. Petani (Pengelola Kebun): parent blocks of their owned gardens
+        // 2. Petani: parent blocks of owned/assigned gardens plus directly assigned blocks
         if (in_array('petani', $roleNames, true) || in_array('owner', $roleNames, true)) {
             $gardenIds = $this->getAccessibleGardenIds($user) ?? [];
-            if (empty($gardenIds)) {
-                return $this->memoizedBlockIds[$user->id] = [];
-            }
+            $parentBlockIds = empty($gardenIds)
+                ? []
+                : Garden::query()->whereIn('id', $gardenIds)->pluck('block_id')->all();
 
-            return $this->memoizedBlockIds[$user->id] = Garden::query()->whereIn('id', $gardenIds)->pluck('block_id')->unique()->values()->all();
+            $farmer = $user->farmerProfile ?? Farmer::query()->where('user_id', $user->id)->first();
+            $assignedBlockIds = $farmer ? $this->getActiveBlockIdsForFarmer($farmer) : [];
+
+            return $this->memoizedBlockIds[$user->id] = array_values(array_unique(array_merge($parentBlockIds, $assignedBlockIds)));
         }
 
         // 3. Tenaga Kerja Kebun: assigned blocks + parent blocks of assigned gardens

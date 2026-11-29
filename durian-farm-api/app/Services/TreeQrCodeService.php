@@ -9,6 +9,7 @@ use Endroid\QrCode\ErrorCorrectionLevel;
 use Endroid\QrCode\Writer\PngWriter;
 use Endroid\QrCode\Writer\Result\ResultInterface;
 use Endroid\QrCode\Writer\SvgWriter;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
@@ -39,7 +40,7 @@ class TreeQrCodeService
     }
 
     /**
-     * Get the existing QR Code of a tree or create the first one.
+     * Get the existing QR Code of a tree or create the first one atomically.
      */
     public function ensureForTree(Tree $tree): TreeQrCode
     {
@@ -51,13 +52,19 @@ class TreeQrCodeService
 
         $token = $this->generateUniqueToken();
 
-        return TreeQrCode::create([
-            'tree_id' => $tree->id,
-            'public_token' => $token,
-            'qr_code' => $this->publicUrl($token),
-            'generated_at' => now(),
-            'is_active' => true,
-        ]);
+        try {
+            return TreeQrCode::firstOrCreate(
+                ['tree_id' => $tree->id],
+                [
+                    'public_token' => $token,
+                    'qr_code' => $this->publicUrl($token),
+                    'generated_at' => now(),
+                    'is_active' => true,
+                ]
+            );
+        } catch (UniqueConstraintViolationException) {
+            return TreeQrCode::query()->where('tree_id', $tree->id)->firstOrFail();
+        }
     }
 
     /**

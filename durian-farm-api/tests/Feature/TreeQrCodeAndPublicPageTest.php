@@ -253,9 +253,9 @@ class TreeQrCodeAndPublicPageTest extends TestCase
             'superadmin@durianfarm.test' => 'super_admin',
             'admin@durianfarm.test' => 'admin',
             'admin_kebun@durianfarm.test' => 'admin',
-            'manager@durianfarm.test' => 'plantation_manager',
-            'petani@durianfarm.test' => 'farmer',
-            'pemilik@durianfarm.test' => 'owner',
+            'manager@durianfarm.test' => 'petani',
+            'petani@durianfarm.test' => 'tenaga_kerja',
+            'pemilik@durianfarm.test' => 'petani',
         ];
 
         foreach ($expectedEmails as $email => $roleName) {
@@ -270,11 +270,18 @@ class TreeQrCodeAndPublicPageTest extends TestCase
         $this->assertTrue($farmerUser->farmerProfile->gardens()->exists());
 
         $ownerUser = User::where('email', 'pemilik@durianfarm.test')->first();
-        $this->assertTrue($ownerUser->hasRole('owner'));
+        $this->assertTrue($ownerUser->hasRole('petani'));
     }
 
     public function test_batch_qr_code_endpoint_supports_inline_svg_and_enforces_admin_for_regenerate(): void
     {
+        // Before QR creation, tree list qr_summary reports 1 missing
+        $this->withHeader('Authorization', 'Bearer '.$this->adminToken)
+            ->getJson('/api/v1/trees?qr_status=missing')
+            ->assertStatus(200)
+            ->assertJsonPath('data.qr_summary.missing', 1)
+            ->assertJsonPath('data.pagination.total', 1);
+
         $batchResp = $this->withHeader('Authorization', 'Bearer '.$this->adminToken)
             ->postJson('/api/v1/trees/qr-codes/batch', [
                 'mode' => 'ensure',
@@ -289,6 +296,29 @@ class TreeQrCodeAndPublicPageTest extends TestCase
 
         $svgMarkup = (string) $batchResp->json('data.items.0.svg');
         $this->assertStringContainsString('<svg', $svgMarkup);
+
+        // Single-tree show supports ?include_svg=1 in a single request
+        $singleWithSvg = $this->withHeader('Authorization', 'Bearer '.$this->adminToken)
+            ->getJson("/api/v1/trees/{$this->tree->id}/qr-code?include_svg=1&size=280");
+        $singleWithSvg->assertStatus(200);
+        $this->assertStringContainsString('<svg', (string) $singleWithSvg->json('data.svg'));
+
+        // Batch deactivate & activate work and update qr_summary
+        $this->withHeader('Authorization', 'Bearer '.$this->adminToken)
+            ->postJson('/api/v1/trees/qr-codes/batch', ['mode' => 'deactivate'])
+            ->assertStatus(200)
+            ->assertJsonPath('data.summary.updated', 1);
+
+        $this->withHeader('Authorization', 'Bearer '.$this->adminToken)
+            ->getJson('/api/v1/trees?qr_status=inactive')
+            ->assertStatus(200)
+            ->assertJsonPath('data.qr_summary.inactive', 1)
+            ->assertJsonPath('data.pagination.total', 1);
+
+        $this->withHeader('Authorization', 'Bearer '.$this->adminToken)
+            ->postJson('/api/v1/trees/qr-codes/batch', ['mode' => 'activate'])
+            ->assertStatus(200)
+            ->assertJsonPath('data.summary.updated', 1);
 
         // Non-admin with trees.manage cannot run bulk regenerate
         $petaniRole = Role::where('name', 'petani')->firstOrFail();

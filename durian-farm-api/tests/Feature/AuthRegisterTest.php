@@ -40,8 +40,9 @@ class AuthRegisterTest extends TestCase
         $response->assertOk()
             ->assertJsonPath('success', true)
             ->assertJsonCount(1, 'data.villages')
-            ->assertJsonCount(1, 'data.blocks')
-            ->assertJsonCount(3, 'data.roles');
+            ->assertJsonCount(31, 'data.blocks')
+            ->assertJsonCount(1, 'data.roles')
+            ->assertJsonPath('data.roles.0.value', 'petani');
     }
 
     public function test_owner_can_register_with_new_village_block_and_garden_and_access_dashboard(): void
@@ -129,9 +130,9 @@ class AuthRegisterTest extends TestCase
             ->assertJsonPath('data.onboarding.block_id', $block->id);
     }
 
-    public function test_public_registration_rejects_privileged_roles(): void
+    public function test_public_registration_rejects_privileged_and_out_of_scope_roles(): void
     {
-        foreach (['admin', 'super_admin'] as $forbiddenRole) {
+        foreach (['admin', 'super_admin', 'tenaga_kerja', 'pemerintah_desa'] as $forbiddenRole) {
             $this->postJson('/api/v1/auth/register', [
                 'name' => 'Attacker',
                 'email' => "{$forbiddenRole}@evil.test",
@@ -144,6 +145,8 @@ class AuthRegisterTest extends TestCase
 
         $this->assertDatabaseMissing('users', ['email' => 'admin@evil.test']);
         $this->assertDatabaseMissing('users', ['email' => 'super_admin@evil.test']);
+        $this->assertDatabaseMissing('users', ['email' => 'tenaga_kerja@evil.test']);
+        $this->assertDatabaseMissing('users', ['email' => 'pemerintah_desa@evil.test']);
     }
 
     public function test_owner_can_register_account_first_without_location_then_register_garden_from_dashboard(): void
@@ -221,20 +224,20 @@ class AuthRegisterTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_tenaga_kerja_registration_creates_farmer_profile(): void
+    public function test_petani_registration_creates_owner_profile_without_requiring_role_field(): void
     {
         $response = $this->postJson('/api/v1/auth/register', [
-            'name' => 'Budi Lapangan',
-            'email' => 'budi.kerja@durianfarm.test',
+            'name' => 'Budi Petani',
+            'email' => 'budi.petani@durianfarm.test',
             'password' => 'Password123!',
             'password_confirmation' => 'Password123!',
-            'role' => 'tenaga_kerja',
+            'role' => 'petani',
         ]);
 
         $response->assertCreated()
-            ->assertJsonPath('data.roles.0', 'tenaga_kerja');
+            ->assertJsonPath('data.roles.0', 'petani');
 
-        $user = User::where('email', 'budi.kerja@durianfarm.test')->firstOrFail();
-        $this->assertNotNull($user->farmerProfile);
+        $user = User::where('email', 'budi.petani@durianfarm.test')->firstOrFail();
+        $this->assertNotNull($user->ownerProfile);
     }
 }

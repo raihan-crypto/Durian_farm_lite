@@ -140,6 +140,7 @@ Route::prefix('v1')->group(function () {
 
         // Durian trees, history, photos & QR Code management
         Route::get('/trees/statuses', [TreeController::class, 'statuses'])->middleware('permission:trees.view');
+        Route::get('/trees/varieties', [DurianVarietyController::class, 'options'])->middleware('permission:trees.view');
         Route::get('/trees/qr-public-fields', [TreeQrCodeController::class, 'publicFieldsMeta'])->middleware('permission:trees.view');
         Route::get('/trees', [TreeController::class, 'index'])->middleware('permission:trees.view');
         Route::post('/trees', [TreeController::class, 'store'])->middleware('permission:trees.manage');

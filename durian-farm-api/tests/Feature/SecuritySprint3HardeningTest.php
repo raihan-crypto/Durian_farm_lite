@@ -59,14 +59,10 @@ class SecuritySprint3HardeningTest extends TestCase
 
         $token = $petaniUser->createToken('test')->plainTextToken;
 
-        $listResponse = $this->withToken($token)->getJson('/api/v1/owners');
-        $listResponse->assertOk();
-        $ids = collect($listResponse->json('data.items'))->pluck('id')->all();
-        $this->assertContains($ownerA->id, $ids);
-        $this->assertNotContains($ownerB->id, $ids);
-
+        // Petani is strictly denied access to master Petani (/owners) endpoints (Super Admin only)
+        $this->withToken($token)->getJson('/api/v1/owners')->assertForbidden();
         $this->withToken($token)->getJson("/api/v1/owners/{$ownerB->id}")->assertForbidden();
-        $this->withToken($token)->getJson("/api/v1/owners/{$ownerA->id}")->assertOk();
+        $this->withToken($token)->getJson("/api/v1/owners/{$ownerA->id}")->assertForbidden();
     }
 
     public function test_sec03_deactivated_user_is_blocked_and_tokens_revoked(): void
@@ -350,6 +346,7 @@ class SecuritySprint3HardeningTest extends TestCase
             'regency' => 'Banyumas',
             'province' => 'Jawa Tengah',
         ]);
+        Block::withTrashed()->where('village_id', $village->id)->forceDelete();
         $village->delete();
 
         $internalMarker = 'SIMULATED_INTERNAL_DB_FAILURE_MARKER';
@@ -431,7 +428,7 @@ class SecuritySprint3HardeningTest extends TestCase
             'password' => Hash::make('Password123!'),
             'is_active' => true,
         ]);
-        $legacyOwnerUser->roles()->attach(Role::where('name', 'owner')->first()->id);
+        $legacyOwnerUser->roles()->attach(Role::where('name', 'petani')->first()->id);
 
         $ownerA = Owner::create(['user_id' => $legacyOwnerUser->id, 'name' => 'Owner Scoped A', 'owner_type' => 'individual']);
         $ownerB = Owner::create(['name' => 'Owner Unrelated B', 'phone' => '081299998888', 'owner_type' => 'individual']);

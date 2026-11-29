@@ -262,8 +262,10 @@ class RbacPrivilegeEscalationTest extends TestCase
 
     public function test_administrator_retains_full_administrative_privileges(): void
     {
-        // Admin can create a village
-        $villageResp = $this->withHeader('Authorization', 'Bearer '.$this->adminToken)
+        $superAdminToken = $this->superAdmin->createToken('super-admin-rbac')->plainTextToken;
+
+        // Super Admin can create a village
+        $villageResp = $this->withHeader('Authorization', 'Bearer '.$superAdminToken)
             ->postJson('/api/v1/villages', [
                 'name' => 'Desa Admin Sah',
                 'district' => 'Cikidang',
@@ -272,8 +274,8 @@ class RbacPrivilegeEscalationTest extends TestCase
             ]);
         $villageResp->assertStatus(201);
 
-        // Admin can create a durian variety
-        $varietyResp = $this->withHeader('Authorization', 'Bearer '.$this->adminToken)
+        // Super Admin can create a durian variety
+        $varietyResp = $this->withHeader('Authorization', 'Bearer '.$superAdminToken)
             ->postJson('/api/v1/durian-varieties', [
                 'name' => 'Varietas Admin Sah',
                 'code' => 'VAS',

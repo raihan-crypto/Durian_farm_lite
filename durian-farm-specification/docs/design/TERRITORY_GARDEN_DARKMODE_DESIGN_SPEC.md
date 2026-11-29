@@ -80,10 +80,12 @@ Desktop dapat menggunakan tab bagian jika struktur halaman existing memang sudah
 
 ### Form Kebun
 
-- Urutan: Desa → Blok → field Kebun yang sudah didukung.
+- Alur Petani dibuat bertahap agar pembuatan awal ringan: **Desa → Blok → nomor kebun → nama kebun → simpan**. Tampilkan hanya informasi yang diperlukan untuk mendaftarkan kebun.
 - Pilihan Blok baru tersedia setelah Desa valid dipilih; mengganti Desa membersihkan Blok terpilih dan memberi penjelasan.
-- Map picker/koordinat hanya muncul jika fitur input lokasi disetujui dan didukung API. Jika tidak, jangan tampilkan kontrol palsu.
-- Field opsional dan data yang belum tersedia ditandai secara eksplisit. Jangan membuat luas/koordinat/deskripsi wajib berdasarkan spek ini.
+- Nomor kebun dapat dimasukkan Petani. Jika kosong, beri tahu bahwa nomor akan dibuat otomatis mulai dari 100. Format tampilan tiga digit, misalnya `27` menjadi `027`.
+- Longitude/latitude tidak ditampilkan pada alur Petani versi ini.
+- Setelah pembuatan terkonfirmasi, tampilkan pesan sukses dan tombol utama **Lihat kebun**. Detail kebun menyediakan langkah **Lengkapi data kebun** untuk luas (m²) dan patokan/deskripsi.
+- Jangan meminta luas atau patokan pada form awal. Data opsional yang belum tersedia ditandai secara eksplisit.
 
 ## 4. Peta dan Kejujuran Lokasi
 
@@ -179,6 +181,8 @@ Jangan mengklaim keberhasilan sebelum server mengonfirmasi. Pertahankan input pa
 - [ ] Agregat dan detail menggunakan scope yang sama dengan server.
 - [ ] Peta menandai akurasi lokasi dan memiliki fallback tekstual.
 - [ ] Form hirarki Desa mencegah kombinasi wilayah yang salah.
+- [ ] Form kebun Petani ringkas; nomor manual/otomatis tampil konsisten dan tidak ada field koordinat.
+- [ ] Layar sukses kebun memiliki tindakan **Lihat kebun**; luas dan patokan dilengkapi setelahnya.
 - [ ] Detail Kebun menyediakan akses ke daftar Pohon, Aktivitas, dan Hasil Panen.
 - [ ] Hapus dan restore memiliki state konfirmasi, sukses, dependency error, dan konflik.
 - [ ] Restore tidak terlihat/terakses oleh role selain `super_admin`.

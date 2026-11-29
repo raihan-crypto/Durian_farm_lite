@@ -7,19 +7,25 @@ use App\Models\Garden;
 use App\Models\Tree;
 use App\Models\Village;
 use App\Support\BanyumasRegionData;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * Central generator for hierarchical territory codes.
  *
  * Format:
  * - Desa  : [KodeKecamatan].[UrutDesa]                 e.g. 06.05
- * - Blok  : [KodeDesa].[UrutBlok]                       e.g. 06.05.01
- * - Kebun : [UrutKebun] (2 digit, urutan dalam blok)    e.g. 02
- * - Pohon : [KodeBlok].[KodeKebun]-[Varietas]-[Urut]    e.g. 06.05.01.02-BWR-0001
+ * - Blok  : [KodeDesa].[UrutBlok] (awal 01-30)          e.g. 06.05.01
+ * - Kebun : [NomorKebun] (3 digit; auto mulai 100)      e.g. 027 / 100
+ * - Pohon : [KodeBlok].[KodeKebun]-[Varietas]-[Urut]    e.g. 00.02.02.01-BW-0001
  */
 class TerritoryCodeService
 {
     public const SEPARATOR = '.';
+
+    public const DEFAULT_INITIAL_BLOCK_COUNT = 30;
+
+    public const AUTO_GARDEN_NUMBER_START = 100;
 
     /**
      * Build the village code: district code + village order inside the district.
@@ -73,21 +79,108 @@ class TerritoryCodeService
     }
 
     /**
-     * Build the garden code: next 2-digit order inside the block.
+     * Ensure a village has its 30 initial master blocks numbered 01-30 (idempotent).
+     *
+     * @return int Number of blocks created.
+     */
+    public function ensureDefaultBlocksForVillage(Village $village): int
+    {
+        $villageCode = $village->village_code ?: $this->villageCodeFor($village);
+
+        return DB::transaction(function () use ($village, $villageCode): int {
+            $existingBlocks = Block::withTrashed()
+                ->where('village_id', $village->id)
+                ->get(['name', 'block_code']);
+
+            $usedOrders = [];
+            $usedNames = [];
+            foreach ($existingBlocks as $existing) {
+                $order = $this->lastSegmentAsInt($existing->block_code);
+                if ($order > 0) {
+                    $usedOrders[$order] = true;
+                }
+                if ($existing->name !== null) {
+                    $usedNames[mb_strtolower(trim($existing->name))] = true;
+                }
+            }
+
+            $created = 0;
+            $now = now();
+
+            Block::withoutEvents(function () use ($village, $villageCode, $usedOrders, $usedNames, $now, &$created): void {
+                for ($i = 1; $i <= self::DEFAULT_INITIAL_BLOCK_COUNT; $i++) {
+                    $orderLabel = sprintf('%02d', $i);
+                    $name = "Blok {$orderLabel}";
+                    $normalizedName = mb_strtolower($name);
+
+                    if (isset($usedOrders[$i]) || isset($usedNames[$normalizedName])) {
+                        continue;
+                    }
+
+                    $block = new Block([
+                        'village_id' => $village->id,
+                        'name' => $name,
+                        'block_code' => $villageCode.self::SEPARATOR.$orderLabel,
+                        'approval_status' => 'approved',
+                    ]);
+                    $block->id = (string) Str::uuid();
+                    $block->created_at = $now;
+                    $block->updated_at = $now;
+                    $block->saveQuietly();
+                    $created++;
+                }
+            });
+
+            return $created;
+        });
+    }
+
+    /**
+     * Normalize a manual garden number into a 3-digit code (e.g., "27" -> "027").
+     */
+    public function normalizeGardenCode(string|int|null $raw): ?string
+    {
+        if ($raw === null) {
+            return null;
+        }
+
+        $trimmed = trim((string) $raw);
+        if ($trimmed === '') {
+            return null;
+        }
+
+        if (! preg_match('/^\d+$/', $trimmed)) {
+            return $trimmed;
+        }
+
+        $numeric = (int) $trimmed;
+        if ($numeric < 1) {
+            return $trimmed;
+        }
+
+        return sprintf('%03d', $numeric);
+    }
+
+    /**
+     * Build the next available 3-digit garden code inside the block starting from 100.
      */
     public function gardenCodeFor(Garden $garden): string
     {
-        $usedOrders = Garden::withTrashed()
+        $usedNumbers = Garden::withTrashed()
             ->where('block_id', $garden->block_id)
             ->when($garden->exists, fn ($query) => $query->whereKeyNot($garden->getKey()))
             ->pluck('garden_code')
             ->map(fn (?string $code) => $this->lastSegmentAsInt($code))
-            ->filter()
+            ->filter(fn (int $num) => $num > 0)
             ->all();
 
-        $nextOrder = empty($usedOrders) ? 1 : max($usedOrders) + 1;
+        $usedLookup = array_flip($usedNumbers);
+        $candidate = self::AUTO_GARDEN_NUMBER_START;
+        while (isset($usedLookup[$candidate])) {
+            $candidate++;
+        }
 
-        return sprintf('%02d', $nextOrder);
+        return sprintf('%03d', $candidate);
     }
 
     /**

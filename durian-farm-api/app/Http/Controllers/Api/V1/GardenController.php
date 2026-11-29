@@ -79,6 +79,7 @@ class GardenController extends Controller
             $search = $request->string('search')->toString();
             $query->where(function (Builder $q) use ($search) {
                 $q->where('gardens.name', 'like', "%{$search}%")
+                    ->orWhere('gardens.garden_code', 'like', "%{$search}%")
                     ->orWhere('gardens.address', 'like', "%{$search}%")
                     ->orWhere('gardens.description', 'like', "%{$search}%");
             });
@@ -172,12 +173,18 @@ class GardenController extends Controller
             $gardenData = collect($data)->only([
                 'block_id',
                 'name',
+                'garden_code',
+                'area_m2',
                 'area_hectares',
                 'address',
                 'latitude',
                 'longitude',
                 'description',
             ])->all();
+
+            if (array_key_exists('area_m2', $gardenData)) {
+                unset($gardenData['area_hectares']);
+            }
 
             $garden = Garden::create($gardenData);
 
@@ -261,6 +268,8 @@ class GardenController extends Controller
         $gardenData = collect($request->validated())->only([
             'block_id',
             'name',
+            'garden_code',
+            'area_m2',
             'area_hectares',
             'address',
             'latitude',
@@ -268,8 +277,19 @@ class GardenController extends Controller
             'description',
         ])->all();
 
+        if (array_key_exists('area_m2', $gardenData)) {
+            unset($gardenData['area_hectares']);
+        }
+
         if (isset($gardenData['block_id']) && $gardenData['block_id'] !== $garden->block_id) {
-            if (! $this->territoryScope->canAccessBlock($request->user(), $gardenData['block_id'])) {
+            $user = $request->user();
+            $isOwnerRole = $user && ($user->hasRole('petani') || $user->hasRole('owner')) && ! $user->hasRole('super_admin');
+            if ($isOwnerRole) {
+                $targetBlock = Block::find($gardenData['block_id']);
+                if (! $targetBlock || ($targetBlock->approval_status !== null && $targetBlock->approval_status !== 'approved')) {
+                    return $this->errorResponse('Blok tujuan belum tersedia atau belum disetujui', 422);
+                }
+            } elseif (! $this->territoryScope->canAccessBlock($user, $gardenData['block_id'])) {
                 return $this->errorResponse('Anda tidak memiliki akses ke blok tujuan', 403);
             }
         }

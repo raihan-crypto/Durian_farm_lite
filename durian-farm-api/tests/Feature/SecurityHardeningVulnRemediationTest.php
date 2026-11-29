@@ -584,9 +584,12 @@ class SecurityHardeningVulnRemediationTest extends TestCase
 
         $scope = app(TerritoryScopeService::class);
 
-        // Pemerintah Desa A can ONLY see Village A, Block A, Garden A
+        // Pemerintah Desa A can ONLY see Village A, blocks in Village A (30 default + Block A), and Garden A
         $this->assertSame([$territoryA['village']->id], $scope->getAccessibleVillageIds($pemdesA));
-        $this->assertSame([$territoryA['block']->id], $scope->getAccessibleBlockIds($pemdesA));
+        $accessibleBlocksA = $scope->getAccessibleBlockIds($pemdesA);
+        $this->assertContains($territoryA['block']->id, $accessibleBlocksA);
+        $this->assertNotContains($territoryB['block']->id, $accessibleBlocksA);
+        $this->assertCount(31, $accessibleBlocksA);
         $this->assertSame([$territoryA['garden']->id], $scope->getAccessibleGardenIds($pemdesA));
 
         $this->assertTrue($scope->canAccessVillage($pemdesA, $territoryA['village']->id));

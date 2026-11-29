@@ -9,6 +9,17 @@ use Illuminate\Database\Eloquent\Builder;
 class RoleHierarchyService
 {
     /**
+     * Active application roles supported in this product version
+     * (PRD_SISTEM_DURIAN_FARM §3, §4.2 & BUSINESS_RULES_PRODUCT_DRAFT §1).
+     *
+     * @var array<int, string>
+     */
+    public const PRODUCT_ROLES = [
+        'super_admin',
+        'petani',
+    ];
+
+    /**
      * Roles that can only be assigned, revoked, or modified by a super_admin.
      *
      * @var array<int, string>
@@ -103,13 +114,16 @@ class RoleHierarchyService
     }
 
     /**
-     * Scope a Role query so non-super_admin users never see protected roles as assignable options.
+     * Scope a Role query so only active product roles are offered and non-super_admin users
+     * never see protected roles as assignable options.
      *
      * @param  Builder<Role>  $query
      * @return Builder<Role>
      */
     public function scopeAssignableRoles(Builder $query, ?User $actor): Builder
     {
+        $query->whereIn('name', self::PRODUCT_ROLES);
+
         if (! $this->isSuperAdmin($actor)) {
             $query->whereNotIn('name', self::PROTECTED_ROLES);
         }

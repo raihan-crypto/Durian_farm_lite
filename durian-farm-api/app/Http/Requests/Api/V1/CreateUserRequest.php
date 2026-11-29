@@ -2,8 +2,10 @@
 
 namespace App\Http\Requests\Api\V1;
 
+use App\Services\RoleHierarchyService;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class CreateUserRequest extends FormRequest
 {
@@ -25,9 +27,12 @@ class CreateUserRequest extends FormRequest
             'organization_id' => ['nullable', 'string', 'exists:organizations,id'],
             'is_active' => ['nullable', 'boolean'],
             'role_ids' => ['nullable', 'array'],
-            'role_ids.*' => ['string', 'exists:roles,id'],
+            'role_ids.*' => [
+                'string',
+                Rule::exists('roles', 'id')->whereIn('name', RoleHierarchyService::PRODUCT_ROLES),
+            ],
             'role_names' => ['nullable', 'array'],
-            'role_names.*' => ['string', 'exists:roles,name'],
+            'role_names.*' => ['string', Rule::in(RoleHierarchyService::PRODUCT_ROLES), 'exists:roles,name'],
         ];
     }
 

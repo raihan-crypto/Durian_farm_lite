@@ -10,28 +10,30 @@
 
 ## 1. Aktor dan akses
 
-- `super_admin`: akses administrasi lintas organisasi sesuai kebijakan, termasuk role/organisasi, audit, Trash Bin, pemulihan, dan purge.
-- `admin`: operasional organisasi/wilayah sesuai izin, termasuk pengguna, master wilayah, persetujuan blok, pohon, aktivitas, panen, dan laporan.
-- `petani`: mengelola kebun dengan kepemilikan aktif, pohon, pengukuran, aktivitas, panen, dan laporan sesuai permission.
-- `tenaga_kerja`: mencatat pengukuran, aktivitas, dan panen pada kebun/blok yang ditugaskan; menggunakan mobile offline-first.
-- `pemerintah_desa`: melihat ringkasan desanya serta meminta penambahan/penghapusan blok.
+- Versi produk ini hanya mendukung dua role aplikasi: `super_admin` dan `petani`.
+- `super_admin`: administrasi lintas organisasi sesuai kebijakan, termasuk pengguna, konfigurasi, audit, Trash Bin, pemulihan, dan purge.
+- `petani`: mengelola kebun dalam cakupan akun, pohon, pengukuran, aktivitas, panen, dan laporan sesuai permission.
+- Pemilik kebun adalah profil/relasi bisnis, bukan role aplikasi terpisah. Penugasan kebun/blok juga merupakan cakupan bisnis dan tidak menambah role.
+- Pengunjung QR tidak memiliki akun/role dan hanya dapat melihat whitelist data publik.
+- Role `admin`, `tenaga_kerja`, dan `pemerintah_desa` berada di luar cakupan produk versi ini dan tidak boleh ditawarkan saat registrasi, pengelolaan pengguna, atau pemilihan role.
 - Akun dinonaktifkan atau dihapus tidak dapat menggunakan API; tokennya dicabut.
-- Server memeriksa role, permission, organisasi, ownership, dan penugasan pada setiap operasi.
+- Server memeriksa role, permission, organisasi, ownership, dan cakupan kebun/blok pada setiap operasi.
 
 ## 2. Wilayah, kepemilikan, dan kode
 
 - Hierarki: Desa → Blok → Kebun → Pohon. Kebun dimiliki individu atau kelompok sesuai kategori kepemilikan yang didukung.
+- Setiap Desa, termasuk Desa yang sudah ada, memiliki 30 record Blok awal (`01`–`30`) yang dibuat otomatis. Penerapan pada desa lama memerlukan backfill idempotent; pembuatan Desa baru harus membuat 30 blok secara atomik. Setiap record memiliki urutan/kode unik dalam Desa dan dapat dikelola Super Admin. Petani tidak membuat atau mengelola master Desa/Blok.
+- Nomor urut kebun dapat dimasukkan saat pembuatan atau dibuat otomatis dengan mencari nomor tersedia mulai dari 100 bila kosong. Nomor diformat tiga digit (`27` menjadi `027`) dan unik di dalam Blok.
+- Luas kebun menggunakan meter persegi (`m²`) untuk input, penyimpanan, API, dan tampilan. Migrasi nilai runtime hektare mengalikan nilai lama dengan 10.000 sebelum menyimpan nilai kanonik m².
 - Total persentase kepemilikan aktif pada satu kebun maksimal 100% bila persentase kepemilikan digunakan.
-- Penugasan pekerja berlaku pada kebun atau blok; penugasan blok mengikuti cakupan kebun di dalam blok.
+- Cakupan kerja Petani dapat berlaku pada kebun atau blok; cakupan blok mengikuti kebun di dalam blok.
 - Nama/kode duplikat ditolak sesuai lingkup parent, termasuk jika record sejenis berada di Trash Bin.
-- Kode wilayah/kebun/pohon dibuat otomatis. Perubahan parent code atau varietas memperbarui identitas turunan yang terdampak dan diaudit.
+- Kode wilayah/kebun/pohon dibuat otomatis sesuai urutan dan aturan yang ditetapkan; kode kebun menyertakan nomor kebun tiga digit. Format target Kode Pohon adalah `[kode wilayah/kebun]-[urutan 4 digit]-[kode varietas]`, contohnya `00.02.02.01-0001-BW`.
 - Owner hanya melihat kebun dengan hubungan kepemilikan aktif; owner bersama dapat mengakses bila tercatat aktif dan memiliki izin.
 
-## 3. Pengajuan blok — perbedaan menunggu keputusan
+## 3. Pengelolaan Blok versi produk
 
-Usulan alur: pemerintah desa membuat blok dalam status **Menunggu persetujuan**; admin/super admin menyetujui atau menolak. Persetujuan penambahan mengaktifkan blok; persetujuan penghapusan melakukan soft delete; penolakan penghapusan mengembalikan blok ke status aktif.
-
-> **Konflik:** inventaris terbaru meminta penolakan pengajuan penambahan blok menghapus record secara permanen. Aturan runtime terverifikasi saat ini melakukan soft delete pada pengajuan penambahan yang ditolak. Keputusan ini belum dianggap final; audit trail tetap harus tersedia untuk keputusan persetujuan/penolakan.
+Saat Desa dibuat, sistem menyiapkan 30 record Blok awal dengan urutan unik pada Desa tersebut; desa yang sudah ada memperoleh set yang sama melalui backfill. Super Admin dapat mengelola master Desa dan Blok. Petani memilih salah satu Blok yang tersedia ketika membuat kebun; tidak ada halaman pengelolaan master Blok di UI Petani. Detail penamaan, pengubahan, atau pengarsipan blok yang sudah terpakai harus mempertahankan keterlacakan kebun dan kode turunannya.
 
 ## 4. Pohon, aktivitas, dan panen
 
@@ -52,10 +54,11 @@ Usulan alur: pemerintah desa membuat blok dalam status **Menunggu persetujuan**;
 
 ## 6. Dashboard, sinkronisasi, cuaca, dan IoT
 
-- Dashboard menampilkan agregat jumlah wilayah, kebun, pohon, petani/tenaga kerja, tren berat panen, panen terbaru, dan status sinkronisasi mobile untuk admin sesuai scope.
+- Untuk UI Petani web, Dashboard Petani global berfokus pada Kebun Saya dan pemilihan kebun; cuaca dan data operasional tampil setelah Petani masuk ke Dashboard Kebun. Data selalu terikat pada kebun aktif.
+- Dashboard Kebun Petani memuat Ringkasan & Cuaca, Info Kebun, Pohon, Catatan Kebun, dan Panen. Detail Pohon memuat Pengukuran & riwayat serta QR; Catatan Kebun memuat Pemupukan, Penyemprotan, Pembungaan, dan Perkembangan buah; Panen memuat Sesi & catatan panen serta Laporan.
 - Mobile mengambil snapshot sesuai penugasan, menyimpan operasi offline, mengirim batch dengan hasil per item, menarik perubahan/tombstone, dan mempertahankan idempotency.
-- Admin berizin dapat meninjau log sync.
-- Cuaca per kebun berkoordinat diambil terjadwal, di-cache, dan memiliki timestamp pembaruan.
+- `sync.access` menjadi target permission Petani untuk bootstrap, push, dan pull dalam scope akun/kebunnya. Permission ini tidak memberi akses ke log sinkronisasi global atau data Petani lain. Runtime harus diselaraskan sebelum UI menyatakan sinkronisasi aktif.
+- Cuaca ditampilkan dalam Dashboard Kebun untuk kebun yang sedang dipilih, dengan timestamp yang akurat jika tersedia dari integrasi; UI Petani global tidak menampilkan cuaca kebun campuran.
 - IoT menerima telemetry hanya dari perangkat yang terautentikasi/aktif dan tunduk rate limit. Tidak ada kontrol perangkat fisik dalam scope awal.
 
 ## 7. Audit, Trash Bin, dan jadwal
@@ -63,7 +66,7 @@ Usulan alur: pemerintah desa membuat blok dalam status **Menunggu persetujuan**;
 - Audit mencatat create/update/delete/restore/purge dan proses retensi dengan nilai sensitif disamarkan.
 - Trash Bin hanya dapat diakses super admin sesuai usulan; pemulihan tersedia dalam masa retensi.
 - Purge memeriksa dependensi, memproses turunan lebih dahulu, melewati item yang belum aman, serta membersihkan media setelah database berhasil dipangkas.
-- Cuaca disinkronkan setiap jam; soft-delete dan token kedaluwarsa dibersihkan setiap hari; operasi QR/code massal dapat dijalankan manual oleh admin berwenang.
+- Cuaca disinkronkan setiap jam; soft-delete dan token kedaluwarsa dibersihkan setiap hari; operasi QR/code massal dijalankan oleh Super Admin berizin.
 - Setiap job/operasi mencatat ringkasan sukses, dilewati, dan error tanpa menampilkan secret.
 
 ## 8. Usulan Kebijakan Soft Delete dan Pemulihan Menyeluruh
@@ -84,13 +87,13 @@ Usulan alur: pemerintah desa membuat blok dalam status **Menunggu persetujuan**;
 
 ## 10. Hal yang perlu dikonfirmasi
 
-1. Hasil penolakan pengajuan penambahan blok: permanent delete atau soft delete sesuai runtime saat ini.
+1. Kebijakan retensi untuk perubahan wilayah yang dibuat Super Admin.
 2. Detail kepemilikan kelompok dan label `ownership_type` yang akan dipakai dalam UI.
 3. Apakah perubahan kode varietas harus langsung meregenerasi semua NIK pohon atau hanya saat pohon diperbarui.
 4. Field dan unit dosis untuk tiap tipe kegiatan serta validasi agregat panen per grade.
 5. Sumber data tren panen dashboard dan rentang/periode default.
-6. Scope akses admin terhadap organisasi: global sistem atau dibatasi organisasi sesuai role.
-7. Peran yang dapat menjalankan operasi QR massal/regenerasi kode dan apakah operasi tersedia di UI atau hanya tooling operasional.
+6. Scope akses Super Admin terhadap organisasi dan Petani terhadap kebun yang terhubung dengan akunnya.
+7. Apakah operasi QR massal/regenerasi kode hanya tersedia bagi Super Admin atau juga Petani dengan izin tertentu.
 8. Entitas mana yang termasuk target soft delete menyeluruh, yang perlu arsip/nonaktif, masa retensi, dan aturan restore dependency.
 9. Sumber resmi dan jadwal update katalog administrasi Banyumas.
 10. Kebutuhan koordinat per Desa/Blok serta provider peta dan kebijakan privasinya.
@@ -100,8 +103,9 @@ Usulan alur: pemerintah desa membuat blok dalam status **Menunggu persetujuan**;
 > Persyaratan UI terkait usulan ini dirinci pada [`PRD_WEB_SIDEBAR_DASHBOARD_REDESIGN.md`](./PRD_WEB_SIDEBAR_DASHBOARD_REDESIGN.md) §10 dan [`WEB_SIDEBAR_DASHBOARD_DESIGN_SPEC.md`](../design/WEB_SIDEBAR_DASHBOARD_DESIGN_SPEC.md) §12. Bagian ini hanya mencatat dampak pada aturan bisnis, bukan mengubah aturan runtime terverifikasi.
 
 - Aksi tambah/buat berada pada konteks halaman terkait, bukan pada navbar global. Ini mengubah penempatan UI saja, bukan aturan create/permission.
-- Untuk mengurangi duplikasi, navigasi **Petani** dapat menjadi satu entry yang memuat pilihan tampilan Petani dan Tenaga Kerja. Kategori, relasi, role, permission, dan scope akses tetap berbeda; penyatuan navigasi tidak menyatukan akses.
+- Navigasi **Petani** hanya memuat profil dan cakupan Petani; tidak ada kategori pengguna Tenaga Kerja sebagai role terpisah pada versi ini.
 - Varietas mempunyai `code` unik yang boleh ditampilkan bersama nama. Pohon memiliki `tree_code` dan `tree_identity_number`; label **Kode Pohon** di UI perlu dipetakan secara eksplisit ke field yang dipilih dan tidak mengubah nilai/formatnya.
-- Pemupukan dan Penyemprotan merupakan tujuan berbeda; Pembungaan dan Perkembangan Buah boleh berada di satu modul bila jenis catatan serta validasinya tetap eksplisit.
-- Musim Panen tetap modul tersendiri. Sesi Panen dapat memuat pengelolaan sesi/hasil serta laporan/ekspor dalam satu konteks, tunduk pada permission dan filter yang sama. Ini perubahan struktur UI, bukan perubahan hubungan data panen.
-- Penggabungan menu Penggunaan, Organisasi, Pengguna, dan Role & Permission menjadi satu tujuan sidebar tidak menyatukan permission pada masing-masing fungsi.
+- Pemupukan, Penyemprotan, Pembungaan, dan Perkembangan Buah menjadi jenis catatan di dalam satu tujuan UI **Catatan Kebun**. Form dan validasi tetap spesifik pada jenis yang dipilih.
+- **Panen** menjadi tujuan di Dashboard Kebun dengan bagian **Sesi & catatan panen** dan **Laporan**. Hubungan data sesi, hasil per pohon, kebun, dan periode tetap mengikuti aturan bisnis/API.
+- Perubahan navigasi di atas adalah target UI Petani web. Tidak mengubah UI Super Admin dan tidak dengan sendirinya mengubah permission atau perilaku backend.
+- Menu Organisasi, Pengguna, dan Role & Permission dapat ditempatkan dalam satu tujuan sidebar Super Admin tanpa menyatukan permission pada masing-masing fungsi.

@@ -256,7 +256,7 @@ class PlantationActivitiesTest extends TestCase
 
     public function test_farmer_activities_are_strictly_scoped_to_assigned_gardens(): void
     {
-        $farmerRole = Role::where('name', 'farmer')->firstOrFail();
+        $farmerRole = Role::where('name', 'tenaga_kerja')->firstOrFail();
         $farmerUser = User::create([
             'name' => 'Petani Kebun A',
             'email' => 'petani.act@durianfarm.test',

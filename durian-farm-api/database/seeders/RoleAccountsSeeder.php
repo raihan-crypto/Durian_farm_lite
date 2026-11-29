@@ -250,6 +250,8 @@ class RoleAccountsSeeder extends Seeder
         );
         if ($roles['plantation_manager'] && ! $managerUser->hasRole('plantation_manager')) {
             $managerUser->roles()->syncWithoutDetaching([$roles['plantation_manager']->id]);
+        } elseif ($roles['petani'] && ! $managerUser->hasRole('petani')) {
+            $managerUser->roles()->syncWithoutDetaching([$roles['petani']->id]);
         }
 
         // 6.4 Petani / Pekerja Lapangan (Farmer / Tenaga Kerja)

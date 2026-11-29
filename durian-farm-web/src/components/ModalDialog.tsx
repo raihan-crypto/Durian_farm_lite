@@ -6,6 +6,7 @@ interface ModalDialogProps {
   onClose: () => void;
   busy?: boolean;
   wide?: boolean;
+  className?: string;
   children: ReactNode;
 }
 
@@ -19,6 +20,7 @@ export function ModalDialog({
   onClose,
   busy = false,
   wide = false,
+  className,
   children,
 }: ModalDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -70,7 +72,9 @@ export function ModalDialog({
     <dialog
       ref={dialogRef}
       aria-labelledby={titleId}
-      className={wide ? 'native-dialog native-dialog--wide' : 'native-dialog'}
+      className={[wide ? 'native-dialog native-dialog--wide' : 'native-dialog', className]
+        .filter(Boolean)
+        .join(' ')}
       onCancel={(e) => {
         e.preventDefault();
         if (!busy) {

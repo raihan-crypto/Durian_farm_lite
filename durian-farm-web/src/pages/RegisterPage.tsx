@@ -1,39 +1,17 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { apiClient, ApiError } from '../api/client';
+import { useId, useRef, useState, type FormEvent } from 'react';
+import { ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { LeafMarkIcon } from '../components/Icons';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
 import { env } from '../config/env';
 import { ROUTES } from '../router';
-import type {
-  RegisterRequestPayload,
-  RegistrationOptionsPayload,
-  SelfRegisterRole,
-} from '../types/api';
+import type { RegisterRequestPayload } from '../types/api';
 
 interface RegisterPageProps {
   onNavigate: (path: string) => void;
 }
 
 export const JUST_REGISTERED_SESSION_KEY = 'df_just_registered_account';
-
-const DEFAULT_ROLES: RegistrationOptionsPayload['roles'] = [
-  {
-    value: 'owner',
-    label: 'Pemilik Kebun',
-    description: 'Buat akun terlebih dahulu, lalu daftarkan kebun pertama Anda dari Dashboard.',
-  },
-  {
-    value: 'tenaga_kerja',
-    label: 'Tenaga Kerja Lapangan',
-    description: 'Catat aktivitas kebun pada area penugasan melalui aplikasi mobile.',
-  },
-  {
-    value: 'pemerintah_desa',
-    label: 'Pemerintah Desa',
-    description: 'Pantau ringkasan wilayah desa dan ajukan penambahan blok.',
-  },
-];
 
 export function RegisterPage({ onNavigate }: RegisterPageProps) {
   const { register } = useAuth();
@@ -42,52 +20,16 @@ export function RegisterPage({ onNavigate }: RegisterPageProps) {
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
 
-  const [options, setOptions] = useState<RegistrationOptionsPayload>({
-    villages: [],
-    blocks: [],
-    roles: DEFAULT_ROLES,
-  });
-  const [loadingOptions, setLoadingOptions] = useState(true);
-
-  const [role, setRole] = useState<SelfRegisterRole>('owner');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [passwordConfirmation, setPasswordConfirmation] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [selectedVillageId, setSelectedVillageId] = useState('');
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
-
-  useEffect(() => {
-    let active = true;
-    apiClient
-      .registrationOptions()
-      .then((data) => {
-        if (!active || !data) {
-          return;
-        }
-        setOptions({
-          villages: data.villages ?? [],
-          blocks: data.blocks ?? [],
-          roles: data.roles?.length ? data.roles : DEFAULT_ROLES,
-        });
-      })
-      .catch(() => {
-        // Default role list remains usable
-      })
-      .finally(() => {
-        if (active) {
-          setLoadingOptions(false);
-        }
-      });
-
-    return () => {
-      active = false;
-    };
-  }, []);
 
   function getError(key: string): string | undefined {
     return fieldErrors[key]?.[0];
@@ -107,9 +49,6 @@ export function RegisterPage({ onNavigate }: RegisterPageProps) {
     }
     if (password !== passwordConfirmation) {
       nextErrors.password_confirmation = ['Konfirmasi kata sandi tidak cocok.'];
-    }
-    if (role === 'pemerintah_desa' && !selectedVillageId) {
-      nextErrors.village_id = ['Pilih desa wilayah kerja Anda.'];
     }
 
     if (Object.keys(nextErrors).length > 0) {
@@ -139,14 +78,11 @@ export function RegisterPage({ onNavigate }: RegisterPageProps) {
     const payload: RegisterRequestPayload = {
       name: name.trim(),
       email: email.trim(),
+      phone: phone.trim() || undefined,
       password,
       password_confirmation: passwordConfirmation,
-      role,
+      role: 'petani',
     };
-
-    if (role === 'pemerintah_desa') {
-      payload.village_id = selectedVillageId;
-    }
 
     setSubmitting(true);
     setError(null);
@@ -154,7 +90,7 @@ export function RegisterPage({ onNavigate }: RegisterPageProps) {
     try {
       await register(payload);
       if (typeof window !== 'undefined') {
-        window.sessionStorage.setItem(JUST_REGISTERED_SESSION_KEY, role);
+        window.sessionStorage.setItem(JUST_REGISTERED_SESSION_KEY, 'petani');
       }
       onNavigate(ROUTES.dashboard);
     } catch (err) {
@@ -221,11 +157,11 @@ export function RegisterPage({ onNavigate }: RegisterPageProps) {
           aria-labelledby="register-title"
         >
           <div className="auth-heading">
-            <p className="section-kicker">Pendaftaran Akun</p>
+            <p className="section-kicker">Pendaftaran Akun Petani</p>
             <h1 id="register-title">Buat akun {env.appName}</h1>
             <p className="text-sm text-secondary">
-              Pilih peran dan lengkapi identitas dasar. Kebun baru dapat didaftarkan sesudah akun
-              aktif.
+              Lengkapi identitas akun Anda terlebih dahulu. Pendaftaran lokasi desa, blok, dan kebun
+              dilakukan setelah masuk melalui Dashboard.
             </p>
           </div>
 
@@ -236,44 +172,6 @@ export function RegisterPage({ onNavigate }: RegisterPageProps) {
           )}
 
           <form onSubmit={handleSubmit} className="auth-form" noValidate>
-            <fieldset style={{ border: 'none', padding: 0, margin: 0 }} className="field">
-              <div className="field-label-row">
-                <legend className="field-label">Peran akun</legend>
-                <span className="field-required">Wajib</span>
-              </div>
-              <div className="role-selector-grid">
-                {options.roles.map((r) => {
-                  const selected = role === r.value;
-                  const desc =
-                    r.value === 'owner'
-                      ? 'Buat akun lebih dulu; pendaftaran kebun dilakukan dari Dashboard.'
-                      : r.description;
-                  return (
-                    <label
-                      key={r.value}
-                      className={selected ? 'role-choice is-selected' : 'role-choice'}
-                    >
-                      <input
-                        type="radio"
-                        name="role"
-                        value={r.value}
-                        checked={selected}
-                        onChange={() => {
-                          setRole(r.value as SelfRegisterRole);
-                          setError(null);
-                          setFieldErrors({});
-                        }}
-                      />
-                      <span>
-                        <strong>{r.label}</strong>
-                        {desc && <span className="text-sm text-secondary">{desc}</span>}
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-            </fieldset>
-
             <div className="field">
               <div className="field-label-row">
                 <label htmlFor={`${baseId}-name`} className="field-label">
@@ -288,7 +186,10 @@ export function RegisterPage({ onNavigate }: RegisterPageProps) {
                 className="field-input"
                 autoComplete="name"
                 value={name}
-                onChange={(e) => setName(e.target.value)}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  if (fieldErrors.name) setFieldErrors((prev) => ({ ...prev, name: [] }));
+                }}
                 placeholder="Contoh: H. Rahmat Hidayat"
                 aria-invalid={Boolean(getError('name'))}
               />
@@ -309,11 +210,33 @@ export function RegisterPage({ onNavigate }: RegisterPageProps) {
                 className="field-input"
                 autoComplete="email"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: [] }));
+                }}
                 placeholder="nama@contoh.id"
                 aria-invalid={Boolean(getError('email'))}
               />
               {getError('email') && <p className="field-error">{getError('email')}</p>}
+            </div>
+
+            <div className="field">
+              <div className="field-label-row">
+                <label htmlFor={`${baseId}-phone`} className="field-label">
+                  Nomor telepon
+                </label>
+                <span className="text-sm text-secondary">Opsional</span>
+              </div>
+              <input
+                id={`${baseId}-phone`}
+                type="tel"
+                className="field-input"
+                autoComplete="tel"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="Contoh: 081234567890"
+              />
+              {getError('phone') && <p className="field-error">{getError('phone')}</p>}
             </div>
 
             <div className="field">
@@ -331,7 +254,10 @@ export function RegisterPage({ onNavigate }: RegisterPageProps) {
                   className="field-input"
                   autoComplete="new-password"
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (fieldErrors.password) setFieldErrors((prev) => ({ ...prev, password: [] }));
+                  }}
                   placeholder="Minimal 8 karakter"
                   aria-invalid={Boolean(getError('password'))}
                 />
@@ -339,6 +265,7 @@ export function RegisterPage({ onNavigate }: RegisterPageProps) {
                   type="button"
                   className="btn btn-secondary"
                   aria-pressed={showPassword}
+                  aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
                   onClick={() => setShowPassword((prev) => !prev)}
                 >
                   {showPassword ? 'Tutup' : 'Lihat'}
@@ -360,7 +287,12 @@ export function RegisterPage({ onNavigate }: RegisterPageProps) {
                 className="field-input"
                 autoComplete="new-password"
                 value={passwordConfirmation}
-                onChange={(e) => setPasswordConfirmation(e.target.value)}
+                onChange={(e) => {
+                  setPasswordConfirmation(e.target.value);
+                  if (fieldErrors.password_confirmation) {
+                    setFieldErrors((prev) => ({ ...prev, password_confirmation: [] }));
+                  }
+                }}
                 placeholder="Ulangi kata sandi"
                 aria-invalid={Boolean(getError('password_confirmation'))}
               />
@@ -369,37 +301,12 @@ export function RegisterPage({ onNavigate }: RegisterPageProps) {
               )}
             </div>
 
-            {role === 'pemerintah_desa' && (
-              <div className="field">
-                <div className="field-label-row">
-                  <label htmlFor={`${baseId}-gov-village`} className="field-label">
-                    Desa wilayah kerja
-                  </label>
-                  <span className="field-required">Wajib</span>
-                </div>
-                <select
-                  id={`${baseId}-gov-village`}
-                  className="field-input"
-                  value={selectedVillageId}
-                  onChange={(e) => setSelectedVillageId(e.target.value)}
-                  disabled={loadingOptions}
-                >
-                  <option value="">
-                    {loadingOptions ? 'Memuat daftar desa…' : 'Pilih desa'}
-                  </option>
-                  {options.villages.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.name}
-                      {v.district ? ` — Kec. ${v.district}` : ''}
-                    </option>
-                  ))}
-                </select>
-                {getError('village_id') && <p className="field-error">{getError('village_id')}</p>}
-              </div>
-            )}
-
-            <button type="submit" className="btn btn-primary btn-full" disabled={submitting}>
-              {submitting ? 'Membuat akun…' : error ? 'Coba lagi' : 'Buat akun'}
+            <button
+              type="submit"
+              disabled={submitting}
+              className="btn btn-primary btn-full"
+            >
+              {submitting ? 'Membuat akun…' : 'Buat akun Petani'}
             </button>
           </form>
 
@@ -413,7 +320,7 @@ export function RegisterPage({ onNavigate }: RegisterPageProps) {
                   onNavigate(ROUTES.login);
                 }}
               >
-                Masuk ke ruang kerja
+                Masuk ke portal
               </a>
             </p>
           </div>

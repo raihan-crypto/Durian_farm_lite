@@ -49,7 +49,7 @@ class DashboardController extends Controller
         $accessibleBlockIds = $this->territoryScope->getAccessibleBlockIds($user);
         $accessibleGardenIds = $this->territoryScope->getAccessibleGardenIds($user);
 
-        $isAdmin = $user && ($user->hasRole('super_admin') || $user->hasRole('admin'));
+        $isAdmin = $user && $user->hasRole('super_admin');
         $roleKey = $isAdmin ? 'admin' : 'scoped';
         $mutationTime = (int) Cache::get("org:{$orgId}:last_mutation_time", 0);
         $scopeHash = md5(json_encode([$roleKey, $user?->id, $accessibleVillageIds, $accessibleBlockIds, $accessibleGardenIds]));

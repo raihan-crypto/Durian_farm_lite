@@ -19,11 +19,45 @@ class DurianVarietyController extends Controller
 
     public function __construct(protected PhotoStorageService $photoStorage) {}
 
+    protected function denyUnlessSuperAdmin(Request $request): ?JsonResponse
+    {
+        $user = $request->user();
+        if (! $user || ! $user->hasRole('super_admin')) {
+            return $this->errorResponse('Halaman dan pengelolaan master Varietas Durian hanya dapat diakses oleh Super Admin', 403);
+        }
+
+        return null;
+    }
+
+    /**
+     * Lightweight active variety lookup for tree creation/filtering (scoped users with trees.view).
+     */
+    public function options(Request $request): JsonResponse
+    {
+        $varieties = DurianVariety::query()
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get(['id', 'code', 'name', 'is_active']);
+
+        return $this->successResponse([
+            'items' => $varieties->map(fn (DurianVariety $v) => [
+                'id' => $v->id,
+                'code' => $v->code,
+                'name' => $v->name,
+                'is_active' => (bool) $v->is_active,
+            ])->values(),
+        ], 'Opsi varietas durian berhasil dimuat');
+    }
+
     /**
      * Display a listing of durian varieties.
      */
     public function index(Request $request): JsonResponse
     {
+        if ($denied = $this->denyUnlessSuperAdmin($request)) {
+            return $denied;
+        }
+
         $query = DurianVariety::query()->withCount('trees');
 
         if ($request->filled('search')) {
@@ -60,6 +94,10 @@ class DurianVarietyController extends Controller
      */
     public function store(DurianVarietyRequest $request): JsonResponse
     {
+        if ($denied = $this->denyUnlessSuperAdmin($request)) {
+            return $denied;
+        }
+
         $data = $request->validated();
         $data['is_active'] = $data['is_active'] ?? true;
 
@@ -76,8 +114,12 @@ class DurianVarietyController extends Controller
     /**
      * Display the specified durian variety.
      */
-    public function show(string $id): JsonResponse
+    public function show(Request $request, string $id): JsonResponse
     {
+        if ($denied = $this->denyUnlessSuperAdmin($request)) {
+            return $denied;
+        }
+
         $variety = DurianVariety::query()->withCount('trees')->find($id);
 
         if (! $variety) {
@@ -95,6 +137,10 @@ class DurianVarietyController extends Controller
      */
     public function update(DurianVarietyRequest $request, string $id): JsonResponse
     {
+        if ($denied = $this->denyUnlessSuperAdmin($request)) {
+            return $denied;
+        }
+
         $variety = DurianVariety::find($id);
 
         if (! $variety) {
@@ -113,8 +159,12 @@ class DurianVarietyController extends Controller
     /**
      * Remove the specified durian variety if no trees reference it.
      */
-    public function destroy(string $id): JsonResponse
+    public function destroy(Request $request, string $id): JsonResponse
     {
+        if ($denied = $this->denyUnlessSuperAdmin($request)) {
+            return $denied;
+        }
+
         $variety = DurianVariety::find($id);
 
         if (! $variety) {
@@ -139,6 +189,10 @@ class DurianVarietyController extends Controller
      */
     public function uploadPhoto(PhotoUploadRequest $request, string $id): JsonResponse
     {
+        if ($denied = $this->denyUnlessSuperAdmin($request)) {
+            return $denied;
+        }
+
         $variety = DurianVariety::find($id);
 
         if (! $variety) {
@@ -161,8 +215,12 @@ class DurianVarietyController extends Controller
     /**
      * Remove the photo of a durian variety.
      */
-    public function deletePhoto(string $id): JsonResponse
+    public function deletePhoto(Request $request, string $id): JsonResponse
     {
+        if ($denied = $this->denyUnlessSuperAdmin($request)) {
+            return $denied;
+        }
+
         $variety = DurianVariety::find($id);
 
         if (! $variety) {

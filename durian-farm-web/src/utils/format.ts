@@ -34,6 +34,54 @@ export function formatDecimalId(value: number | null | undefined): string {
 }
 
 /**
+ * Normalizes a garden number to 3 digits for display (e.g., "27" -> "027", "100" -> "100").
+ */
+export function formatGardenNumber(code: string | number | null | undefined): string {
+  if (code == null) {
+    return '—';
+  }
+  const trimmed = String(code).trim();
+  if (!trimmed) {
+    return '—';
+  }
+  if (/^\d+$/.test(trimmed)) {
+    const numeric = Number.parseInt(trimmed, 10);
+    if (Number.isFinite(numeric) && numeric > 0) {
+      return String(numeric).padStart(3, '0');
+    }
+  }
+  return trimmed;
+}
+
+/**
+ * Resolves canonical garden area in m² (converting legacy hectares via 1 ha = 10.000 m² if needed).
+ */
+export function resolveAreaM2(
+  areaM2: number | null | undefined,
+  fallbackHectares?: number | null | undefined,
+): number | null {
+  if (areaM2 != null && !Number.isNaN(Number(areaM2))) {
+    return Math.round(Number(areaM2) * 100) / 100;
+  }
+  if (fallbackHectares != null && !Number.isNaN(Number(fallbackHectares))) {
+    return Math.round(Number(fallbackHectares) * 10000 * 100) / 100;
+  }
+  return null;
+}
+
+export function formatAreaM2(
+  areaM2: number | null | undefined,
+  fallbackHectares?: number | null | undefined,
+  emptyLabel = 'Belum tercatat',
+): string {
+  const resolved = resolveAreaM2(areaM2, fallbackHectares);
+  if (resolved == null) {
+    return emptyLabel;
+  }
+  return `${formatDecimalId(resolved)} m²`;
+}
+
+/**
  * Formats an ISO date string (YYYY-MM-DD or ISO timestamp) to `dd MMM yyyy`
  * per DESIGN_SPEC.md §6.
  */
@@ -55,33 +103,34 @@ export function formatDateId(isoDate: string | null | undefined): string {
   return `${day} ${monthLabel} ${year}`;
 }
 
+/**
+ * Active product roles supported in this release (PRD_SISTEM_DURIAN_FARM §3 & BUSINESS_RULES_PRODUCT_DRAFT §1).
+ */
+export const PRODUCT_ROLE_OPTIONS = [
+  { value: 'petani', label: 'Petani' },
+  { value: 'super_admin', label: 'Super Admin' },
+] as const;
+
 const ROLE_LABELS_ID: Record<string, string> = {
-  super_admin: 'Super Administrator',
-  admin: 'Administrator',
-  petani: 'Petani / Pengelola Kebun',
-  owner: 'Pemilik Kebun',
-  tenaga_kerja: 'Tenaga Kerja Lapangan',
-  farmer: 'Tenaga Kerja Lapangan',
-  pemerintah_desa: 'Pemerintah Desa',
-  plantation_manager: 'Pengelola Perkebunan',
+  super_admin: 'Super Admin',
+  petani: 'Petani',
+  owner: 'Petani',
 };
+
+export function isActiveProductRole(role: string): boolean {
+  return role === 'super_admin' || role === 'petani';
+}
 
 export function formatRoleLabel(role: string): string {
   return ROLE_LABELS_ID[role] ?? role;
 }
 
 export function describeRoleScope(roles: string[]): string {
-  if (roles.includes('super_admin') || roles.includes('admin')) {
-    return 'Cakupan seluruh wilayah organisasi yang terdaftar.';
-  }
-  if (roles.includes('pemerintah_desa')) {
-    return 'Cakupan wilayah desa yang ditetapkan pada akun Anda.';
+  if (roles.includes('super_admin')) {
+    return 'Cakupan administrasi dan pengawasan lintas organisasi sesuai kebijakan sistem.';
   }
   if (roles.includes('petani') || roles.includes('owner')) {
-    return 'Cakupan kebun milik Anda beserta data pohon dan laporan terkait.';
-  }
-  if (roles.includes('tenaga_kerja') || roles.includes('farmer')) {
-    return 'Cakupan blok dan kebun yang ditugaskan kepada Anda.';
+    return 'Cakupan kebun milik Anda atau yang terhubung ke akun beserta pohon, aktivitas, dan panen.';
   }
   return 'Cakupan data mengikuti izin akun Anda di server.';
 }

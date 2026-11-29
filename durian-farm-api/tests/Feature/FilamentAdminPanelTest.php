@@ -74,7 +74,7 @@ class FilamentAdminPanelTest extends TestCase
 
     public function test_farmer_and_inactive_admin_cannot_access_filament_admin_panel(): void
     {
-        $farmerRole = Role::where('name', 'farmer')->firstOrFail();
+        $farmerRole = Role::where('name', 'tenaga_kerja')->firstOrFail();
         $farmer = User::create([
             'name' => 'Petani Mobile Only',
             'email' => 'farmer.nopanel@durianfarm.test',

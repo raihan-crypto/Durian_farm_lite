@@ -99,7 +99,7 @@ class UserAndOrganizationManagementTest extends TestCase
                 'password' => 'durian12345',
                 'phone' => '082199887766',
                 'is_active' => true,
-                'role_names' => ['farmer'],
+                'role_names' => ['petani'],
             ]);
 
         $response->assertStatus(201)
@@ -115,7 +115,19 @@ class UserAndOrganizationManagementTest extends TestCase
 
         $createdUser = User::where('email', 'ahmad@durianfarm.test')->first();
         $this->assertNotNull($createdUser);
-        $this->assertTrue($createdUser->hasRole('farmer'));
+        $this->assertTrue($createdUser->hasRole('petani'));
+
+        // Out-of-scope roles (admin, tenaga_kerja, pemerintah_desa) are rejected
+        foreach (['admin', 'tenaga_kerja', 'pemerintah_desa'] as $outOfScopeRole) {
+            $this->withHeader('Authorization', 'Bearer '.$this->adminToken)
+                ->postJson('/api/v1/users', [
+                    'name' => 'Out Of Scope',
+                    'email' => "{$outOfScopeRole}@durianfarm.test",
+                    'password' => 'durian12345',
+                    'role_names' => [$outOfScopeRole],
+                ])
+                ->assertStatus(422);
+        }
     }
 
     public function test_can_update_and_deactivate_user(): void
@@ -131,13 +143,13 @@ class UserAndOrganizationManagementTest extends TestCase
             ->putJson("/api/v1/users/{$user->id}", [
                 'name' => 'Bambang Sudirman',
                 'phone' => '0855667788',
-                'role_names' => ['plantation_manager'],
+                'role_names' => ['petani'],
             ]);
 
         $updateResponse->assertStatus(200)
             ->assertJsonPath('data.name', 'Bambang Sudirman');
 
-        $this->assertTrue($user->fresh()->hasRole('plantation_manager'));
+        $this->assertTrue($user->fresh()->hasRole('petani'));
 
         $deleteResponse = $this->withHeader('Authorization', 'Bearer '.$this->adminToken)
             ->deleteJson("/api/v1/users/{$user->id}");

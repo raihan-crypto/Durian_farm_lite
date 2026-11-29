@@ -96,8 +96,28 @@ const PROTECTED_PAGES = new Set<AppRoute['page']>([
 ]);
 const GUEST_ONLY_PAGES = new Set<AppRoute['page']>(['login', 'register']);
 
+const SUPER_ADMIN_ONLY_PAGES = new Set<AppRoute['page']>([
+  'villages',
+  'villageDetail',
+  'blocks',
+  'blockDetail',
+  'actors',
+  'legacyWorkers',
+  'varieties',
+  'qrCodes',
+  'admin',
+  'adminRoles',
+  'adminAudit',
+  'adminSync',
+  'adminTrash',
+]);
+
 export function isProtectedWorkspaceRoute(route: AppRoute): boolean {
   return PROTECTED_PAGES.has(route.page);
+}
+
+export function isSuperAdminOnlyRoute(route: AppRoute): boolean {
+  return SUPER_ADMIN_ONLY_PAGES.has(route.page);
 }
 
 export function parseRoute(pathname: string, search = ''): AppRoute {
@@ -209,9 +229,8 @@ export function routeToPath(route: AppRoute): string {
     case 'harvestSessions':
       return ROUTES.harvestSessions;
     case 'actors':
-      return ROUTES.actors;
     case 'legacyWorkers':
-      return `${ROUTES.actors}?type=tenaga_kerja`;
+      return ROUTES.actors;
     case 'admin':
       return ROUTES.admin;
     case 'adminRoles':

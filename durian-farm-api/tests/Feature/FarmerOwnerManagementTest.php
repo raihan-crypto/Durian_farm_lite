@@ -283,7 +283,7 @@ class FarmerOwnerManagementTest extends TestCase
             ]);
         }
 
-        $farmerRole = Role::where('name', 'farmer')->firstOrFail();
+        $farmerRole = Role::where('name', 'tenaga_kerja')->firstOrFail();
         $farmerUser = User::create([
             'name' => 'Kang Asep',
             'email' => 'asep@durianfarm.test',
@@ -349,7 +349,7 @@ class FarmerOwnerManagementTest extends TestCase
 
     public function test_unauthorized_role_cannot_access_owners_and_farmers_management(): void
     {
-        $farmerRole = Role::where('name', 'farmer')->firstOrFail();
+        $farmerRole = Role::where('name', 'tenaga_kerja')->firstOrFail();
         $farmerUser = User::create([
             'name' => 'Petani Terbatas',
             'email' => 'petani.terbatas@durianfarm.test',

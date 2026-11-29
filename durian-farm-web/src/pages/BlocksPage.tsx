@@ -49,7 +49,7 @@ function renderApprovalBadge(status: string) {
 export function BlocksPage({ onNavigate }: BlocksPageProps) {
   const { roles, permissions } = useAuth();
   const canManage = roles.includes('super_admin') || permissions.includes('territory.manage');
-  const canRequest = !canManage && permissions.includes('blocks.request');
+  const canRequest = false;
 
   const [items, setItems] = useState<BlockItem[]>([]);
   const [villages, setVillages] = useState<VillageItem[]>([]);

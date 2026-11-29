@@ -14,13 +14,22 @@ class GardenResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        $areaM2 = $this->area_m2 !== null
+            ? round((float) $this->area_m2, 2)
+            : ($this->area_hectares !== null ? round((float) $this->area_hectares * 10000, 2) : null);
+
+        $areaHectares = $this->area_hectares !== null
+            ? (float) $this->area_hectares
+            : ($areaM2 !== null ? round($areaM2 / 10000, 4) : null);
+
         return [
             'id' => $this->id,
             'block_id' => $this->block_id,
             'name' => $this->name,
             'garden_code' => $this->garden_code,
             'status' => $this->status ?? 'active',
-            'area_hectares' => $this->area_hectares !== null ? (float) $this->area_hectares : null,
+            'area_m2' => $areaM2,
+            'area_hectares' => $areaHectares,
             'address' => $this->address,
             'latitude' => $this->latitude !== null ? (float) $this->latitude : null,
             'longitude' => $this->longitude !== null ? (float) $this->longitude : null,

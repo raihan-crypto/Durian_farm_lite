@@ -18,11 +18,25 @@ class OwnerController extends Controller
 
     public function __construct(protected TerritoryScopeService $territoryScope) {}
 
+    protected function denyUnlessSuperAdmin(Request $request): ?JsonResponse
+    {
+        $user = $request->user();
+        if (! $user || ! $user->hasRole('super_admin')) {
+            return $this->errorResponse('Halaman dan data master Petani hanya dapat diakses oleh Super Admin', 403);
+        }
+
+        return null;
+    }
+
     /**
      * Display a listing of garden owners.
      */
     public function index(Request $request): JsonResponse
     {
+        if ($denied = $this->denyUnlessSuperAdmin($request)) {
+            return $denied;
+        }
+
         $query = Owner::query()->withCount('gardenOwners');
 
         $accessibleGardenIds = $this->territoryScope->getAccessibleGardenIds($request->user());
@@ -68,6 +82,10 @@ class OwnerController extends Controller
      */
     public function store(OwnerRequest $request): JsonResponse
     {
+        if ($denied = $this->denyUnlessSuperAdmin($request)) {
+            return $denied;
+        }
+
         $data = $request->validated();
         $data['owner_type'] = $data['owner_type'] ?? 'individual';
 
@@ -86,6 +104,10 @@ class OwnerController extends Controller
      */
     public function show(Request $request, string $id): JsonResponse
     {
+        if ($denied = $this->denyUnlessSuperAdmin($request)) {
+            return $denied;
+        }
+
         $owner = Owner::query()
             ->with([
                 'gardenOwners' => fn ($q) => $q->with('garden.block.village')->orderByDesc('start_date'),
@@ -116,6 +138,10 @@ class OwnerController extends Controller
      */
     public function update(OwnerRequest $request, string $id): JsonResponse
     {
+        if ($denied = $this->denyUnlessSuperAdmin($request)) {
+            return $denied;
+        }
+
         $owner = Owner::find($id);
 
         if (! $owner) {
@@ -131,8 +157,12 @@ class OwnerController extends Controller
     /**
      * Remove the specified garden owner if not linked to any garden.
      */
-    public function destroy(string $id): JsonResponse
+    public function destroy(Request $request, string $id): JsonResponse
     {
+        if ($denied = $this->denyUnlessSuperAdmin($request)) {
+            return $denied;
+        }
+
         $owner = Owner::find($id);
 
         if (! $owner) {

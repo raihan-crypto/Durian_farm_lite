@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ApiError, createApiClient, extractPublicTreeToken } from '../src/api/client';
-import { parseRoute, resolveEffectiveRoute, routeToPath } from '../src/router';
+import { isSuperAdminOnlyRoute, parseRoute, resolveEffectiveRoute, routeToPath } from '../src/router';
 import { normalizeDashboardSummary } from '../src/types/api';
 
 function jsonResponse(status: number, body: unknown): Response {
@@ -248,9 +248,53 @@ test('router parses landing, login, register, dashboard, territory, and public t
   assert.equal(routeToPath({ page: 'adminAudit' }), '/admin/audit');
   assert.equal(routeToPath({ page: 'adminSync' }), '/admin/sync');
   assert.equal(routeToPath({ page: 'adminTrash' }), '/admin/trash');
-  assert.equal(routeToPath({ page: 'legacyWorkers' }), '/actors?type=tenaga_kerja');
+  assert.equal(routeToPath({ page: 'legacyWorkers' }), '/actors');
   assert.deepEqual(resolveEffectiveRoute({ page: 'legacyWorkers' }, true), { page: 'actors' });
   assert.deepEqual(resolveEffectiveRoute({ page: 'legacyWorkers' }, false), { page: 'login' });
+});
+
+test('treeQrCode supports single-request includeSvg query and batchTreeQrCodes supports lifecycle modes', async () => {
+  const seenCalls: Array<{ url: string; method: string; body: string | null }> = [];
+  const client = createApiClient({
+    baseUrl: 'http://api.test',
+    storage: {
+      get: () => 'qr-auth-token',
+      set: () => {},
+      clear: () => {},
+    },
+    fetchImpl: async (input, init) => {
+      seenCalls.push({
+        url: String(input),
+        method: init?.method ?? 'GET',
+        body: init?.body ? String(init.body) : null,
+      });
+      return new Response(
+        JSON.stringify({
+          success: true,
+          message: 'OK',
+          data: {
+            id: 'qr-1',
+            tree_id: 'tree-1',
+            public_token: 'A'.repeat(40),
+            is_active: true,
+            svg: '<svg></svg>',
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    },
+  });
+
+  const qr = await client.treeQrCode('tree-1', { includeSvg: true, size: 320 });
+  assert.equal(seenCalls[0]?.url, 'http://api.test/api/v1/trees/tree-1/qr-code?include_svg=1&size=320');
+  assert.equal(qr.svg, '<svg></svg>');
+
+  await client.batchTreeQrCodes({ mode: 'activate', tree_ids: ['tree-1'] });
+  assert.equal(seenCalls[1]?.url, 'http://api.test/api/v1/trees/qr-codes/batch');
+  assert.deepEqual(JSON.parse(seenCalls[1]?.body ?? '{}'), {
+    mode: 'activate',
+    tree_ids: ['tree-1'],
+  });
 });
 
 test('fetchTreeQrImageBlob sends Authorization header and returns Blob', async () => {
@@ -300,4 +344,26 @@ test('normalizeDashboardSummary handles non-array varieties and array statuses s
   assert.equal(withActors.actors.owners, 3);
   assert.equal(withActors.actors.farmers, 8);
   assert.equal(withActors.hasHarvestData, true);
+});
+
+test('isSuperAdminOnlyRoute separates Super Admin master/admin routes from Petani operational routes', () => {
+  assert.equal(isSuperAdminOnlyRoute(parseRoute('/villages')), true);
+  assert.equal(isSuperAdminOnlyRoute(parseRoute('/villages/v-1')), true);
+  assert.equal(isSuperAdminOnlyRoute(parseRoute('/blocks')), true);
+  assert.equal(isSuperAdminOnlyRoute(parseRoute('/blocks/b-1')), true);
+  assert.equal(isSuperAdminOnlyRoute(parseRoute('/actors')), true);
+  assert.equal(isSuperAdminOnlyRoute(parseRoute('/varieties')), true);
+  assert.equal(isSuperAdminOnlyRoute(parseRoute('/qr-codes')), true);
+  assert.equal(isSuperAdminOnlyRoute(parseRoute('/admin/roles')), true);
+  assert.equal(isSuperAdminOnlyRoute(parseRoute('/admin/trash')), true);
+
+  assert.equal(isSuperAdminOnlyRoute(parseRoute('/dashboard')), false);
+  assert.equal(isSuperAdminOnlyRoute(parseRoute('/gardens')), false);
+  assert.equal(isSuperAdminOnlyRoute(parseRoute('/gardens/g-1')), false);
+  assert.equal(isSuperAdminOnlyRoute(parseRoute('/trees')), false);
+  assert.equal(isSuperAdminOnlyRoute(parseRoute('/tree-measurements')), false);
+  assert.equal(isSuperAdminOnlyRoute(parseRoute('/trees/t-1')), false);
+  assert.equal(isSuperAdminOnlyRoute(parseRoute('/products')), false);
+  assert.equal(isSuperAdminOnlyRoute(parseRoute('/activities/fertilization')), false);
+  assert.equal(isSuperAdminOnlyRoute(parseRoute('/harvest/sessions')), false);
 });

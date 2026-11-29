@@ -7,6 +7,7 @@ use App\Http\Resources\Api\V1\PermissionResource;
 use App\Http\Resources\Api\V1\RoleResource;
 use App\Models\Permission;
 use App\Models\Role;
+use App\Services\RoleHierarchyService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 
@@ -15,11 +16,14 @@ class RbacController extends Controller
     use ApiResponse;
 
     /**
-     * Get all roles with their permissions.
+     * Get active product roles (`super_admin` and `petani`) with their permissions.
      */
     public function roles(): JsonResponse
     {
-        $roles = Role::with('permissions')->get();
+        $roles = Role::with('permissions')
+            ->whereIn('name', RoleHierarchyService::PRODUCT_ROLES)
+            ->orderByRaw("CASE WHEN name = 'super_admin' THEN 0 ELSE 1 END")
+            ->get();
 
         return $this->successResponse(
             RoleResource::collection($roles),

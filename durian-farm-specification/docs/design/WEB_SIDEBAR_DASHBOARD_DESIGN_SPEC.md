@@ -1,21 +1,23 @@
 # Design Spec Web — Sidebar dan Dashboard Durian Farm
 
-- **Status**: `DRAFT` — provider cuaca dan periode hasil panen masih perlu dikonfirmasi.
-- **Versi**: 0.1
+- **Status**: `DRAFT` — target UI Petani disetujui untuk dokumentasi; implementasi belum diverifikasi.
+- **Versi**: 0.2
 - **Tanggal**: 2026-11-27
 - **PRD**: [`PRD_WEB_SIDEBAR_DASHBOARD_REDESIGN.md`](../business/PRD_WEB_SIDEBAR_DASHBOARD_REDESIGN.md)
 - **PRD induk**: [`PRD_SISTEM_DURIAN_FARM.md`](../business/PRD_SISTEM_DURIAN_FARM.md)
 - **Design system**: [`DESIGN_SPEC.md`](./DESIGN_SPEC.md) dan [`PRODUCT_DESIGN_SPEC.md`](./PRODUCT_DESIGN_SPEC.md)
 
-> Spesifikasi ini hanya mengatur UI/UX navigasi sidebar dan dashboard web. Tidak mengubah fitur, data, role, permission, scope, API, atau aturan bisnis. Backend tetap menjadi sumber otorisasi dan angka.
+> Cakupan revisi ini hanya UI web role `petani`. UI `super_admin` ditunda ke tahap berikutnya. Target permission `sync.access` untuk Petani dicatat sebagai kebutuhan produk; backend runtime harus diselaraskan sebelum UI menampilkan sinkronisasi sebagai aktif.
 
-> **Revisi navigasi dan UI minor:** Rincian tambahan yang menyatukan perubahan aksi tambah, kestabilan sidebar, Petani/Tenaga Kerja, kode, aktivitas, Panen, dan Role & Permission ditambahkan pada §12 dokumen ini. Jika berbeda dengan bagian sebelumnya, §12 menjadi target terbaru setelah disetujui.
+> **Revisi UI Petani:** alur Dashboard Petani → Kebun Saya → Dashboard Kebun pada §2–§6 menggantikan uraian dashboard/sidebar campuran pada versi sebelumnya. Admin tidak termasuk revisi ini.
 
 ## 1. Tujuan UX
 
-- Membantu pengguna memahami letak halaman dari kategori pekerjaan, bukan detail teknis sistem.
-- Membuat grup menu dapat disembunyikan tanpa mengaburkan bahwa judul grup bukan halaman.
-- Memprioritaskan informasi dashboard: cuaca, wilayah, pohon, petani/tenaga kerja, panen, dan sinkronisasi.
+- Menjadikan kebun yang dipilih sebagai konteks untuk semua pekerjaan Petani.
+- Memisahkan Dashboard Petani global dari Dashboard Kebun.
+- Menempatkan cuaca di Dashboard Kebun, bukan Dashboard Petani global.
+- Menjaga hubungan pohon, pengukuran, QR, aktivitas, dan panen dengan kebun yang sedang dibuka.
+- Membuat navigasi Petani sederhana dan tidak padat.
 - Menjaga tampilan tenang, terbaca, konsisten dengan style Durian Farm, dan tidak padat.
 - Menampilkan keadaan data secara jujur: tersedia, kosong, loading, gagal, tidak berizin, dan tidak tersedia.
 
@@ -24,52 +26,40 @@
 ### 2.1 Hirarki
 
 ```text
-Dashboard                                  [link langsung]
-
-Wilayah & Kepemilikan                      [accordion]
-  Desa                                      [link]
-  Blok                                      [link]
-  Kebun                                     [link]
-  Petani                                    [link → pilihan Petani / Tenaga Kerja]
-
-Pohon & Varietas                            [accordion]
-  Varietas Durian                           [link]
-  Pohon Durian                              [link]
-  Pengukuran Pohon                          [link]
-
-Produk & Aktivitas                          [accordion]
-  Produk Pertanian (Pupuk)                  [link]
-  Pemupukan                                 [link]
-  Penyemprotan                              [link]
-  Pembungaan & Perkembangan Buah             [link]
-
-Panen                                      [accordion]
-  Musim Panen                               [link]
-  Sesi Panen                                [link → berisi Data Hasil Panen]
-
-Sistem & Audit                              [accordion]
-  Role & Permission                         [link → Penggunaan, Organisasi, Pengguna, Role & Permission]
-  Pusat QR Code                             [link]
-  Audit Log                                 [link]
-  Log Sinkronisasi                          [link]
-  Pusat Data Terhapus                       [super_admin saja]
+Dashboard Petani
+Kebun Saya
+  Pilih kebun
+    Dashboard Kebun
+      Ringkasan & Cuaca
+      Info Kebun
+      Pohon
+        Detail Pohon
+          Pengukuran & riwayat
+          QR
+      Catatan Kebun
+        Pemupukan
+        Penyemprotan
+        Pembungaan
+        Perkembangan buah
+      Panen
+        Sesi & catatan panen
+        Laporan
 ```
+
+Dashboard Kebun adalah navigasi konteks setelah Petani memilih kebun, bukan menu global yang menampilkan data campuran dari semua kebun.
 
 ### 2.2 Perilaku grup accordion
 
-- Judul grup adalah tombol expand/collapse dengan chevron, bukan tautan ke halaman.
-- Gunakan tombol semantik dengan `aria-expanded` dan `aria-controls`. Enter/Space membuka atau menutup grup.
-- Klik link anak menavigasi ke halaman, menandai satu anak sebagai aktif, lalu menutup drawer pada layar sempit.
-- Saat direct link/refresh membuka halaman anak, grup induk terbuka agar lokasi halaman terlihat.
-- Jika grup yang berisi halaman aktif ditutup, tampilkan indikator aktif pada nama grup dan sediakan cara jelas untuk membukanya kembali.
-- Link aktif memakai teks, ikon, dan latar yang konsisten; jangan hanya memakai garis warna.
-- Grup tanpa item yang boleh dilihat oleh role saat ini disembunyikan.
-- **Pusat Data Terhapus** hanya tersedia untuk `super_admin`. **Pusat QR Code** berada di Sistem & Audit tetapi tetap memerlukan permission QR yang berlaku.
-- Jangan membuat link ke route yang belum tersedia tanpa rencana implementasi. Item yang memakai halaman bersama harus membuka tab/filter yang tepat.
+- Dashboard Petani dan Kebun Saya adalah tautan langsung yang mudah ditemukan.
+- Setelah memilih kebun, navigasi konteks kebun menampilkan bagian Pohon, Catatan Kebun, dan Panen.
+- Bagian dalam Dashboard Kebun dapat berupa tab/tautan lokal; jangan menampilkan semuanya sebagai menu global Petani.
+- Link aktif dan nama kebun aktif harus jelas. Beri jalan kembali ke Kebun Saya tanpa kehilangan konteks yang tidak tersimpan.
+- Jangan membuat link ke route yang belum tersedia atau menggandakan halaman hanya untuk memenuhi struktur visual.
 
 ### 2.3 Desktop, tablet, dan mobile web
 
 - Desktop: sidebar tetap di kiri dan dapat diciutkan. Kontrol ciutkan sidebar terpisah dari accordion grup.
+- Sidebar tidak dapat digeser atau di-scroll ke kanan/kiri; tidak ada overflow horizontal pada halaman global. Lebarnya stabil dan konten utama menyesuaikan ruang yang tersedia.
 - Sidebar ciut: ikon bermakna dengan tooltip/nama aksesibel. Judul grup tetap bukan link.
 - Tablet/lebar kecil: sidebar menjadi drawer dengan scrim; navigasi sukses menutup drawer.
 - Keyboard: fokus terlihat dan berurutan sesuai menu; `Esc` menutup drawer; status halaman aktif diumumkan screen reader.
@@ -77,39 +67,54 @@ Sistem & Audit                              [accordion]
 
 ### 2.4 Perilaku berdasarkan role
 
-- Tampilkan menu sesuai permission aktual, bukan asumsi berdasarkan nama role.
-- Petani dan Tenaga Kerja adalah kategori data berbeda yang ditampilkan dalam satu halaman di bawah satu item sidebar **Petani**. Filter tipe, data, dan aksi tetap terpisah sesuai role/scope.
-- Pemerintah Desa tidak melihat kontrol yang hanya untuk admin.
-- Pengguna non-super-admin tidak melihat Pusat Data Terhapus.
+- Dokumen ini hanya menetapkan UI role Petani. UI Super Admin tidak diubah.
+- Petani hanya melihat Kebun Saya dan data operasional kebun yang termasuk scope akun.
+- Dashboard Petani global tidak menampilkan panel cuaca; cuaca mengikuti kebun aktif di Dashboard Kebun.
+- Petani membuka QR dari detail pohon; tidak ada Pusat QR massal pada navigasi Petani.
+- Status sinkronisasi yang tampil adalah status akun/perangkat Petani sendiri; log audit/sinkronisasi global tidak ditampilkan.
+- Route langsung tetap memeriksa izin di backend dan menolak akses tanpa membocorkan data.
 - Route yang dibuka langsung tanpa izin menampilkan pesan akses ditolak tanpa membocorkan data.
 
 ## 3. Struktur Dashboard
 
-### 3.1 Urutan konten
+### 3.1 Dashboard Petani global
 
-1. Pertahankan global header/topbar untuk judul/breadcrumb, identitas, kontrol tema, dan aksi yang memang sudah tersedia.
-2. **Panel cuaca** menjadi blok konten pertama di dashboard, membentang penuh area konten.
-3. **Ringkasan Wilayah Perkebunan**: jumlah/tautan Desa, Blok, dan Kebun dalam scope akun.
-4. Strip/grid metrik:
-   - Total Pohon Durian.
-   - Jumlah Petani.
-   - Jumlah Tenaga Kerja.
-   - Total Hasil Panen beserta unit dan periode.
-5. **Status Sinkronisasi Mobile** sebagai informasi penting yang mudah ditemukan. Tautan log hanya bagi pengguna berizin.
+- Memuat daftar/ringkasan Kebun Saya yang dapat dibuka Petani.
+- Kartu kebun menampilkan nama, desa/blok, nomor kebun, luas m² bila tersedia, dan jumlah pohon bila tersedia.
+- Tampilkan satu aksi utama **Buka kebun** per kartu; **Daftarkan kebun** muncul hanya saat relevan dan diizinkan.
+- Jangan tampilkan cuaca, angka administrasi Desa/Blok, atau ringkasan kebun lain di luar scope akun.
+- Bila tidak ada kebun, tampilkan empty state yang menjelaskan keadaan dan satu CTA **Daftarkan kebun**.
 
-Metrik 2–5 ditata dalam strip ledger atau grid responsif, bukan kartu bertumpuk. Wilayah dapat menjadi satu panel ringkas. Hindari mengulang angka yang sama di hero, kartu, dan tabel.
+### 3.2 Dashboard Kebun
 
-### 3.2 Header dan konteks
+Setelah memilih kebun, tampilkan nama kebun, nomor, dan konteks Desa/Blok secara persisten. Isi halaman hanya berasal dari kebun ini.
 
-- Sapaan/nama pengguna dan role/scope ditampilkan jika sudah tersedia dan bermanfaat.
-- Gunakan satu label halaman, **Dashboard** atau **Ringkasan**, secara konsisten.
-- **Perbarui** memuat ulang ringkasan, menampilkan proses, dan mencegah request ganda.
-- Aksi tambah/daftarkan kebun hanya muncul bagi role berizin. Owner tanpa kebun mendapat satu CTA **Daftarkan kebun**.
+1. **Identitas kebun** dan breadcrumb **Kebun Saya → [Nama Kebun]**, dengan aksi kembali atau pindah kebun.
+2. **Ringkasan & Cuaca** untuk kebun aktif.
+3. **Info Kebun**: luas m², patokan/deskripsi, serta status kelengkapan data.
+4. **Pohon**: jumlah pohon dan ringkasan status; tautan membuka daftar pohon di kebun ini.
+5. **Catatan Kebun**: catatan terakhir serta aksi **Tambah catatan**.
+6. **Panen**: ringkasan berdasarkan periode, sesi terakhir, serta akses ke laporan.
 
-## 4. Panel Cuaca
+Gunakan ringkasan yang mudah dipindai. Hindari pengulangan angka, kartu bersarang, dashboard panjang tanpa hierarki, dan tabel besar yang menyatukan semua jenis data.
+
+### 3.3 Detail Pohon
+
+- Detail selalu menyebut nama kebun asal pohon dan identitas/kode pohon.
+- Pengukuran baru dan histori tersedia di detail pohon; catatan baru menambah histori.
+- QR dapat dilihat/digunakan dari detail pohon sesuai permission; jangan meminta Petani membuka pusat QR administrasi.
+
+### 3.4 Catatan Kebun dan Panen
+
+- **Catatan Kebun** adalah satu tujuan. Saat membuat catatan, Petani memilih Pemupukan, Penyemprotan, Pembungaan, atau Perkembangan buah; form berubah sesuai jenis.
+- Produk dipilih di dalam form pemupukan/penyemprotan, tanpa menu master produk Petani.
+- Histori menampilkan tanggal, jenis catatan, kebun/pohon terkait, status, dan foto bila tersedia.
+- **Panen** memuat sesi, catatan hasil per pohon, dan laporan dalam konteks kebun aktif.
+
+## 4. Cuaca dalam Dashboard Kebun
 
 - Data berasal dari API/provider cuaca yang dikonfigurasi; jangan mengarang kondisi, prakiraan, nilai, atau provider.
-- Hierarki: label **Cuaca**, lokasi yang dirujuk, kondisi/nilai beserta satuan bila tersedia, waktu pembaruan, dan aksi perbarui bila didukung.
+- Hierarki: label **Cuaca**, nama kebun acuan, kondisi/nilai beserta satuan bila tersedia, waktu pembaruan, dan aksi perbarui bila didukung.
 - Ikon melengkapi teks dan tidak menggantikan label.
 - Desktop: satu panel horizontal penuh lebar. Mobile/tablet: isi membungkus tanpa scroll horizontal.
 - State wajib:
@@ -119,35 +124,25 @@ Metrik 2–5 ditata dalam strip ledger atau grid responsif, bukan kartu bertumpu
   - **Gagal memuat**: penjelasan ringkas dan **Coba lagi** bila tersedia.
 - Error cuaca hanya berlaku pada panel; metrik dashboard lain tetap dapat digunakan.
 - Data cache/kedaluwarsa harus menunjukkan waktu update yang benar, bukan kesan real-time.
-- Bila akun mempunyai beberapa kebun/lokasi, jangan memilih lokasi cuaca secara diam-diam jika aturan/API belum menentukan.
+- Lokasi cuaca selalu berasal dari kebun yang sedang dibuka; jangan menggunakan pilihan lokasi global atau lokasi kebun lain.
+- Panel cuaca hanya tampil pada Dashboard Kebun, bukan Dashboard Petani global.
 
-## 5. Metrik dan Perilaku Data
+## 5. Cakupan Data dan Sinkronisasi Petani
 
-### 5.1 Wilayah
+### 5.1 Batas kebun aktif
 
-- Label metrik: **Desa**, **Blok**, **Kebun**.
-- Nilai dan tautan dibatasi scope. Tautan hanya aktif bila permission tersedia.
-- Metrik yang tidak dapat dilihat role disembunyikan atau mengikuti payload API yang diizinkan; jangan isi nol palsu.
+- Semua daftar pohon, pengukuran, catatan, dan panen memakai konteks kebun yang dipilih.
+- Saat Petani mengganti kebun, konten dan filter yang terikat kebun diperbarui; cegah aksi simpan bila konteksnya belum jelas.
+- Bila pohon dipilih dari pencarian, tampilkan nama kebun asal sebagai konteks sebelum menyimpan catatan.
+- Scope akun tetap divalidasi backend; UI tidak dapat memperluas data melalui pencarian atau URL.
 
-### 5.2 Pohon dan aktor
+### 5.2 `sync.access` untuk Petani
 
-- **Total Pohon Durian** memakai count server untuk scope dashboard yang sama.
-- **Petani** dan **Tenaga Kerja** selalu menjadi dua angka dengan label berbeda; jangan dijumlah menjadi satu metrik pelaku.
-- Tautan membuka halaman masing-masing hanya jika permission tersedia.
-
-### 5.3 Hasil panen
-
-- Tampilkan nilai dengan unit yang disediakan API, misalnya kilogram dan/atau jumlah buah hanya bila tersedia.
-- Tampilkan periode sumber. Jika backend tidak mengirim periode atau keputusan produk belum ada, jangan memberi label “Total” yang menyesatkan; tandai periode untuk dikonfirmasi sebelum implementasi.
-- Tautan membuka halaman **Sesi Panen** pada scope yang sama. Data Hasil Panen berada di dalam halaman/detail sesi, bukan menu terpisah.
-
-### 5.4 Sinkronisasi mobile
-
-- Status harus berupa teks, misalnya **Normal/Tersinkron**, **Perlu ditinjau**, **Gagal**, atau **Konflik**, sesuai respons aktual API.
-- Jangan menyimpulkan sync sukses hanya karena perangkat online.
-- Admin berizin dapat membuka **Log Sinkronisasi**; role lain tidak melihat detail log.
-- Jika ringkasan sync tidak tersedia, tampilkan **Status sinkronisasi belum tersedia**, bukan status normal.
-- Ikon/warna hanya penguat; label tetap terlihat pada tema terang, gelap, dan grayscale.
+- Target produk memberikan `sync.access` kepada role `petani` untuk bootstrap, push, dan pull data dalam scope akun/kebunnya.
+- Permission ini tidak memberi akses ke log sinkronisasi global, administrasi, atau kebun Petani lain.
+- Tampilkan status sinkron personal dan waktu sinkron terakhir bila tersedia. Aksi sinkron hanya muncul saat dapat dijalankan.
+- Gagal, konflik, dan data lokal menunggu sinkron harus memiliki label teks serta langkah lanjut; jangan menyebut perubahan tersinkron sebelum server mengonfirmasi.
+- Matriks runtime saat ini belum memberikan `sync.access` kepada Petani. Ini target produk dan memerlukan penyelarasan backend sebelum fitur diaktifkan.
 
 ## 6. State Dashboard
 
@@ -159,7 +154,7 @@ Metrik 2–5 ditata dalam strip ledger atau grid responsif, bukan kartu bertumpu
 | Kosong | Jelaskan belum ada data dalam scope; bedakan dari gagal memuat. |
 | Error | Pesan ringkas dan **Coba muat ulang**; pertahankan nilai lama jika masih valid, dengan waktu data yang jelas. |
 | Scope terbatas | Hanya tampilkan metrik yang diizinkan; jangan mengungkapkan data di luar scope. |
-| Owner tanpa kebun | Satu empty state dan CTA **Daftarkan kebun**, tanpa menyatakan kebun sudah dibuat. |
+| Petani tanpa kebun | Satu empty state dan CTA **Daftarkan kebun**, tanpa menyatakan kebun sudah dibuat. |
 | Dark mode/teks besar | Kontras, hierarki, dan angka tetap terbaca tanpa kehilangan informasi. |
 
 ## 7. Visual dan Komponen
@@ -187,7 +182,7 @@ Metrik 2–5 ditata dalam strip ledger atau grid responsif, bukan kartu bertumpu
 - Fokus keyboard terlihat. Urutan fokus sidebar mengikuti urutan visual.
 - Accordion mempunyai nama aksesibel dan keadaan terbuka/tertutup diumumkan; link aktif menggunakan `aria-current="page"`.
 - Pada layar sempit, sidebar menjadi drawer dan dashboard satu kolom; tidak ada scroll horizontal.
-- Zoom 200% tidak memotong menu, cuaca, atau metrik.
+- Zoom 200% tidak memotong navigasi kebun, panel cuaca, atau tindakan.
 - Status tidak disampaikan dengan warna saja; cuaca menyebutkan satuan/label yang berasal dari API.
 
 ## 9. Gerak dan Feedback
@@ -198,22 +193,25 @@ Metrik 2–5 ditata dalam strip ledger atau grid responsif, bukan kartu bertumpu
 
 ## 10. Kriteria Penerimaan UX/UI
 
-- Judul grup dipahami sebagai kontrol buka/tutup, bukan halaman.
-- Pengguna menemukan halaman melalui lima grup; Petani dan Tenaga Kerja jelas berbeda.
-- Halaman aktif tetap dapat ditemukan saat sidebar diciutkan atau grup ditutup.
-- Pusat QR berada di Sistem & Audit tanpa perubahan permission.
-- Pusat Data Terhapus hanya ditampilkan kepada `super_admin`.
-- Panel cuaca menjadi konten dashboard teratas dan memiliki state data tersedia, loading, unavailable, dan gagal.
-- Dashboard menampilkan wilayah, pohon, Petani, Tenaga Kerja, hasil panen, dan sinkronisasi dengan scope, satuan, serta periode yang benar.
-- Gagal memuat dan data tidak tersedia tidak ditampilkan sebagai nol atau status normal.
-- Light/dark mode, keyboard, screen reader, layar sempit, dan zoom tetap nyaman digunakan.
+- Dashboard Petani global berisi Kebun Saya; cuaca tidak tampil di sini.
+- Memilih kebun membuka Dashboard Kebun dan identitas kebun aktif selalu terlihat.
+- Dashboard Kebun memuat Ringkasan & Cuaca, Info Kebun, Pohon, Catatan Kebun, dan Panen.
+- Pohon, pengukuran, QR, catatan, dan panen hanya berisi data kebun aktif dan scope akun.
+- Detail pohon menunjukkan kebun asal, pengukuran/riwayat, serta QR sesuai permission.
+- Catatan Kebun menyediakan empat jenis catatan dengan form sesuai jenis.
+- Produk dipilih dari form aktivitas; tidak ada halaman master produk Petani.
+- Panen memiliki sesi/catatan dan laporan yang mengikuti kebun serta periode terpilih.
+- Status sinkron personal dapat dilihat; UI hanya menyatakan sinkron aktif jika `sync.access` telah diberikan backend.
+- Sidebar stabil, tidak memiliki scroll horizontal, dan navigasi tetap responsif.
+- UI aksesibel pada keyboard, screen reader, zoom, light/dark mode, dan layar sempit.
 
 ## 11. Hal yang Belum Final
 
-1. Provider/field cuaca dan pemilihan lokasi mengikuti integrasi API yang tersedia; rinciannya belum disebut.
-2. Periode hitung hasil panen pada dashboard mengikuti API/keputusan produk.
-3. **Data Hasil Panen** sudah dikonfirmasi menjadi bagian halaman Sesi Panen, bukan menu terpisah.
-4. Route atau filter untuk item menu baru harus dipastikan sebelum implementasi; jangan menggandakan halaman/API hanya untuk menghasilkan item menu.
+1. Provider/field cuaca dan waktu update mengikuti integrasi API yang tersedia; panel memiliki fallback jika data gagal/tidak tersedia.
+2. Periode laporan panen mengikuti kontrak API atau keputusan produk.
+3. `sync.access` untuk Petani adalah target produk; runtime saat ini belum mencerminkan pemberian permission tersebut.
+4. UI Super Admin belum dibahas dan tidak berubah dalam revisi Petani ini.
+5. Verifikasi endpoint, izin server, dan scope kebun diperlukan saat implementasi; spesifikasi UI tidak menggantikan otorisasi backend.
 
 ## 12. Revisi Navigasi dan UI Minor
 
@@ -227,22 +225,24 @@ Metrik 2–5 ditata dalam strip ledger atau grid responsif, bukan kartu bertumpu
 ### 12.2 Sidebar tetap dan posisi scroll
 
 - Sidebar mempunyai shell/area scroll yang stabil dan terpisah dari scroll konten halaman.
+- Sidebar tidak dapat digeser atau di-scroll ke kanan/kiri. Tidak ada overflow horizontal global; lebar sidebar stabil dan area konten menyesuaikan viewport.
 - Saat route berubah, pertahankan posisi scroll sidebar dan state grup accordion. Jangan remount/reset sidebar saat pengguna memilih item Sistem & Audit.
 - Jika link aktif berada di luar viewport sidebar, bawa item ke viewport seperlunya tanpa animasi smooth yang mengganggu.
 - Direct link, refresh, Back/Forward, link aktif dan grup induk tetap selaras. Pada layar mobile, drawer menutup setelah navigasi.
 
-### 12.3 Petani dan Tenaga Kerja
+### 12.3 Navigasi Petani dan administrasi
 
-- Tampilkan satu item **Petani** pada sidebar.
-- Di halaman Petani gunakan pilihan teks **Petani** dan **Tenaga Kerja**. Masing-masing memiliki daftar, judul, pencarian, aksi, data, dan permission sesuai jenisnya.
-- Pilihan tidak boleh mencampur record. Jika salah satu jenis tidak diizinkan, sembunyikan pilihan tersebut.
-- Pilihan internal tetap di modul yang sama dan tidak menambah entry sidebar.
+- Halaman **Desa**, **Blok**, **Petani**, dan **Varietas Durian** hanya tersedia pada sidebar Super Admin.
+- Sidebar Petani menampilkan **Kebun Saya** dan tugas kebun yang diperlukan; hilangkan menu administrasi yang tidak diperlukan untuk pekerjaan hariannya.
+- Menu tampil berbeda berdasarkan role dan permission. Jangan menampilkan tab/tautan yang menuju halaman admin pada pengalaman Petani.
+- Jaga dashboard Petani tetap ringkas: tampilkan kebun dalam scope dan tindakan rutin, hindari kartu metrik berulang.
+- Sidebar tidak bergeser ke kiri/kanan saat digunakan, di-scroll, atau saat konten berubah. Tidak ada scroll horizontal pada layout global; lebar sidebar stabil dan konten menyesuaikan.
 
 ### 12.4 Kode varietas dan kode pohon
 
 - Tabel varietas memiliki kolom **Kode** dan **Nama Varietas**. Mobile menampilkan kode dekat nama dengan ukuran terbaca.
 - Kode varietas kosong menampilkan **Kode belum tersedia**. UI tidak mengarang kode.
-- Pohon menampilkan **Kode Pohon** dan tidak memakai label **NIK**. Jangan menukar `tree_code` dan `tree_identity_number` sebelum field kanonik disetujui.
+- Pohon menampilkan **Kode Pohon** dengan format target `[kode wilayah/kebun]-[urutan 4 digit]-[kode varietas]`, contohnya `00.02.02.01-0001-BW`. Sumber field kanonik tetap harus dicocokkan dengan implementasi sebelum migrasi.
 - Setiap status pohon memakai semantic color token bersama teks status dan indikator nonwarna. Pemetaan token yang direkomendasikan:
 
 | Status | Token | Label yang terlihat |
@@ -259,33 +259,39 @@ Gunakan chip netral dan warna teks/indikator yang tidak berlebihan. Label teks s
 
 ### 12.5 Pemupukan, penyemprotan, pembungaan, dan perkembangan buah
 
-- **Pemupukan** dan **Penyemprotan** adalah item sidebar dan halaman terpisah. Konten tiap halaman hanya menampilkan daftar/form untuk jenis tersebut.
-- **Pembungaan & Perkembangan Buah** tetap satu item sidebar yang ringkas. Di dalam halaman, pilihan dua jenis catatan mengubah panel di modul yang sama.
-- Tombol **Catat** pada suatu halaman membuka form dari jenis aktivitas yang sedang dipilih; tidak berpindah ke halaman aktivitas lain.
+- Semua jenis aktivitas berada di bawah satu tujuan **Catatan Kebun** pada Dashboard Kebun.
+- Saat menambah catatan, Petani memilih **Pemupukan**, **Penyemprotan**, **Pembungaan**, atau **Perkembangan buah**. Jenis yang dipilih menentukan field form dan validasinya.
+- Riwayat mencantumkan jenis catatan dengan label yang jelas dan tetap terikat pada kebun aktif; catatan pohon juga menunjukkan pohon terkait.
+- Pemupukan dan penyemprotan dapat meminta produk, dosis, waktu, dan catatan sesuai kontrak fitur yang tersedia. Jangan meminta data yang tidak diwajibkan oleh kontrak.
+- Aksi **Tambah catatan** berada pada halaman Catatan Kebun, bukan empat item global yang memenuhi sidebar.
 
 ### 12.6 Panen
 
-- **Musim Panen** tetap halaman tersendiri dan tidak memiliki shortcut/button menuju Sesi, Hasil Panen, Laporan, atau Ekspor.
-- **Sesi Panen** berisi dua bagian internal: **Sesi & Hasil Panen** dan **Laporan & Ekspor**. Hasil panen tetap terkait dengan sesi.
-- Kedua bagian dapat menggunakan tab teks di bawah judul **Sesi Panen**; tab tidak menjadi route/modul baru.
-- Tombol **Buat Sesi** dan **Catat Hasil Panen** hanya ada di bagian Sesi & Hasil Panen. **Ekspor** hanya ada di bagian Laporan & Ekspor.
-- Filter/scope sesi, kebun, musim, dan periode dipertahankan saat berpindah bagian. Ekspor mengikuti permission dan filter aktif.
+- **Panen** berada di Dashboard Kebun dan hanya memuat sesi serta hasil dari kebun aktif.
+- Bagian **Sesi & catatan panen** menampilkan daftar sesi, status/periode, hasil terkait sesi, dan aksi membuat sesi atau mencatat hasil sesuai permission.
+- Bagian **Laporan** merangkum hasil dalam periode yang dipilih. Filter kebun tidak dapat dilepas dari konteks kebun aktif.
+- Hasil per pohon tetap menunjuk ke pohon dan sesi yang benar; cegah duplikasi sesuai aturan bisnis/API.
+- Bila belum ada data, tampilkan empty state berbeda dari error. Ekspor hanya ditampilkan bila tersedia dan diizinkan.
 
-### 12.7 Sistem & Audit
+### 12.7 Sinkronisasi Petani
 
-- Sidebar memiliki satu item **Role & Permission** untuk bagian internal **Penggunaan**, **Organisasi**, **Pengguna**, serta **Role & Permission**.
-- Bagian internal tetap memeriksa permission secara terpisah; tidak memberi hak akses gabungan.
-- Audit Log, Log Sinkronisasi, Pusat QR Code, dan Pusat Data Terhapus tetap item tersendiri sesuai permission. Pusat Data Terhapus hanya untuk `super_admin`.
-- Pemilihan bagian internal administrasi tetap satu modul; navigasi ke modul lain tetap melalui sidebar.
+- Status sinkronisasi personal dapat ditempatkan di area profil/status akun atau konteks yang tidak mengganggu navigasi kebun.
+- `sync.access` adalah permission target bagi Petani untuk bootstrap, push, dan pull data dalam scope akun/kebunnya.
+- Status **Menunggu sinkronisasi**, **Sedang menyinkronkan**, **Berhasil**, **Gagal**, dan **Konflik** harus dibedakan dengan label dan arahan yang sesuai kemampuan sistem.
+- Tampilkan waktu sinkron terakhir hanya jika tersedia dari server/perangkat; jangan mengklaim keberhasilan sebelum konfirmasi server.
+- Log sinkronisasi global, audit, dan fitur administrasi bukan bagian dari UI Petani dalam revisi ini.
+- Sampai backend memberikan `sync.access` dan API terkait tersedia, UI harus menampilkan keadaan belum tersedia/izin belum aktif, bukan simulasi sinkronisasi berhasil.
 
 ### 12.8 Kriteria UX/UI tambahan
 
 - [ ] Create action berada di konten halaman, bukan di navbar.
 - [ ] Sidebar tidak melompat/mereset posisi ketika navigasi.
-- [ ] Petani dan Tenaga Kerja terpisah sebagai pilihan di halaman yang sama, dengan akses yang benar.
+- [ ] Desa, Blok, Petani, dan Varietas hanya tampak pada navigasi Super Admin; navigasi Petani tidak memuat halaman master.
+- [ ] Dashboard Petani hanya berisi informasi kebun dan tugas yang relevan, tanpa metrik berulang/berlebihan.
+- [ ] Sidebar tetap pada sumbu horizontal dan halaman global tidak memiliki scroll horizontal.
 - [ ] Kode varietas dan Kode Pohon terbaca jelas; label NIK tidak terlihat di UI pohon.
 - [ ] Status dapat dibedakan dengan label dan indikator walaupun tanpa warna.
-- [ ] Pemupukan dan Penyemprotan dipisah; dua jenis aktivitas buah tetap satu halaman.
-- [ ] Musim Panen tidak menyediakan shortcut; Sesi Panen berisi sesi/hasil serta laporan/ekspor.
-- [ ] Role & Permission menjadi satu entry sidebar; permission detail tidak berubah.
+- [ ] Keempat jenis catatan tersedia dari satu tujuan Catatan Kebun dengan form yang sesuai jenis.
+- [ ] Panen di dalam Dashboard Kebun memuat sesi/catatan panen dan laporan untuk kebun aktif.
+- [ ] Status sync personal mengikuti izin `sync.access`; log global dan administrasi tidak muncul pada UI Petani.
 - [ ] Tidak ada tombol lintas-modul sebagai pengganti navigasi sidebar.
