@@ -14,9 +14,9 @@
 
 ## 1. Latar Belakang
 
-Owner baru perlu menyelesaikan pembuatan akun dengan singkat. Pemilihan desa dan blok dipindahkan dari formulir registrasi awal ke dashboard setelah akun berhasil dibuat. Setelah lokasi kebun lengkap, pengguna membutuhkan daftar **Kebun Saya** yang dapat dicari, dibuka untuk melihat rincian, dan dikelola sesuai izin.
+Owner baru perlu menyelesaikan pembuatan akun dengan singkat. Pemilihan desa dan blok dipindahkan dari formulir registrasi awal ke dashboard setelah akun berhasil dibuat. Setelah lokasi kebun lengkap, pengguna membutuhkan daftar **Kebun** yang dapat dicari, dibuka untuk melihat rincian, dan dikelola sesuai izin.
 
-Daftar kebun perlu memperlihatkan konteks lokasi, pemilik, luas, serta ringkasan pohon. Data harus tetap terisolasi: owner hanya melihat kebun yang memiliki hubungan kepemilikan aktif dengannya; pemilik lain tidak dapat melihat kebun tersebut kecuali ia juga tercatat sebagai owner aktif. Otorisasi tetap diberlakukan di backend.
+Kartu daftar kebun memperlihatkan nama kebun dan Desa · Blok; detail kebun menyediakan informasi pemilik, luas, serta ringkasan pohon. Data harus tetap terisolasi: Petani hanya melihat kebun yang termasuk scope akunnya. Otorisasi tetap diberlakukan di backend.
 
 Untuk versi produk yang difokuskan pada Super Admin dan Petani, pembuatan kebun Petani harus dimulai dari informasi minimum. Detail operasional dapat dilengkapi setelah kebun tercatat agar form awal tidak membebani pengguna.
 
@@ -61,17 +61,17 @@ Form registrasi akun tidak meminta desa atau blok. Registrasi akun berhasil seca
 
 ### 4.2 Daftarkan kebun melalui dashboard
 
-`Dashboard → Daftarkan kebun → pilih desa → pilih blok pada desa → masukkan nomor kebun (atau gunakan nomor otomatis) → isi nama kebun → simpan → konfirmasi berhasil → Lihat kebun → lengkapi data opsional`.
+`Dashboard → Daftarkan kebun → isi nama kebun → pilih desa → pilih blok → masukkan nomor kebun bila diperlukan → simpan → konfirmasi berhasil → Lihat kebun → lengkapi data opsional`.
 
-Desa dan blok dipilih dalam urutan hierarki. Blok hanya menampilkan pilihan dari desa terpilih. Tahap awal hanya meminta wilayah (Desa dan Blok), nomor kebun, dan nama kebun. Nomor kebun dapat dimasukkan Petani; jika dikosongkan, sistem menghasilkan nomor tersedia mulai dari 100 dan berlanjut ke nomor berikutnya bila sudah dipakai. Nomor ditampilkan sebagai tiga digit (`27` menjadi `027`). Nomor harus unik di dalam blok; benturan nomor ditolak dengan pesan yang membantu.
+Form dimulai dari nama kebun, lalu Petani memilih Desa dan Blok. Pilihan Blok hanya menampilkan nama blok, tanpa kode blok. Tahap awal meminta nama, wilayah, dan nomor kebun bila hendak ditentukan manual. Nomor kebun tetap dapat dibuat otomatis mulai dari nomor tersedia 100 jika input dikosongkan, tetapi jangan tampilkan helper text “Kosongkan untuk nomor otomatis mulai dari 100 (unik dalam blok)”. Nomor ditampilkan sebagai tiga digit (`27` menjadi `027`). Nomor harus unik di dalam blok; benturan nomor ditolak dengan pesan yang membantu.
 
 Setelah kebun berhasil dibuat, tampilkan pesan sukses dengan satu tindakan utama **Lihat kebun**. Detail kebun menyediakan tindakan **Lengkapi data kebun** untuk memasukkan luas dan patokan/deskripsi lokasi. Longitude dan latitude tidak diminta atau ditampilkan pada alur Petani versi ini. Perubahan ini merupakan target produk; backend/schema aktual perlu diselaraskan sebelum dinyatakan tersedia.
 
 ### 4.3 Cari dan lihat daftar/detail
 
-`Kebun Saya → cari/filter → pilih hasil → detail kebun`.
+`Kebun → cari/filter → pilih kartu → Dashboard Kebun`.
 
-Daftar menampilkan informasi inti dan ringkasan pohon. Memilih kebun membuka **Dashboard Kebun**, bukan langsung mencampurkan data berbagai kebun. Dashboard Kebun memuat **Ringkasan & Cuaca**, **Info Kebun**, **Pohon**, **Catatan Kebun**, dan **Panen**. Detail kebun menampilkan informasi lengkap serta ringkasan pohon menurut umur, status, dan varietas. Informasi yang tidak tersedia atau belum tercatat ditampilkan sebagai **Belum tersedia**, bukan ditebak.
+Dashboard Petani dan halaman Kebun menampilkan daftar kebun dalam kartu dengan komponen yang sama. Kartu mempertahankan informasi kebun yang saat ini relevan, kecuali nomor kebun, luas, dan populasi pohon; seluruh kartu menjadi satu tombol penuh untuk membuka kebun tanpa tombol terpisah. Memilih kartu membuka **Dashboard Kebun**, bukan langsung mencampurkan data berbagai kebun. Dashboard Kebun memuat ringkasan sesuai kebun aktif, **Ringkasan & Cuaca**, **Info Kebun**, **Pohon**, **Catatan Kebun**, dan **Panen**. Detail kebun menampilkan informasi lengkap serta ringkasan pohon menurut umur, status, dan varietas. Informasi yang tidak tersedia atau belum tercatat ditampilkan sebagai **Belum tersedia**, bukan ditebak.
 
 Semua pohon, pengukuran, QR, catatan, dan panen pada layar ini menggunakan kebun aktif sebagai konteks. Detail Pohon memuat identitas pohon, **Pengukuran & riwayat**, dan QR sesuai izin. Catatan Kebun menyediakan pilihan **Pemupukan**, **Penyemprotan**, **Pembungaan**, atau **Perkembangan buah** dalam satu tujuan UI dengan form sesuai jenis. Panen memuat **Sesi & catatan panen** dan **Laporan**.
 
@@ -79,8 +79,9 @@ Cuaca hanya ditampilkan di Dashboard Kebun berdasarkan kebun yang sedang dibuka;
 
 ### 4.4 Ubah dan hapus kebun
 
+- Letakkan tindakan **Edit kebun** dan **Hapus kebun** di halaman detail kebun. Keduanya jarang digunakan dan tidak boleh menjadi aksi cepat pada kartu agar mengurangi risiko salah tekan.
 - Ubah hanya data yang tersedia untuk diedit dan diizinkan. Simpan perubahan dengan umpan balik jelas; kegagalan mempertahankan isian.
-- Hapus menggunakan soft delete sesuai pola data saat ini. Jelaskan akibatnya sebelum konfirmasi.
+- Hapus menggunakan soft delete sesuai pola data saat ini. Jelaskan akibatnya dan minta konfirmasi sebelum menghapus.
 - Sistem saat ini menolak penghapusan kebun yang masih memiliki pohon terdaftar. UI menjelaskan alasan dan memberi tautan ke daftar pohon bila tersedia; jangan menghapus pohon secara otomatis atau menawarkan bypass.
 - Jika pengguna bukan pemilik/role/permission yang berwenang, tindakan tulis tidak ditampilkan dan server tetap menolak akses langsung.
 - Data pohon dapat dikelola dari daftar pohon pada detail kebun sesuai permission. Sistem saat ini menolak penghapusan pohon yang memiliki riwayat pengukuran, aktivitas, atau panen; UI mengarahkan pengguna untuk mengubah status pohon.
@@ -91,10 +92,10 @@ Cuaca hanya ditampilkan di Dashboard Kebun berdasarkan kebun yang sedang dibuka;
 |---|---|
 | `FR-GW-01` | Form registrasi owner tidak meminta input desa atau blok. Akun owner dibuat tanpa mencatat kebun sampai lokasi kebun dilengkapi melalui dashboard. |
 | `FR-GW-02` | Dashboard menampilkan keadaan kosong dan CTA **Daftarkan kebun** jika owner belum memiliki kebun yang dapat diakses. |
-| `FR-GW-03` | Tahap awal pembuatan kebun meminta Desa, Blok, nama kebun, dan nomor kebun; luas, patokan, dan data tambahan dilengkapi setelah kebun tersimpan. |
+| `FR-GW-03` | Tahap awal pembuatan kebun meminta nama terlebih dahulu, lalu Desa, Blok, dan nomor kebun opsional; luas, patokan, dan data tambahan dilengkapi setelah kebun tersimpan. |
 | `FR-GW-04` | Nomor kebun dapat dimasukkan Petani atau otomatis dibuat dengan mencari nomor tersedia mulai 100 bila kosong; tampilkan dengan tiga digit dan pastikan unik pada blok yang dipilih. |
 | `FR-GW-05` | Pembuatan kebun tidak meminta longitude atau latitude pada versi ini. |
-| `FR-GW-06` | Daftar/detail memuat nama kebun, nomor/kode, luas dalam meter persegi, blok, desa, owner aktif, dan ringkasan data pohon. |
+| `FR-GW-06` | Kartu daftar menampilkan nama kebun dan Desa · Blok; detail kebun memuat nomor/kode, luas dalam meter persegi, desa, blok, owner aktif, dan ringkasan data pohon. |
 | `FR-GW-07` | Ringkasan pohon mencakup umur, jumlah total, jumlah aktif/nonaktif, dan varietas. Rincian tersedia pada detail/daftar pohon. |
 | `FR-GW-08` | Umur pohon dihitung dari tanggal tanam atau umur tanam yang tercatat; jika tidak tersedia, UI menyatakan belum tersedia. |
 | `FR-GW-09` | Status pohon rinci tidak disamarkan pada detail. |
@@ -111,6 +112,10 @@ Cuaca hanya ditampilkan di Dashboard Kebun berdasarkan kebun yang sedang dibuka;
 | `FR-GW-20` | Catatan Kebun menyatukan pilihan Pemupukan, Penyemprotan, Pembungaan, dan Perkembangan buah, dengan field/validasi sesuai jenis. |
 | `FR-GW-21` | Panen dalam Dashboard Kebun menyediakan Sesi & catatan panen dan Laporan untuk kebun aktif. |
 | `FR-GW-22` | `sync.access` adalah permission target bagi Petani untuk sinkronisasi dalam scope akun/kebun; UI tidak mengklaim aktif sebelum backend memberikan izin dan kontrak sync tersedia. |
+| `FR-GW-23` | Form tambah kebun meminta nama terlebih dahulu, lalu Desa dan Blok; opsi Blok menampilkan nama blok tanpa kode. |
+| `FR-GW-24` | Helper text nomor otomatis yang ditentukan produk tidak ditampilkan; perilaku nomor otomatis mulai dari 100 tetap berjalan bila nomor tidak dimasukkan. |
+| `FR-GW-25` | Kartu kebun pada Dashboard Petani dan halaman Kebun menggunakan komponen yang sama dan mempertahankan informasi yang ada kecuali nomor kebun, luas, dan populasi pohon; seluruh kartu menjadi target buka kebun. |
+| `FR-GW-26` | Aksi Edit dan Hapus kebun berada pada detail kebun, bukan kartu daftar; penghapusan tetap tunduk pada izin, konfirmasi, dan dependency guard. |
 
 ## 6. Kebutuhan Data untuk Tampilan
 
@@ -127,7 +132,7 @@ Daftar kolom yang diminta dan sumber data yang sudah diketahui:
 | Pohon aktif/nonaktif | Jumlah menurut `trees.status`; tampilkan rincian status pada detail |
 | Varietas | Relasi `trees.variety_id` ke katalog varietas; daftar varietas yang terkait pada pohon kebun |
 
-Kolom tabel desktop dapat menampilkan ringkasan singkat. Pada mobile, tampilkan kartu ringkas dengan nama kebun, desa/blok, luas, total pohon, status aktif/nonaktif, serta tautan **Lihat detail**. Umur dan varietas per pohon ditampilkan di halaman detail/daftar pohon agar kartu tidak berubah menjadi form/tabel yang terlalu padat.
+Kartu kebun di Dashboard Petani, Dashboard Kebun/daftar Kebun memakai satu pola responsif. Pertahankan informasi kartu yang sudah ada kecuali nomor kebun (contoh **No. 025**), luas kebun (contoh **1.000 m²**), dan populasi pohon (contoh **0 pohon**). Seluruh kartu menjadi satu target untuk membuka kebun; jangan tambahkan tombol **Lihat detail** terpisah. Rincian lain tetap tersedia pada halaman detail atau ringkasan yang memang membutuhkannya.
 
 ## 7. Kebutuhan Nonfungsional
 
@@ -165,7 +170,7 @@ Data luas, umur, status, varietas, relasi owner, serta garden list/detail telah 
 ## 10. Hal yang Perlu Dipastikan Sebelum Implementasi
 
 1. Apakah semua akun owner dapat langsung aktif, atau ada proses persetujuan/aktivasi? PRD dasar masih menandai akses login khusus owner sebagai perlu konfirmasi.
-2. Apakah daftar `Kebun Saya` menampilkan owner aktif saja atau histori owner juga? Usulan awal: owner aktif pada daftar, histori pada detail bila diizinkan.
+2. Apakah daftar **Kebun** menampilkan owner aktif saja atau histori owner juga? Usulan awal: owner aktif pada daftar, histori pada detail bila diizinkan.
 3. Apakah pencarian lintas nama kebun, desa, blok, dan owner akan didukung oleh endpoint yang sama?
 4. Apakah semua kategori status pohon yang terverifikasi tetap dipakai, dan apakah pengelompokan nonaktif = semua status selain `active` disetujui?
 5. Ketika owner menghapus kebun tanpa pohon, apakah soft delete yang ada sudah sesuai kebijakan produk?

@@ -9,7 +9,7 @@
 
 > Cakupan revisi ini hanya UI web role `petani`. UI `super_admin` ditunda ke tahap berikutnya. Target permission `sync.access` untuk Petani dicatat sebagai kebutuhan produk; backend runtime harus diselaraskan sebelum UI menampilkan sinkronisasi sebagai aktif.
 
-> **Revisi UI Petani:** alur Dashboard Petani → Kebun Saya → Dashboard Kebun pada §2–§6 menggantikan uraian dashboard/sidebar campuran pada versi sebelumnya. Admin tidak termasuk revisi ini.
+> **Revisi UI Petani:** navigasi Dashboard → Kebun (Dashboard Kebun dan daftar kartu) → Pohon (Dashboard Pohon dan daftar) → Aktivitas/Perawatan → Panen pada §2–§6 menjadi target terbaru. Admin tidak termasuk revisi ini.
 
 ## 1. Tujuan UX
 
@@ -27,33 +27,24 @@
 
 ```text
 Dashboard Petani
-Kebun Saya
-  Pilih kebun
-    Dashboard Kebun
-      Ringkasan & Cuaca
-      Info Kebun
-      Pohon
-        Detail Pohon
-          Pengukuran & riwayat
-          QR
-      Catatan Kebun
-        Pemupukan
-        Penyemprotan
-        Pembungaan
-        Perkembangan buah
-      Panen
-        Sesi & catatan panen
-        Laporan
+Kebun
+  Dashboard Kebun
+  Kebun (daftar kartu)
+Pohon
+  Dashboard Pohon
+  Pohon (daftar kartu)
+Aktivitas/Perawatan
+Panen
 ```
 
-Dashboard Kebun adalah navigasi konteks setelah Petani memilih kebun, bukan menu global yang menampilkan data campuran dari semua kebun.
+Dashboard Kebun mengikuti kebun aktif yang dipilih dari kartu kebun. Dashboard Pohon adalah ringkasan seluruh pohon dalam scope Petani; tautan pohon dari Dashboard Kebun tetap membuka daftar yang difilter ke kebun aktif. Aktivitas/Perawatan dan Panen dapat diakses dari navigasi Petani dan harus selalu memperlihatkan/menjaga konteks kebun asal.
 
 ### 2.2 Perilaku grup accordion
 
-- Dashboard Petani dan Kebun Saya adalah tautan langsung yang mudah ditemukan.
-- Setelah memilih kebun, navigasi konteks kebun menampilkan bagian Pohon, Catatan Kebun, dan Panen.
-- Bagian dalam Dashboard Kebun dapat berupa tab/tautan lokal; jangan menampilkan semuanya sebagai menu global Petani.
-- Link aktif dan nama kebun aktif harus jelas. Beri jalan kembali ke Kebun Saya tanpa kehilangan konteks yang tidak tersimpan.
+- Dashboard dan Kebun adalah tujuan yang mudah ditemukan. Daftar kebun di Dashboard maupun halaman Kebun menggunakan komponen kartu yang sama.
+- Pohon memiliki Dashboard Pohon dan daftar pohon. Aktivitas/Perawatan dan Panen menjadi akses Petani yang mudah ditemukan.
+- Dari Dashboard Kebun, bagian Pohon, Catatan Kebun, dan Panen tetap menyediakan akses lokal dengan filter kebun aktif.
+- Link aktif dan nama kebun aktif harus jelas. Beri jalan kembali ke **Kebun** tanpa kehilangan konteks yang tidak tersimpan.
 - Jangan membuat link ke route yang belum tersedia atau menggandakan halaman hanya untuk memenuhi struktur visual.
 
 ### 2.3 Desktop, tablet, dan mobile web
@@ -68,7 +59,7 @@ Dashboard Kebun adalah navigasi konteks setelah Petani memilih kebun, bukan menu
 ### 2.4 Perilaku berdasarkan role
 
 - Dokumen ini hanya menetapkan UI role Petani. UI Super Admin tidak diubah.
-- Petani hanya melihat Kebun Saya dan data operasional kebun yang termasuk scope akun.
+- Petani hanya melihat kebun dan data operasional dalam scope akun.
 - Dashboard Petani global tidak menampilkan panel cuaca; cuaca mengikuti kebun aktif di Dashboard Kebun.
 - Petani membuka QR dari detail pohon; tidak ada Pusat QR massal pada navigasi Petani.
 - Status sinkronisasi yang tampil adalah status akun/perangkat Petani sendiri; log audit/sinkronisasi global tidak ditampilkan.
@@ -79,21 +70,28 @@ Dashboard Kebun adalah navigasi konteks setelah Petani memilih kebun, bukan menu
 
 ### 3.1 Dashboard Petani global
 
-- Memuat daftar/ringkasan Kebun Saya yang dapat dibuka Petani.
-- Kartu kebun menampilkan nama, desa/blok, nomor kebun, luas m² bila tersedia, dan jumlah pohon bila tersedia.
-- Tampilkan satu aksi utama **Buka kebun** per kartu; **Daftarkan kebun** muncul hanya saat relevan dan diizinkan.
+- Menampilkan ringkasan **Jumlah kebun**, **Luas total area kebun**, **Jumlah pohon**, **Panen**, dan **Revenue** sesuai scope Petani.
+- Pilihan unit Panen **kg/butir** berlaku pada Dashboard Petani dan Dashboard Kebun; kedua nilai panen tersimpan/dihitung terpisah dan tidak dikonversi.
+- Revenue menggunakan format Rupiah. Jika sumber nilainya belum tersedia, tampilkan **Belum tersedia**, bukan Rp0 atau estimasi.
+- Daftar kebun menggunakan kartu dengan komponen visual yang sama seperti bagian Kebun. Pertahankan informasi kartu yang ada, kecuali nomor kebun (contoh **No. 025**), luas kebun (contoh **1.000 m²**), dan populasi pohon (contoh **0 pohon**), yang harus dihilangkan.
+- Seluruh kartu kebun dapat ditekan untuk membuka kebun. Kartu menjadi satu target interaksi; jangan menambahkan tombol buka terpisah.
+- Tampilkan aksi **Daftarkan kebun** hanya jika diizinkan.
+- **Lanjutkan kebun terakhir** menampilkan maksimal satu kartu untuk kebun yang terakhir dibuka, dengan pola kartu kebun yang sama; sembunyikan bila belum ada riwayat.
+- **Aktivitas terbaru** menampilkan beberapa catatan lintas kebun. Setiap item menyebut tanggal, jenis, dan nama kebun asal serta membuka detail dengan konteks yang tepat.
+- **Perlu dilengkapi** hanya muncul jika sistem mengetahui data kebun/pohon belum lengkap dan ada tindakan langsung. Beri penekanan visual berupa ikon peringatan, label **Perlu tindakan**, dan jumlah item belum lengkap bila tersedia. Gunakan warna warning berkontras dan teks/ikon; status tidak bergantung pada warna saja. Jangan membuat alarm generik atau menyimpulkan data hilang dari kegagalan API.
 - Jangan tampilkan cuaca, angka administrasi Desa/Blok, atau ringkasan kebun lain di luar scope akun.
-- Bila tidak ada kebun, tampilkan empty state yang menjelaskan keadaan dan satu CTA **Daftarkan kebun**.
+- Bila tidak ada kebun, tampilkan empty state yang menjelaskan keadaan dan CTA **Daftarkan kebun**.
+- Bagian aktivitas/pengingat dapat disembunyikan bila kosong. Bedakan empty state dari error; kegagalan memuat bagian tersebut tidak boleh menyembunyikan metrik atau daftar kebun yang berhasil dimuat.
 
 ### 3.2 Dashboard Kebun
 
-Setelah memilih kebun, tampilkan nama kebun, nomor, dan konteks Desa/Blok secara persisten. Isi halaman hanya berasal dari kebun ini.
+Setelah memilih kebun, tampilkan nama kebun, nomor, serta Desa/Blok sebagai konteks persisten. Isi halaman hanya berasal dari kebun ini. Ringkasan dashboard menggunakan kartu dengan gaya visual seragam dengan Dashboard Petani, tetapi nilainya hanya untuk kebun aktif. Jumlah kebun diberi konteks **1 kebun aktif** agar tidak disangka total kebun Petani.
 
-1. **Identitas kebun** dan breadcrumb **Kebun Saya → [Nama Kebun]**, dengan aksi kembali atau pindah kebun.
+1. **Ringkasan**: jumlah kebun aktif (1), luas kebun, jumlah pohon, panen kg/butir, dan revenue.
 2. **Ringkasan & Cuaca** untuk kebun aktif.
 3. **Info Kebun**: luas m², patokan/deskripsi, serta status kelengkapan data.
-4. **Pohon**: jumlah pohon dan ringkasan status; tautan membuka daftar pohon di kebun ini.
-5. **Catatan Kebun**: catatan terakhir serta aksi **Tambah catatan**.
+4. **Pohon**: jumlah pohon dan ringkasan status; tautan membuka daftar pohon yang difilter ke kebun ini.
+5. **Catatan Kebun/Aktivitas**: catatan terakhir serta aksi **Tambah catatan**.
 6. **Panen**: ringkasan berdasarkan periode, sesi terakhir, serta akses ke laporan.
 
 Gunakan ringkasan yang mudah dipindai. Hindari pengulangan angka, kartu bersarang, dashboard panjang tanpa hierarki, dan tabel besar yang menyatukan semua jenis data.
@@ -110,6 +108,20 @@ Gunakan ringkasan yang mudah dipindai. Hindari pengulangan angka, kartu bersaran
 - Produk dipilih di dalam form pemupukan/penyemprotan, tanpa menu master produk Petani.
 - Histori menampilkan tanggal, jenis catatan, kebun/pohon terkait, status, dan foto bila tersedia.
 - **Panen** memuat sesi, catatan hasil per pohon, dan laporan dalam konteks kebun aktif.
+
+### 3.5 Dashboard Pohon Petani
+
+- Merangkum seluruh pohon dalam scope akun Petani, bukan satu pohon atau hanya kebun yang sedang aktif.
+- Tampilkan jumlah pohon dan daftar kartu pohon yang dapat dibuka.
+- Kartu pohon menampilkan kode pohon, nama kebun asal, varietas, status, serta umur/tanggal tanam jika tersedia. Nama kebun wajib terlihat.
+- Detail pohon memuat identitas tetap, pengukuran & riwayat, QR sesuai izin, serta riwayat pemupukan/perawatan dan panen untuk pohon itu.
+- Dari Dashboard Kebun, shortcut Pohon tetap membatasi daftar pada kebun aktif; dashboard lintas kebun tidak boleh menghilangkan label kebun asal.
+
+### 3.6 Form tambah pohon
+
+- Form awal hanya meminta kebun dan varietas. Setelah disimpan, sistem membuat kode pohon secara otomatis.
+- Data penanaman/kelengkapan pohon dilengkapi kemudian melalui **Lengkapi data pohon** di detail pohon.
+- UI tidak meminta kode pohon untuk mengatasi error validasi. Error `The tree code field is required.` yang pernah dilaporkan menandakan bug pada alur simpan; implementasi perlu memastikan kode otomatis diteruskan dan menerima form Petani. Laporan menyebut pesan serupa juga muncul dari admin, yang perlu diperiksa pada perbaikan lintas-form tanpa mengubah desain admin dalam revisi ini.
 
 ## 4. Cuaca dalam Dashboard Kebun
 
@@ -193,9 +205,15 @@ Gunakan ringkasan yang mudah dipindai. Hindari pengulangan angka, kartu bersaran
 
 ## 10. Kriteria Penerimaan UX/UI
 
-- Dashboard Petani global berisi Kebun Saya; cuaca tidak tampil di sini.
+- Dashboard Petani berisi ringkasan agregat dan kartu kebun; cuaca tidak tampil di sini.
+- Dashboard Petani memuat lima metrik; panen berganti unit kg/butir dan revenue tanpa data tampil **Belum tersedia**.
+- Kartu kebun di Dashboard Petani dan Kebun memakai tampilan yang sama dan mempertahankan informasi yang ada kecuali nomor, luas, serta populasi pohon; seluruh kartu dapat ditekan tanpa tombol terpisah.
+- Dashboard menyediakan maksimal satu kebun terakhir, aktivitas terbaru dengan nama kebun asal, dan pengingat hanya untuk data belum lengkap yang terverifikasi.
+- Bagian Perlu dilengkapi memiliki penanda perhatian berupa ikon, label, dan jumlah jika tersedia; status jelas tanpa warna.
 - Memilih kebun membuka Dashboard Kebun dan identitas kebun aktif selalu terlihat.
 - Dashboard Kebun memuat Ringkasan & Cuaca, Info Kebun, Pohon, Catatan Kebun, dan Panen.
+- Dashboard Pohon merangkum seluruh pohon Petani; kartu pohon selalu menampilkan kebun asal.
+- Form tambah pohon hanya meminta kebun dan varietas; kode dibuat otomatis dan data penanaman dilengkapi kemudian.
 - Pohon, pengukuran, QR, catatan, dan panen hanya berisi data kebun aktif dan scope akun.
 - Detail pohon menunjukkan kebun asal, pengukuran/riwayat, serta QR sesuai permission.
 - Catatan Kebun menyediakan empat jenis catatan dengan form sesuai jenis.
@@ -233,7 +251,7 @@ Gunakan ringkasan yang mudah dipindai. Hindari pengulangan angka, kartu bersaran
 ### 12.3 Navigasi Petani dan administrasi
 
 - Halaman **Desa**, **Blok**, **Petani**, dan **Varietas Durian** hanya tersedia pada sidebar Super Admin.
-- Sidebar Petani menampilkan **Kebun Saya** dan tugas kebun yang diperlukan; hilangkan menu administrasi yang tidak diperlukan untuk pekerjaan hariannya.
+- Sidebar Petani menampilkan menu **Kebun** dan tugas Petani yang diperlukan; hilangkan menu administrasi yang tidak diperlukan untuk pekerjaan hariannya.
 - Menu tampil berbeda berdasarkan role dan permission. Jangan menampilkan tab/tautan yang menuju halaman admin pada pengalaman Petani.
 - Jaga dashboard Petani tetap ringkas: tampilkan kebun dalam scope dan tindakan rutin, hindari kartu metrik berulang.
 - Sidebar tidak bergeser ke kiri/kanan saat digunakan, di-scroll, atau saat konten berubah. Tidak ada scroll horizontal pada layout global; lebar sidebar stabil dan konten menyesuaikan.
@@ -287,7 +305,7 @@ Gunakan chip netral dan warna teks/indikator yang tidak berlebihan. Label teks s
 - [ ] Create action berada di konten halaman, bukan di navbar.
 - [ ] Sidebar tidak melompat/mereset posisi ketika navigasi.
 - [ ] Desa, Blok, Petani, dan Varietas hanya tampak pada navigasi Super Admin; navigasi Petani tidak memuat halaman master.
-- [ ] Dashboard Petani hanya berisi informasi kebun dan tugas yang relevan, tanpa metrik berulang/berlebihan.
+- [ ] Dashboard Petani menampilkan metrik yang disepakati dan menghindari pengulangan kartu/angka yang tidak membantu.
 - [ ] Sidebar tetap pada sumbu horizontal dan halaman global tidak memiliki scroll horizontal.
 - [ ] Kode varietas dan Kode Pohon terbaca jelas; label NIK tidak terlihat di UI pohon.
 - [ ] Status dapat dibedakan dengan label dan indikator walaupun tanpa warna.

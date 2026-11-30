@@ -1,0 +1,195 @@
+import { useState } from 'react';
+import type { GardenItem } from '../types/api';
+import { formatAreaM2, formatDecimalId, formatNumberId } from '../utils/format';
+
+export type HarvestDisplayUnit = 'kg' | 'butir';
+
+export interface PetaniSummaryCardsProps {
+  /** Label value for the first card, e.g. "3 kebun" (Dashboard Petani) or "1 kebun aktif" (Dashboard Kebun). */
+  gardensValue: string;
+  gardensLabel?: string;
+  gardensSubtext?: string;
+  totalAreaM2: number | null;
+  treesCount: number;
+  harvestWeightKg: number | null;
+  harvestFruitCount: number | null;
+  /** Revenue in Rupiah when backend provides a real data source; null/undefined renders "Belum tersedia". */
+  revenueIdr?: number | null;
+  loading?: boolean;
+  ariaLabel?: string;
+}
+
+function formatRupiah(amount: number): string {
+  return `Rp${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(amount)}`;
+}
+
+/**
+ * Shared 5-metric summary card strip used on both Dashboard Petani (account scope)
+ * and Dashboard Kebun (active garden scope) per PRD_WEB_SIDEBAR_DASHBOARD_REDESIGN §6.1–§6.2
+ * and WEB_SIDEBAR_DASHBOARD_DESIGN_SPEC §3.1 & §4.1.
+ *
+ * - Panen toggles between kg and butir as two separate recorded values (never converted).
+ * - Revenue renders "Belum tersedia" when no backend source exists (never Rp0 or estimate).
+ */
+export function PetaniSummaryCards({
+  gardensValue,
+  gardensLabel = 'Jumlah kebun',
+  gardensSubtext,
+  totalAreaM2,
+  treesCount,
+  harvestWeightKg,
+  harvestFruitCount,
+  revenueIdr = null,
+  loading = false,
+  ariaLabel = 'Ringkasan utama',
+}: PetaniSummaryCardsProps) {
+  const [harvestUnit, setHarvestUnit] = useState<HarvestDisplayUnit>('kg');
+
+  const areaText =
+    totalAreaM2 != null && Number.isFinite(totalAreaM2) && totalAreaM2 > 0
+      ? formatAreaM2(totalAreaM2)
+      : 'Belum tercatat';
+
+  const harvestText =
+    harvestUnit === 'kg'
+      ? harvestWeightKg != null && Number.isFinite(harvestWeightKg)
+        ? `${formatDecimalId(harvestWeightKg)} kg`
+        : 'Belum tersedia'
+      : harvestFruitCount != null && Number.isFinite(harvestFruitCount)
+        ? `${formatNumberId(harvestFruitCount)} butir`
+        : 'Belum tersedia';
+
+  const revenueText =
+    revenueIdr != null && Number.isFinite(revenueIdr) ? formatRupiah(revenueIdr) : 'Belum tersedia';
+
+  return (
+    <section className="petani-summary-grid" aria-label={ariaLabel}>
+      <article className="petani-summary-card">
+        <span className="petani-summary-label">{gardensLabel}</span>
+        {loading ? (
+          <span className="skeleton-line" style={{ width: '60%', marginTop: 8 }} />
+        ) : (
+          <strong className="petani-summary-value">{gardensValue}</strong>
+        )}
+        {gardensSubtext && <span className="petani-summary-sub">{gardensSubtext}</span>}
+      </article>
+
+      <article className="petani-summary-card">
+        <span className="petani-summary-label">Luas total area kebun</span>
+        {loading ? (
+          <span className="skeleton-line" style={{ width: '70%', marginTop: 8 }} />
+        ) : (
+          <strong className="petani-summary-value">{areaText}</strong>
+        )}
+      </article>
+
+      <article className="petani-summary-card">
+        <span className="petani-summary-label">Jumlah pohon</span>
+        {loading ? (
+          <span className="skeleton-line" style={{ width: '50%', marginTop: 8 }} />
+        ) : (
+          <strong className="petani-summary-value">{formatNumberId(treesCount)} pohon</strong>
+        )}
+      </article>
+
+      <article className="petani-summary-card">
+        <div className="petani-summary-head-row">
+          <span className="petani-summary-label">Panen</span>
+          <div className="petani-unit-toggle" role="group" aria-label="Pilih satuan panen">
+            <button
+              type="button"
+              className={
+                harvestUnit === 'kg' ? 'petani-unit-btn is-active' : 'petani-unit-btn'
+              }
+              aria-pressed={harvestUnit === 'kg'}
+              onClick={() => setHarvestUnit('kg')}
+            >
+              kg
+            </button>
+            <button
+              type="button"
+              className={
+                harvestUnit === 'butir' ? 'petani-unit-btn is-active' : 'petani-unit-btn'
+              }
+              aria-pressed={harvestUnit === 'butir'}
+              onClick={() => setHarvestUnit('butir')}
+            >
+              butir
+            </button>
+          </div>
+        </div>
+        {loading ? (
+          <span className="skeleton-line" style={{ width: '65%', marginTop: 8 }} />
+        ) : (
+          <strong className="petani-summary-value">{harvestText}</strong>
+        )}
+      </article>
+
+      <article className="petani-summary-card">
+        <span className="petani-summary-label">Revenue</span>
+        {loading ? (
+          <span className="skeleton-line" style={{ width: '65%', marginTop: 8 }} />
+        ) : (
+          <strong
+            className={
+              revenueIdr != null
+                ? 'petani-summary-value'
+                : 'petani-summary-value petani-summary-value--muted'
+            }
+          >
+            {revenueText}
+          </strong>
+        )}
+      </article>
+    </section>
+  );
+}
+
+export interface PetaniGardenCardProps {
+  garden: GardenItem;
+  onOpen: (gardenId: string) => void;
+}
+
+/**
+ * Single reusable garden card for Dashboard Petani and Kebun page (Petani role)
+ * per PRD_KEBUN_DAN_WILAYAH (FR-GW-25) & WEB_SIDEBAR_DASHBOARD_DESIGN_SPEC §3.2:
+ * - Displays ONLY nama kebun and "Desa · Blok".
+ * - Entire card is a single accessible button target; no separate "Buka kebun" or Edit/Hapus buttons.
+ */
+export function PetaniGardenCard({ garden, onOpen }: PetaniGardenCardProps) {
+  const villageName = garden.block?.village?.name ?? 'Desa belum tercatat';
+  const blockName = garden.block?.name ?? 'Blok belum tercatat';
+  const locationLabel = `${villageName} · ${blockName}`;
+
+  return (
+    <button
+      type="button"
+      className="petani-garden-card-btn"
+      aria-label={`Buka kebun ${garden.name}, ${locationLabel}`}
+      onClick={() => onOpen(garden.id)}
+    >
+      <span className="petani-garden-card-title">{garden.name}</span>
+      <span className="petani-garden-card-location">{locationLabel}</span>
+    </button>
+  );
+}
+
+const LAST_GARDEN_STORAGE_PREFIX = 'durian_petani_last_garden_v1:';
+
+export function saveLastOpenedGarden(userId: string | undefined, gardenId: string): void {
+  if (!userId || !gardenId || typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(`${LAST_GARDEN_STORAGE_PREFIX}${userId}`, gardenId);
+  } catch {
+    // Ignore storage quota/privacy errors gracefully
+  }
+}
+
+export function readLastOpenedGarden(userId: string | undefined): string | null {
+  if (!userId || typeof window === 'undefined') return null;
+  try {
+    return window.localStorage.getItem(`${LAST_GARDEN_STORAGE_PREFIX}${userId}`);
+  } catch {
+    return null;
+  }
+}

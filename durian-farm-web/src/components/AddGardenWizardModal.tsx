@@ -129,17 +129,17 @@ export function AddGardenWizardModal({
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    if (!gardenName.trim()) {
+      setError('Nama kebun wajib diisi.');
+      nameRef.current?.focus();
+      return;
+    }
     if (!villageId) {
       setError('Pilih desa terlebih dahulu.');
       return;
     }
     if (!blockId) {
       setError('Pilih blok pada desa tersebut terlebih dahulu.');
-      return;
-    }
-    if (!gardenName.trim()) {
-      setError('Nama kebun wajib diisi.');
-      nameRef.current?.focus();
       return;
     }
 
@@ -228,8 +228,8 @@ export function AddGardenWizardModal({
           <div>
             <h2 id="add-garden-wizard-title">Daftarkan kebun</h2>
             <p className="text-sm text-secondary" style={{ marginTop: 4 }}>
-              Pilih desa dan blok, lalu isi nama serta nomor kebun. Luas (m²) dan patokan dapat
-              dilengkapi setelah kebun berhasil dibuat.
+              Isi nama kebun, lalu pilih desa dan blok. Luas (m²) dan patokan dapat dilengkapi
+              setelah kebun berhasil dibuat.
             </p>
           </div>
 
@@ -269,6 +269,28 @@ export function AddGardenWizardModal({
           )}
 
           <form onSubmit={handleSubmit} className="auth-form" noValidate>
+            <div className="field">
+              <div className="field-label-row">
+                <label htmlFor="agw-name" className="field-label">
+                  Nama kebun
+                </label>
+                <span className="field-required">Wajib</span>
+              </div>
+              <input
+                ref={nameRef}
+                id="agw-name"
+                type="text"
+                className="field-input"
+                value={gardenName}
+                disabled={saving}
+                onChange={(e) => {
+                  setGardenName(e.target.value);
+                  setError(null);
+                }}
+                placeholder="Contoh: Kebun Bawor Sejahtera"
+              />
+            </div>
+
             <div className="form-grid-2">
               <div className="field">
                 <div className="field-label-row">
@@ -337,65 +359,40 @@ export function AddGardenWizardModal({
                   {blocksForVillage.map((b) => (
                     <option key={b.id} value={b.id}>
                       {b.name}
-                      {b.block_code ? ` (${b.block_code})` : ''}
                     </option>
                   ))}
                 </select>
               </div>
             </div>
 
-            <div className="form-grid-2">
-              <div className="field">
-                <div className="field-label-row">
-                  <label htmlFor="agw-name" className="field-label">
-                    Nama kebun
-                  </label>
-                  <span className="field-required">Wajib</span>
-                </div>
-                <input
-                  ref={nameRef}
-                  id="agw-name"
-                  type="text"
-                  className="field-input"
-                  value={gardenName}
-                  disabled={saving}
-                  onChange={(e) => {
-                    setGardenName(e.target.value);
-                    setError(null);
-                  }}
-                  placeholder="Contoh: Kebun Bawor Sejahtera"
-                />
+            <div className="field">
+              <div className="field-label-row">
+                <label htmlFor="agw-number" className="field-label">
+                  Nomor kebun
+                </label>
+                <span className="field-required">Opsional</span>
               </div>
-
-              <div className="field">
-                <div className="field-label-row">
-                  <label htmlFor="agw-number" className="field-label">
-                    Nomor kebun
-                  </label>
-                  <span className="field-required">Opsional</span>
-                </div>
-                <input
-                  ref={numberRef}
-                  id="agw-number"
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={3}
-                  className="field-input"
-                  value={gardenNumber}
-                  disabled={saving}
-                  onChange={(e) => {
-                    const digitsOnly = e.target.value.replace(/\D/g, '').slice(0, 3);
-                    setGardenNumber(digitsOnly);
-                    setError(null);
-                  }}
-                  placeholder="Contoh: 27 (atau kosongkan)"
-                />
+              <input
+                ref={numberRef}
+                id="agw-number"
+                type="text"
+                inputMode="numeric"
+                maxLength={3}
+                className="field-input"
+                value={gardenNumber}
+                disabled={saving}
+                onChange={(e) => {
+                  const digitsOnly = e.target.value.replace(/\D/g, '').slice(0, 3);
+                  setGardenNumber(digitsOnly);
+                  setError(null);
+                }}
+                placeholder="Contoh: 27"
+              />
+              {formattedNumberPreview && (
                 <span className="text-sm text-secondary">
-                  {formattedNumberPreview
-                    ? `Disimpan sebagai nomor tiga digit: ${formattedNumberPreview} (unik dalam blok).`
-                    : 'Kosongkan untuk nomor otomatis mulai dari 100 (unik dalam blok).'}
+                  Disimpan sebagai nomor tiga digit: {formattedNumberPreview}.
                 </span>
-              </div>
+              )}
             </div>
 
             <div className="modal-actions">

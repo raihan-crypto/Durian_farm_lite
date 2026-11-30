@@ -296,6 +296,7 @@ export interface DashboardSummary {
     villages_count?: number;
     blocks_count?: number;
     gardens_count?: number;
+    total_area_m2?: number;
     trees_count?: number;
   };
   actors?: {

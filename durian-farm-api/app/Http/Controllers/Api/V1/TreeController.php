@@ -144,6 +144,10 @@ class TreeController extends Controller
 
         $data['status'] = $data['status'] ?? 'active';
 
+        if (array_key_exists('tree_code', $data) && blank($data['tree_code'])) {
+            unset($data['tree_code']);
+        }
+
         if ($request->hasFile('photo')) {
             $path = $request->file('photo')->store('trees', 'public');
             $data['photo_path'] = $path;
@@ -209,6 +213,10 @@ class TreeController extends Controller
             ! $this->territoryScope->canAccessGarden($request->user(), $data['garden_id'])
         ) {
             return $this->errorResponse('Anda tidak memiliki akses untuk mengubah pohon pada kebun ini', 403);
+        }
+
+        if (! array_key_exists('tree_code', $data) || blank($data['tree_code'])) {
+            unset($data['tree_code']);
         }
 
         if ($request->hasFile('photo')) {

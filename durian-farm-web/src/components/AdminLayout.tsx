@@ -297,19 +297,50 @@ export function WorkspaceShell({
 
   // Role-differentiated sidebar mapping:
   // - Super Admin: UNCHANGED full 5-group administrative navigation
-  // - Petani: Garden-centric hierarchy (Dashboard Petani -> Kebun Saya -> Dashboard Kebun: Ringkasan & Cuaca, Pohon, Catatan Kebun, Panen)
+  // - Petani: 5 clean destinations per PRD_WEB_SIDEBAR_DASHBOARD_REDESIGN §5.1:
+  //   Dashboard (direct top), Kebun, Pohon, Aktivitas/Perawatan, Panen + contextual active garden group.
+  const petaniPrimaryLinks: SidebarLeafItem[] = useMemo(() => {
+    if (isSuperAdmin) return [];
+    const links: SidebarLeafItem[] = [];
+    if (hasPermission('territory.view')) {
+      links.push({
+        key: 'gardens',
+        matchKeys: ['garden-overview'],
+        label: 'Kebun',
+        path: ROUTES.gardens,
+      });
+    }
+    if (hasPermission('trees.view')) {
+      links.push({
+        key: 'trees',
+        matchKeys: ['garden-trees', 'tree-measurements'],
+        label: 'Pohon',
+        path: ROUTES.trees,
+      });
+    }
+    if (hasPermission('activities.view')) {
+      links.push({
+        key: 'activities',
+        matchKeys: ['garden-notes', 'act-fertilization', 'act-spraying', 'act-flowering-fruit'],
+        label: 'Aktivitas/Perawatan',
+        path: activeGarden ? `${ROUTES.gardenDetail(activeGarden.id)}?tab=notes` : ROUTES.activities,
+      });
+    }
+    if (hasPermission('harvest.view') || hasPermission('reports.view')) {
+      links.push({
+        key: 'harvest',
+        matchKeys: ['garden-harvest', 'harvest-seasons', 'harvest-sessions'],
+        label: 'Panen',
+        path: activeGarden ? `${ROUTES.gardenDetail(activeGarden.id)}?tab=harvest` : ROUTES.harvest,
+      });
+    }
+    return links;
+  }, [isSuperAdmin, hasPermission, activeGarden]);
+
   const sidebarGroups: SidebarGroup[] = useMemo(() => {
     const groups: SidebarGroup[] = [];
 
     if (!isSuperAdmin) {
-      if (hasPermission('territory.view')) {
-        groups.push({
-          id: 'territory',
-          title: 'Kebun',
-          items: [{ key: 'gardens', label: 'Kebun Saya', path: ROUTES.gardens }],
-        });
-      }
-
       if (activeGarden) {
         const gardenBase = ROUTES.gardenDetail(activeGarden.id);
         const contextItems: SidebarLeafItem[] = [
@@ -322,15 +353,13 @@ export function WorkspaceShell({
         if (hasPermission('trees.view')) {
           contextItems.push({
             key: 'garden-trees',
-            matchKeys: ['trees', 'tree-measurements'],
-            label: 'Pohon',
+            label: 'Pohon Kebun',
             path: `${gardenBase}?tab=trees`,
           });
         }
         if (hasPermission('activities.view')) {
           contextItems.push({
             key: 'garden-notes',
-            matchKeys: ['activities', 'act-fertilization', 'act-spraying', 'act-flowering-fruit'],
             label: 'Catatan Kebun',
             path: `${gardenBase}?tab=notes`,
           });
@@ -338,15 +367,14 @@ export function WorkspaceShell({
         if (hasPermission('harvest.view') || hasPermission('reports.view')) {
           contextItems.push({
             key: 'garden-harvest',
-            matchKeys: ['harvest', 'harvest-seasons', 'harvest-sessions'],
-            label: 'Panen',
+            label: 'Panen Kebun',
             path: `${gardenBase}?tab=harvest`,
           });
         }
 
         groups.push({
           id: 'garden-context',
-          title: activeGarden.name,
+          title: `Kebun Aktif: ${activeGarden.name}`,
           items: contextItems,
         });
       }
@@ -667,17 +695,33 @@ export function WorkspaceShell({
                 <span className="sidebar-item-icon">
                   <DashboardIcon size={17} />
                 </span>
-                {!sidebarCollapsed && (
-                  <span className="sidebar-item-label">
-                    {isSuperAdmin ? 'Dashboard' : 'Dashboard Petani'}
-                  </span>
-                )}
-                {sidebarCollapsed && (
-                  <span className="sr-only">
-                    {isSuperAdmin ? 'Dashboard' : 'Dashboard Petani'}
-                  </span>
-                )}
+                {!sidebarCollapsed && <span className="sidebar-item-label">Dashboard</span>}
+                {sidebarCollapsed && <span className="sr-only">Dashboard</span>}
               </a>
+              {!isSuperAdmin && petaniPrimaryLinks.length > 0 && (
+                <ul className="sidebar-list" style={{ marginTop: 4 }}>
+                  {petaniPrimaryLinks.map((item) => {
+                    const isActive = isItemActive(item, activePage);
+                    return (
+                      <li key={item.key}>
+                        <a
+                          href={item.path}
+                          className={isActive ? 'sidebar-item is-active' : 'sidebar-item'}
+                          aria-current={isActive ? 'page' : undefined}
+                          aria-label={sidebarCollapsed ? item.label : undefined}
+                          onClick={(e) => handleRouteLinkClick(e, item.path)}
+                        >
+                          <span className="sidebar-item-icon">{renderNavIcon(item.key)}</span>
+                          {!sidebarCollapsed && (
+                            <span className="sidebar-item-label">{item.label}</span>
+                          )}
+                          {sidebarCollapsed && <span className="sr-only">{item.label}</span>}
+                        </a>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </div>
 
             {/* 5 Accessible Accordion Groups */}

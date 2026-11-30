@@ -10,7 +10,9 @@
 
 > Cakupan revisi ini hanya UI web role `petani`. UI `super_admin` tidak diubah dan akan dibahas pada tahap berikutnya. Dokumen ini menetapkan target UX Petani; perubahan permission/backend seperti `sync.access` harus diselaraskan dan diverifikasi terpisah.
 
-> **Revisi alur Petani:** Struktur dashboard kebun dan fitur di dalam kebun pada §5–§8 menjadi acuan terbaru untuk UI Petani. Ketentuan sidebar Super Admin pada versi lama dokumen ini berada di luar cakupan revisi sekarang.
+> **Revisi alur Petani:** Struktur Dashboard, Kebun, Pohon, Aktivitas/Perawatan, dan Panen pada §5–§8 menjadi acuan terbaru untuk UI Petani. Ketentuan sidebar Super Admin pada versi lama dokumen ini berada di luar cakupan revisi sekarang.
+
+> **Revisi dashboard Petani:** Ringkasan agregat, kartu kebun, Dashboard Pohon, dan penyederhanaan form tambah pohon/kebun pada §6–§8 melengkapi alur Petani yang telah disetujui. Implementasi tetap perlu diverifikasi terhadap API dan permission yang tersedia.
 
 ## 1. Latar Belakang
 
@@ -43,15 +45,15 @@ UI mengatur affordance sesuai permission yang tersedia, tetapi backend tetap sum
 
 ### 5.1 Struktur informasi yang diminta
 
-Dashboard Petani adalah halaman pemilihan/ringkasan kebun. Setelah Petani membuka kebun, navigasi konteks kebun menampilkan fitur yang hanya berlaku pada kebun tersebut.
+Navigasi Petani menyediakan Dashboard, Kebun, Pohon, Aktivitas/Perawatan, dan Panen. Setiap halaman lintas kebun menjaga konteks kebun asal, sedangkan Dashboard Kebun dan daftar Pohon dari konteks kebun menyaring data ke kebun aktif.
 
-| Grup sidebar | Item navigasi |
+| Menu Petani | Isi/tujuan |
 |---|---|
-| Tujuan | Isi |
-|---|---|
-| **Dashboard Petani** | Ringkasan kebun milik Petani dan akses ke **Kebun Saya**; tidak menampilkan cuaca. |
-| **Kebun Saya** | Daftar dan pencarian kebun dalam cakupan akun. |
-| **Dashboard Kebun** | Ringkasan dan cuaca, Info Kebun, Pohon, Catatan Kebun, Panen. Muncul setelah Petani memilih kebun. |
+| **Dashboard** | Ringkasan agregat Petani dan kartu kebun; tanpa cuaca global. |
+| **Kebun** | **Dashboard Kebun** untuk kebun aktif dan daftar kartu kebun. |
+| **Pohon** | **Dashboard Pohon** seluruh pohon dalam scope Petani dan daftar kartu pohon. |
+| **Aktivitas/Perawatan** | Catatan pemupukan, penyemprotan, pembungaan, dan perkembangan buah. |
+| **Panen** | Sesi/catatan panen dan laporan dalam scope Petani. |
 
 Menu administrasi dan master data tidak ditentukan pada revisi UI Petani ini. Jangan menyalin menu Super Admin ke navigasi Petani.
 
@@ -82,26 +84,34 @@ Semua aksi **Tambah/Buat** diletakkan pada konten tujuan terkait, tidak di navba
 
 ### 6.1 Dashboard Petani
 
-Dashboard global Petani membantu memilih kebun dan melanjutkan pekerjaan, bukan menampilkan metrik administrasi.
+Dashboard Petani mengutamakan ringkasan usaha tani dan akses ke kebun. Hilangkan sapaan personal seperti “Halo, Pemilik”; gunakan ruang utama untuk angka ringkasan dan kartu kebun.
 
-- Tampilkan salam singkat dan daftar/ringkasan **Kebun Saya** sesuai scope akun.
-- Setiap kartu kebun menampilkan nama, desa/blok, nomor kebun, luas m² bila tersedia, dan jumlah pohon bila tersedia.
-- Sediakan satu aksi utama **Buka kebun** pada setiap kebun. Aksi **Daftarkan kebun** hanya tampil jika Petani belum memiliki kebun atau memang diizinkan menambah kebun.
+- Ringkasan menampilkan **Jumlah kebun**, **Luas total area kebun**, **Jumlah pohon**, **Panen**, dan **Revenue** dalam scope Petani.
+- Panen memiliki pilihan tampilan **kg** atau **butir**. Keduanya merupakan jumlah yang dicatat terpisah dan tidak dikonversi satu sama lain.
+- Revenue diformat Rupiah. Jika nilai revenue belum tersedia dari sumber data, tampilkan **Belum tersedia**, bukan Rp0 atau nilai perkiraan.
+- Daftar kebun menggunakan kartu dan mempertahankan informasi kebun yang saat ini relevan untuk dikenali Petani. Hilangkan hanya nomor kebun (contoh **No. 025**), luas kebun (contoh **1.000 m²**), dan populasi pohon (contoh **0 pohon**). Nama kebun, Desa · Blok, serta informasi kartu lain yang sudah ada tetap dipertahankan.
+- Seluruh kartu kebun adalah target klik/tap untuk membuka kebun; jangan tambahkan tombol **Buka kebun** terpisah. Beri affordance fokus keyboard dan nama aksesibel.
+- Aksi **Daftarkan kebun** hanya tampil jika diizinkan. Bila belum ada kebun, tampilkan empty state dengan CTA tersebut.
+- **Lanjutkan kebun terakhir** menampilkan paling banyak satu kartu kebun yang terakhir dibuka, menggunakan format kartu kebun yang sama. Sembunyikan bagian ini jika belum ada riwayat.
+- **Aktivitas terbaru** menampilkan beberapa catatan terbaru lintas kebun dengan tanggal, jenis aktivitas, dan nama kebun asal. Tautan membuka aktivitas pada konteks kebun yang benar.
+- **Perlu dilengkapi** hanya tampil jika ada data kebun/pohon yang diketahui belum lengkap dan tersedia tindakan lanjut. Beri penanda perhatian yang mudah terlihat berupa ikon peringatan, label **Perlu tindakan**, dan jumlah item yang perlu dilengkapi bila tersedia. Gunakan warna aksen peringatan dengan kontras cukup serta teks/ikon agar status tidak bergantung pada warna saja. Jangan membuat pengingat dari kegagalan API atau menampilkan alarm generik.
 - Dashboard Petani global tidak menampilkan panel cuaca. Cuaca hanya muncul setelah kebun dipilih.
-- Ringkasan panen atau aktivitas global bersifat sekunder; jangan menduplikasi informasi yang sudah tampil pada Dashboard Kebun.
 
 ### 6.2 Dashboard Kebun
 
 Saat Petani memilih kebun, buka dashboard yang seluruh data dan tindakan utamanya dibatasi ke kebun itu.
 
+Ringkasan memakai format kartu yang sama dengan Dashboard Petani, dengan nilai dibatasi pada kebun aktif. **Jumlah kebun** pada dashboard konteks kebun berarti satu kebun aktif; beri label/konteks yang jelas agar tidak disalahartikan sebagai total kebun Petani.
+
 Urutan konten:
 
-1. **Identitas/konteks kebun**: nama kebun, nomor kebun, desa, dan blok; sediakan cara kembali ke **Kebun Saya** atau mengganti kebun.
-2. **Ringkasan & Cuaca**: cuaca untuk kebun yang sedang dibuka, waktu pembaruan dan sumber jika tersedia; sertakan keadaan loading, tidak tersedia, dan gagal dengan retry.
-3. **Info Kebun**: luas m², patokan/deskripsi, serta informasi kebun yang sudah tersedia. Data yang belum diisi dilabeli jelas dan dapat dilengkapi dari sini.
-4. **Pohon**: jumlah pohon serta ringkasan status; tautkan ke daftar pohon kebun ini.
-5. **Catatan Kebun**: aktivitas terbaru dan aksi **Tambah catatan**.
-6. **Panen**: ringkasan periode yang jelas, catatan terbaru, dan akses ke sesi/laporan panen kebun.
+1. **Ringkasan** dalam kartu: jumlah kebun aktif (1), luas kebun, jumlah pohon, panen, dan revenue. Panen dapat ditampilkan dalam kg atau butir; revenue mengikuti aturan **Belum tersedia** jika sumber belum ada.
+2. **Identitas/konteks kebun**: nama kebun, nomor kebun, desa, dan blok; sediakan cara kembali ke **Kebun** atau mengganti kebun.
+3. **Ringkasan & Cuaca**: cuaca untuk kebun yang sedang dibuka, waktu pembaruan dan sumber jika tersedia; sertakan keadaan loading, tidak tersedia, dan gagal dengan retry.
+4. **Info Kebun**: luas m², patokan/deskripsi, serta informasi kebun yang sudah tersedia. Data yang belum diisi dilabeli jelas dan dapat dilengkapi dari sini.
+5. **Pohon**: jumlah pohon serta ringkasan status; tautkan ke Dashboard Pohon dalam scope kebun ini.
+6. **Catatan Kebun**: aktivitas terbaru dan aksi **Tambah catatan**.
+7. **Panen**: ringkasan periode yang jelas, catatan terbaru, dan akses ke sesi/laporan panen kebun.
 
 Jangan memilih cuaca berdasarkan kebun lain atau lokasi global. Jika Petani berpindah kebun, semua ringkasan, daftar, filter, dan form mengikuti kebun baru serta memperbarui label konteks.
 
@@ -116,7 +126,23 @@ Jangan memilih cuaca berdasarkan kebun lain atau lokasi global. Jika Petani berp
 - **Panen** berisi sesi dan catatan panen per pohon; **Laporan** berada di dalam Panen, mengikuti kebun dan periode terpilih. Ekspor hanya tersedia bila permission mengizinkan.
 - QR diakses dari detail pohon. Pusat QR massal bukan bagian dari UI Petani pada revisi ini.
 
-### 6.4 Sinkronisasi Petani
+### 6.4 Dashboard Pohon Petani
+
+- Dashboard Pohon mencakup seluruh pohon yang dapat dikelola Petani dalam scope akun, bukan hanya satu pohon atau satu kebun.
+- Tampilkan jumlah total pohon dan daftar pohon dalam kartu yang dapat dibuka.
+- Setiap kartu pohon menampilkan kode pohon, nama kebun asal, varietas, status, serta umur/tanggal tanam hanya jika tersedia. Nama kebun selalu tampak agar Petani mengetahui lokasi pohon.
+- Detail pohon menampilkan data identitas yang relatif tetap, pengukuran/riwayat, QR sesuai izin, serta riwayat aktivitas/panen yang berkaitan dengan pohon.
+- Pemupukan dan panen adalah catatan historis yang berubah seiring waktu; jangan menyajikannya sebagai atribut statis pohon atau mencampur riwayat pohon lain.
+- Dari konteks Dashboard Kebun, tautan Pohon membuka daftar yang difilter ke kebun aktif; dari navigasi Petani, Dashboard Pohon menampilkan semua pohon dalam scope Petani.
+
+### 6.5 Tambah pohon
+
+- Form awal hanya meminta **Kebun** dan **Varietas**, lalu Petani menyimpan pohon.
+- Sistem membuat kode pohon secara otomatis. Kode tidak diminta sebagai input manual.
+- Data penanaman dan kelengkapan pohon dipindahkan ke tindakan **Lengkapi data pohon** di detail pohon agar form awal singkat dan mengurangi isian yang tidak selalu diperlukan.
+- Pesan validasi `The tree code field is required.` yang pernah terlihat saat pembuatan pohon merupakan bug implementasi: alur simpan harus berhasil dengan kode yang dibuat sistem, tanpa meminta Petani mengisi kode. Laporan bug menyebut bahwa masalah juga terlihat pada form admin; perbaikannya memerlukan pemeriksaan kedua alur, tetapi revisi UI admin tetap di luar scope dokumen ini.
+
+### 6.6 Sinkronisasi Petani
 
 - Target produk memberikan permission `sync.access` kepada role `petani` untuk operasi bootstrap, push, dan pull data yang berada dalam scope akun/kebunnya.
 - `sync.access` tidak memberikan akses ke log sinkronisasi global atau data kebun lain. Log administrasi tetap di luar UI Petani.
@@ -134,9 +160,16 @@ Jangan memilih cuaca berdasarkan kebun lain atau lokasi global. Jika Petani berp
 
 ## 8. Kriteria Penerimaan
 
-- [ ] Dashboard Petani global menampilkan Kebun Saya dan tidak menampilkan cuaca.
+- [ ] Dashboard Petani menampilkan jumlah kebun, luas total, jumlah pohon, panen (kg/butir), dan revenue; data dibatasi scope akun.
+- [ ] Revenue yang belum memiliki data sumber ditampilkan sebagai **Belum tersedia**, bukan Rp0.
+- [ ] Dashboard Petani dan area Kebun menggunakan format kartu yang konsisten; kartu mempertahankan informasi yang sudah ada kecuali nomor, luas, dan populasi pohon, serta seluruh kartu dapat dibuka tanpa tombol terpisah.
+- [ ] Dashboard menampilkan maksimal satu kebun terakhir, aktivitas terbaru yang menyebut kebun asal, dan pengingat hanya untuk data belum lengkap yang terverifikasi serta dapat dilengkapi.
+- [ ] Bagian Perlu dilengkapi terlihat melalui ikon, label, dan jumlah item bila tersedia; indikator terbaca tanpa warna dan membuka tindakan perbaikan yang sesuai.
 - [ ] Setelah memilih kebun, Petani masuk ke Dashboard Kebun dengan identitas kebun yang selalu terlihat.
-- [ ] Dashboard Kebun memuat Ringkasan & Cuaca, Info Kebun, Pohon, Catatan Kebun, dan Panen dalam urutan yang jelas.
+- [ ] Dashboard Kebun menggunakan kartu ringkasan dengan data kebun aktif dan memuat Cuaca, Info Kebun, Pohon, Catatan Kebun, serta Panen.
+- [ ] Pilihan kg/butir berlaku pada ringkasan panen Dashboard Petani dan Dashboard Kebun; nilai tidak saling dikonversi.
+- [ ] Dashboard Pohon memuat semua pohon dalam scope Petani dan setiap kartu menunjukkan kebun asal.
+- [ ] Form tambah pohon hanya meminta kebun dan varietas; kode pohon dibuat otomatis dan data penanaman dilengkapi kemudian.
 - [ ] Data pohon, aktivitas, dan panen hanya berasal dari kebun aktif; pergantian kebun memperbarui seluruh konten dan filter.
 - [ ] Detail Pohon memberi akses ke pengukuran/riwayat dan QR sesuai permission.
 - [ ] Catatan Kebun menyediakan pilihan Pemupukan, Penyemprotan, Pembungaan, dan Perkembangan Buah dengan form yang sesuai jenisnya.
@@ -152,7 +185,7 @@ Jangan memilih cuaca berdasarkan kebun lain atau lokasi global. Jika Petani berp
 2. Periode default laporan panen mengikuti kontrak API atau keputusan produk.
 3. `sync.access` untuk role Petani adalah target produk; backend runtime saat ini perlu diselaraskan sebelum UI mengklaim fitur sinkron aktif.
 4. Route dan payload yang diperlukan untuk Dashboard Kebun harus diperiksa saat implementasi; dokumen ini tidak menganggap endpoint baru sudah tersedia.
-5. Spesifikasi UI Super Admin ditunda ke revisi/dokumen terpisah dan tidak diubah oleh persyaratan Petani di sini.
+5. Spesifikasi UI Super Admin ditunda ke revisi/dokumen terpisah dan tidak diubah oleh persyaratan Petani di sini. Pesan kode wajib pada form pohon terlihat lintas role dan perlu diperiksa pada implementasi kedua form.
 
 ## 10. Cakupan tahap berikutnya
 

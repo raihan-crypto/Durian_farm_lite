@@ -74,9 +74,13 @@ class DashboardController extends Controller
                 ->when($accessibleBlockIds !== null, fn ($q) => $q->whereIn('id', $accessibleBlockIds))
                 ->count();
 
-            $gardensCount = Garden::query()
-                ->when($accessibleGardenIds !== null, fn ($q) => $q->whereIn('id', $accessibleGardenIds))
-                ->count();
+            $gardensBase = Garden::query()
+                ->when($accessibleGardenIds !== null, fn ($q) => $q->whereIn('id', $accessibleGardenIds));
+
+            $gardensCount = (clone $gardensBase)->count();
+            $totalAreaM2 = (clone $gardensBase)
+                ->selectRaw('COALESCE(SUM(COALESCE(area_m2, area_hectares * 10000, 0)), 0) as total_area_m2')
+                ->value('total_area_m2');
 
             $treesBase = Tree::query()
                 ->when($accessibleGardenIds !== null, fn ($q) => $q->whereIn('garden_id', $accessibleGardenIds));
@@ -226,6 +230,7 @@ class DashboardController extends Controller
                     'villages_count' => $villagesCount,
                     'blocks_count' => $blocksCount,
                     'gardens_count' => $gardensCount,
+                    'total_area_m2' => round((float) ($totalAreaM2 ?? 0), 2),
                     'trees_count' => $treesCount,
                 ],
                 'actors' => [

@@ -54,8 +54,13 @@ Saat Desa dibuat, sistem menyiapkan 30 record Blok awal dengan urutan unik pada 
 
 ## 6. Dashboard, sinkronisasi, cuaca, dan IoT
 
-- Untuk UI Petani web, Dashboard Petani global berfokus pada Kebun Saya dan pemilihan kebun; cuaca dan data operasional tampil setelah Petani masuk ke Dashboard Kebun. Data selalu terikat pada kebun aktif.
+- Dashboard Petani web menampilkan jumlah kebun, luas total area, jumlah pohon, panen, revenue, dan kartu kebun dalam scope akun. Dashboard Kebun mengulang ringkasan dengan nilai hanya untuk kebun aktif dan menempatkan cuaca di konteks kebun.
+- Dashboard Petani dapat menampilkan maksimal satu kebun terakhir yang dibuka, aktivitas terbaru lintas kebun dengan nama kebun asal, serta pengingat data yang diketahui belum lengkap dan memiliki tindakan lanjut. Bagian ini hanya tampil berdasarkan data valid; jangan membuat pengingat dari kegagalan pemuatan.
+- Panen di kedua dashboard dapat dilihat dalam kg atau butir. Butir dan kilogram adalah ukuran terpisah; jangan mengkonversi salah satunya menjadi yang lain. Revenue ditampilkan dalam Rupiah; bila sumbernya belum tersedia tampilkan **Belum tersedia**, bukan nol atau estimasi.
+- Kartu kebun pada Dashboard Petani dan halaman Kebun memakai komponen yang sama dan mempertahankan informasi kartu yang sudah ada, kecuali nomor kebun, luas kebun, dan populasi pohon; seluruh permukaan kartu membuka kebun tanpa tombol terpisah.
 - Dashboard Kebun Petani memuat Ringkasan & Cuaca, Info Kebun, Pohon, Catatan Kebun, dan Panen. Detail Pohon memuat Pengukuran & riwayat serta QR; Catatan Kebun memuat Pemupukan, Penyemprotan, Pembungaan, dan Perkembangan buah; Panen memuat Sesi & catatan panen serta Laporan.
+- Dashboard Pohon merangkum semua pohon dalam scope Petani. Kartu pohon menunjukkan kode, kebun asal, varietas, status, dan umur/tanggal tanam jika tersedia. Pemupukan dan panen adalah riwayat yang berubah, sehingga muncul pada detail sebagai histori, bukan atribut statis.
+- Tambah pohon Petani hanya meminta kebun dan varietas; kode dibuat otomatis. Data penanaman dilengkapi kemudian melalui detail pohon. Aksi Edit/Hapus kebun ditempatkan pada detail kebun untuk mengurangi salah tekan.
 - Mobile mengambil snapshot sesuai penugasan, menyimpan operasi offline, mengirim batch dengan hasil per item, menarik perubahan/tombstone, dan mempertahankan idempotency.
 - `sync.access` menjadi target permission Petani untuk bootstrap, push, dan pull dalam scope akun/kebunnya. Permission ini tidak memberi akses ke log sinkronisasi global atau data Petani lain. Runtime harus diselaraskan sebelum UI menyatakan sinkronisasi aktif.
 - Cuaca ditampilkan dalam Dashboard Kebun untuk kebun yang sedang dipilih, dengan timestamp yang akurat jika tersedia dari integrasi; UI Petani global tidak menampilkan cuaca kebun campuran.
@@ -103,6 +108,7 @@ Saat Desa dibuat, sistem menyiapkan 30 record Blok awal dengan urutan unik pada 
 > Persyaratan UI terkait usulan ini dirinci pada [`PRD_WEB_SIDEBAR_DASHBOARD_REDESIGN.md`](./PRD_WEB_SIDEBAR_DASHBOARD_REDESIGN.md) §10 dan [`WEB_SIDEBAR_DASHBOARD_DESIGN_SPEC.md`](../design/WEB_SIDEBAR_DASHBOARD_DESIGN_SPEC.md) §12. Bagian ini hanya mencatat dampak pada aturan bisnis, bukan mengubah aturan runtime terverifikasi.
 
 - Aksi tambah/buat berada pada konteks halaman terkait, bukan pada navbar global. Ini mengubah penempatan UI saja, bukan aturan create/permission.
+- Form tambah kebun dimulai dari nama, lalu pemilihan Desa dan Blok. Pemilih Blok hanya menampilkan nama blok tanpa kode; helper text nomor otomatis yang ditentukan produk tidak ditampilkan, sementara mekanisme nomor otomatis tetap berlaku.
 - Navigasi **Petani** hanya memuat profil dan cakupan Petani; tidak ada kategori pengguna Tenaga Kerja sebagai role terpisah pada versi ini.
 - Varietas mempunyai `code` unik yang boleh ditampilkan bersama nama. Pohon memiliki `tree_code` dan `tree_identity_number`; label **Kode Pohon** di UI perlu dipetakan secara eksplisit ke field yang dipilih dan tidak mengubah nilai/formatnya.
 - Pemupukan, Penyemprotan, Pembungaan, dan Perkembangan Buah menjadi jenis catatan di dalam satu tujuan UI **Catatan Kebun**. Form dan validasi tetap spesifik pada jenis yang dipilih.

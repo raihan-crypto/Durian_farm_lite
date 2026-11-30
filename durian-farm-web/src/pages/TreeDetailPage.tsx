@@ -441,7 +441,9 @@ export function TreeDetailPage({ treeId, onNavigate }: TreeDetailPageProps) {
                 {canManage && (
                   <>
                     <button type="button" className="btn btn-secondary" onClick={openEditModal}>
-                      Edit
+                      {!isSuperAdmin && (!tree.planted_at || !tree.tree_name)
+                        ? 'Lengkapi data pohon'
+                        : 'Edit'}
                     </button>
                     <button
                       type="button"

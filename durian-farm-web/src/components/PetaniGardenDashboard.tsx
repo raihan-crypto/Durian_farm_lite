@@ -27,6 +27,7 @@ import {
 import { AdminLayout, type AdminNavKey } from './AdminLayout';
 import { CloudSunIcon, RefreshIcon } from './Icons';
 import { ModalDialog } from './ModalDialog';
+import { PetaniSummaryCards, saveLastOpenedGarden } from './PetaniSharedCards';
 import { TreeStatusBadge } from './TreeStatusBadge';
 
 export type PetaniGardenTab = 'overview' | 'info' | 'trees' | 'notes' | 'harvest';
@@ -166,7 +167,7 @@ export function PetaniGardenDashboard({
   searchQuery,
   onNavigate,
 }: PetaniGardenDashboardProps) {
-  const { permissions } = useAuth();
+  const { user, permissions } = useAuth();
   const canManageGarden =
     permissions.includes('gardens.manage') || permissions.includes('territory.manage');
   const canManageTrees = permissions.includes('trees.manage');
@@ -221,9 +222,7 @@ export function PetaniGardenDashboard({
   const [treeStatusFilter, setTreeStatusFilter] = useState('');
   const [varieties, setVarieties] = useState<DurianVarietyItem[]>([]);
   const [showAddTree, setShowAddTree] = useState(false);
-  const [newTreeName, setNewTreeName] = useState('');
   const [newTreeVarietyId, setNewTreeVarietyId] = useState('');
-  const [newTreePlantedAt, setNewTreePlantedAt] = useState('');
   const [savingTree, setSavingTree] = useState(false);
   const [treeFormError, setTreeFormError] = useState<string | null>(null);
 
@@ -302,6 +301,7 @@ export function PetaniGardenDashboard({
         const data = await apiClient.gardenDetail(gardenId, signal);
         if (!signal?.aborted) {
           setGarden(data);
+          saveLastOpenedGarden(user?.id, data.id);
         }
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return;
@@ -322,7 +322,7 @@ export function PetaniGardenDashboard({
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [gardenId],
+    [gardenId, user?.id],
   );
 
   const loadWeather = useCallback(
@@ -353,7 +353,7 @@ export function PetaniGardenDashboard({
         }
       }
     },
-    [gardenId],
+    [gardenId, user?.id],
   );
 
   const loadNotes = useCallback(
@@ -665,15 +665,13 @@ export function PetaniGardenDashboard({
       const created = await apiClient.createTree({
         garden_id: garden.id,
         variety_id: newTreeVarietyId || null,
-        tree_name: newTreeName.trim() || undefined,
-        planted_at: newTreePlantedAt || null,
         status: 'active',
       });
       setShowAddTree(false);
-      setNewTreeName('');
       setNewTreeVarietyId('');
-      setNewTreePlantedAt('');
-      setFeedback(`Pohon "${created.tree_name || created.tree_code}" berhasil ditambahkan.`);
+      setFeedback(
+        `Pohon "${created.tree_identity_number || created.tree_code}" berhasil ditambahkan. Anda dapat melengkapi data penanaman di Detail Pohon.`,
+      );
       void loadDetail();
     } catch (err) {
       setTreeFormError(err instanceof ApiError ? err.message : 'Gagal menambahkan pohon.');
@@ -1071,6 +1069,19 @@ export function PetaniGardenDashboard({
           {/* TAB 1: RINGKASAN & CUACA */}
           {tab === 'overview' && (
             <>
+              {/* 5 Kartu Ringkasan Kebun Aktif (gaya sama dengan Dashboard Petani, khusus kebun ini) */}
+              <PetaniSummaryCards
+                gardensValue="1 kebun aktif"
+                gardensSubtext={garden.name}
+                totalAreaM2={resolveAreaM2(garden.area_m2, garden.area_hectares)}
+                treesCount={garden.trees_count ?? trees.length}
+                harvestWeightKg={canViewHarvest ? totalHarvestWeight : null}
+                harvestFruitCount={canViewHarvest ? totalHarvestFruits : null}
+                revenueIdr={null}
+                loading={loadingHarvest && !harvestLoaded && canViewHarvest}
+                ariaLabel={`Ringkasan kebun ${garden.name}`}
+              />
+
               {/* Panel Cuaca khusus untuk kebun aktif */}
               <section className="weather-banner" aria-labelledby="garden-weather-heading">
                 <div className="weather-banner-head">
@@ -1416,50 +1427,34 @@ export function PetaniGardenDashboard({
                   </p>
                 </div>
               ) : (
-                <div className="table-wrap" style={{ marginTop: 18 }}>
-                  <table className="data-table">
-                    <thead>
-                      <tr>
-                        <th>Kode &amp; Nama Pohon</th>
-                        <th>Varietas</th>
-                        <th>Umur</th>
-                        <th>Status</th>
-                        <th>Aksi</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredTrees.map((t) => (
-                        <tr key={t.id}>
-                          <td>
-                            <button
-                              type="button"
-                              className="table-primary-link"
-                              onClick={() => onNavigate(ROUTES.treeDetail(t.id))}
-                            >
-                              {t.tree_name || t.tree_code}
-                            </button>
-                            <div className="text-sm text-secondary">
-                              {t.tree_identity_number || t.tree_code}
-                            </div>
-                          </td>
-                          <td>{t.variety?.name ?? 'Belum diisi'}</td>
-                          <td>{formatTreeAge(t)}</td>
-                          <td>
-                            <TreeStatusBadge status={t.status} />
-                          </td>
-                          <td>
-                            <button
-                              type="button"
-                              className="btn btn-secondary btn-compact"
-                              onClick={() => onNavigate(ROUTES.treeDetail(t.id))}
-                            >
-                              Detail pohon
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                <div className="petani-tree-grid" style={{ marginTop: 18 }}>
+                  {filteredTrees.map((t) => {
+                    const displayCode = t.tree_identity_number || t.tree_code;
+                    const ageLabel = formatTreeAge(t);
+                    const hasAge = ageLabel !== 'Belum tersedia';
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        className="petani-tree-card-btn"
+                        aria-label={`Buka detail pohon ${displayCode} di ${garden.name}`}
+                        onClick={() => onNavigate(ROUTES.treeDetail(t.id))}
+                      >
+                        <div className="petani-tree-card-head">
+                          <span className="petani-tree-card-code">{displayCode}</span>
+                          <TreeStatusBadge status={t.status} />
+                        </div>
+                        {t.tree_name && (
+                          <span className="petani-tree-card-name">{t.tree_name}</span>
+                        )}
+                        <div className="petani-tree-card-meta">
+                          <span>Kebun: <strong>{garden.name}</strong></span>
+                          <span>Varietas: <strong>{t.variety?.name ?? 'Belum ditentukan'}</strong></span>
+                          {hasAge && <span>Umur / Tanam: {ageLabel}</span>}
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </section>
@@ -1917,7 +1912,6 @@ export function PetaniGardenDashboard({
                 {editBlocksForVillage.map((b) => (
                   <option key={b.id} value={b.id}>
                     {b.name}
-                    {b.block_code ? ` (${b.block_code})` : ''}
                   </option>
                 ))}
               </select>
@@ -2053,14 +2047,18 @@ export function PetaniGardenDashboard({
         </div>
       </ModalDialog>
 
-      {/* Modal Tambah Pohon (terikat ke kebun aktif) */}
+      {/* Modal Tambah Pohon (ringkas: hanya Kebun aktif + Varietas; kode otomatis) */}
       <ModalDialog
         open={showAddTree && Boolean(garden)}
         titleId="pgd-add-tree-title"
         onClose={() => setShowAddTree(false)}
         busy={savingTree}
       >
-        <h2 id="pgd-add-tree-title">Tambah Pohon di {garden?.name}</h2>
+        <h2 id="pgd-add-tree-title">Tambah Pohon</h2>
+        <p className="text-sm text-secondary">
+          Kode pohon dibuat otomatis oleh sistem. Data penanaman dapat dilengkapi kemudian di Detail
+          Pohon.
+        </p>
         {treeFormError && (
           <div className="alert-box alert-box--error" role="alert">
             <span>{treeFormError}</span>
@@ -2068,8 +2066,21 @@ export function PetaniGardenDashboard({
         )}
         <form onSubmit={handleCreateTree} className="auth-form">
           <div className="field">
+            <label htmlFor="pgd-tree-garden" className="field-label">
+              Kebun
+            </label>
+            <input
+              id="pgd-tree-garden"
+              type="text"
+              className="field-input"
+              value={garden?.name ?? ''}
+              readOnly
+              disabled
+            />
+          </div>
+          <div className="field">
             <label htmlFor="pgd-tree-variety" className="field-label">
-              Varietas Durian (Opsional)
+              Varietas Durian
             </label>
             <select
               id="pgd-tree-variety"
@@ -2086,33 +2097,6 @@ export function PetaniGardenDashboard({
                 </option>
               ))}
             </select>
-          </div>
-          <div className="field">
-            <label htmlFor="pgd-tree-name" className="field-label">
-              Nama / Label Pohon (Opsional)
-            </label>
-            <input
-              id="pgd-tree-name"
-              type="text"
-              className="field-input"
-              value={newTreeName}
-              disabled={savingTree}
-              onChange={(e) => setNewTreeName(e.target.value)}
-              placeholder="Contoh: Bawor Baris 1"
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="pgd-tree-planted" className="field-label">
-              Tanggal Tanam (Opsional)
-            </label>
-            <input
-              id="pgd-tree-planted"
-              type="date"
-              className="field-input"
-              value={newTreePlantedAt}
-              disabled={savingTree}
-              onChange={(e) => setNewTreePlantedAt(e.target.value)}
-            />
           </div>
           <div className="modal-actions">
             <button

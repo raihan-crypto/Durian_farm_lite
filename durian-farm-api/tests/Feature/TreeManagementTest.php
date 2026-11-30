@@ -399,4 +399,67 @@ class TreeManagementTest extends TestCase
             ->getJson("/api/v1/trees/{$treeA->id}")
             ->assertStatus(403);
     }
+
+    public function test_tree_creation_auto_generates_tree_code_when_omitted_for_admin_and_petani(): void
+    {
+        // 1. Super Admin creates tree without tree_code (only garden_id & variety_id)
+        $adminRes = $this->withHeader('Authorization', 'Bearer '.$this->adminToken)
+            ->postJson('/api/v1/trees', [
+                'garden_id' => $this->gardenA->id,
+                'variety_id' => $this->variety->id,
+            ]);
+
+        $adminRes->assertStatus(201);
+        $adminTreeCode = $adminRes->json('data.tree_code');
+        $adminTreeNik = $adminRes->json('data.tree_identity_number');
+        $this->assertNotEmpty($adminTreeCode);
+        $this->assertSame($adminTreeNik, $adminTreeCode);
+
+        // 2. Petani creates tree in their scoped garden without tree_code
+        $petaniRole = Role::where('name', 'petani')->firstOrFail();
+        $petaniUser = User::create([
+            'name' => 'Petani Auto Code',
+            'email' => 'petani.autocode@durianfarm.test',
+            'password' => Hash::make('password123'),
+            'is_active' => true,
+        ]);
+        $petaniUser->roles()->attach($petaniRole->id);
+        $farmer = \App\Models\Farmer::create([
+            'organization_id' => $this->adminUser->organization_id,
+            'user_id' => $petaniUser->id,
+            'name' => 'Petani Auto Code',
+            'is_active' => true,
+        ]);
+        \App\Models\GardenFarmer::create([
+            'garden_id' => $this->gardenA->id,
+            'farmer_id' => $farmer->id,
+            'is_active' => true,
+        ]);
+        $petaniToken = $petaniUser->createToken('petani-token')->plainTextToken;
+
+        $petaniRes = $this->withHeader('Authorization', 'Bearer '.$petaniToken)
+            ->postJson('/api/v1/trees', [
+                'garden_id' => $this->gardenA->id,
+                'variety_id' => $this->variety->id,
+            ]);
+
+        $petaniRes->assertStatus(201);
+        $petaniTreeId = $petaniRes->json('data.id');
+        $petaniTreeCode = $petaniRes->json('data.tree_code');
+        $this->assertNotEmpty($petaniTreeCode);
+        $this->assertNotSame($adminTreeCode, $petaniTreeCode);
+
+        // 3. Completing planting data via PUT without re-sending tree_code preserves existing tree_code
+        $updateRes = $this->withHeader('Authorization', 'Bearer '.$petaniToken)
+            ->putJson("/api/v1/trees/{$petaniTreeId}", [
+                'garden_id' => $this->gardenA->id,
+                'variety_id' => $this->variety->id,
+                'tree_name' => 'Musang King Pintu Timur',
+                'planted_at' => '2024-06-15',
+            ]);
+
+        $updateRes->assertStatus(200)
+            ->assertJsonPath('data.tree_code', $petaniTreeCode)
+            ->assertJsonPath('data.tree_name', 'Musang King Pintu Timur');
+    }
 }

@@ -87,6 +87,11 @@ class Tree extends Model
                 $service = app(TreeIdentityNumberService::class);
                 $tree->tree_identity_number = $service->generateForTree($tree);
             }
+
+            // Auto-populate tree_code from system-generated NIK when omitted/blank
+            if (blank($tree->tree_code)) {
+                $tree->tree_code = $tree->tree_identity_number;
+            }
         });
     }
 

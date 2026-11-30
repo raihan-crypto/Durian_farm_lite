@@ -4,6 +4,7 @@ import { useAuth } from '../auth/AuthContext';
 import { AddGardenWizardModal } from '../components/AddGardenWizardModal';
 import { AdminLayout } from '../components/AdminLayout';
 import { ModalDialog } from '../components/ModalDialog';
+import { PetaniGardenCard } from '../components/PetaniSharedCards';
 import { ROUTES } from '../router';
 import type {
   GardenItem,
@@ -487,15 +488,29 @@ export function GardensPage({ onNavigate }: GardensPageProps) {
             )}
           </div>
         ) : (
-          <>
-            {/* Tabel Desktop */}
-            <div
-              className="table-wrap gardens-desktop-table"
-              tabIndex={0}
-              role="region"
-              aria-label="Daftar kebun"
-              style={{ marginTop: 20 }}
-            >
+          isOwnerRole ? (
+            <>
+              {/* Kartu Kebun Petani — komponen sama persis dengan Dashboard Petani (nama + Desa · Blok, tanpa tombol Edit/Hapus) */}
+              <div className="petani-garden-grid" style={{ marginTop: 20 }}>
+                {items.map((item) => (
+                  <PetaniGardenCard
+                    key={item.id}
+                    garden={item}
+                    onOpen={(gardenId) => onNavigate(ROUTES.gardenDetail(gardenId))}
+                  />
+                ))}
+              </div>
+            </>
+          ) : (
+            <>
+              {/* Tabel Desktop (Super Admin — tidak diubah) */}
+              <div
+                className="table-wrap gardens-desktop-table"
+                tabIndex={0}
+                role="region"
+                aria-label="Daftar kebun"
+                style={{ marginTop: 20 }}
+              >
               <table className="data-table">
                 <thead>
                   <tr>
@@ -666,33 +681,34 @@ export function GardensPage({ onNavigate }: GardensPageProps) {
                 );
               })}
             </div>
+            </>
+          )
+        )}
 
-            {pagination.last_page > 1 && (
-              <div className="pagination-bar">
-                <span className="text-sm text-secondary">
-                  Halaman {pagination.current_page} dari {pagination.last_page}
-                </span>
-                <div className="row-actions">
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    disabled={pagination.current_page <= 1}
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  >
-                    Sebelumnya
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    disabled={pagination.current_page >= pagination.last_page}
-                    onClick={() => setPage((p) => p + 1)}
-                  >
-                    Berikutnya
-                  </button>
-                </div>
-              </div>
-            )}
-          </>
+        {!loading && items.length > 0 && pagination.last_page > 1 && (
+          <div className="pagination-bar">
+            <span className="text-sm text-secondary">
+              Halaman {pagination.current_page} dari {pagination.last_page}
+            </span>
+            <div className="row-actions">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={pagination.current_page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+              >
+                Sebelumnya
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={pagination.current_page >= pagination.last_page}
+                onClick={() => setPage((p) => p + 1)}
+              >
+                Berikutnya
+              </button>
+            </div>
+          </div>
         )}
       </section>
 

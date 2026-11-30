@@ -25,7 +25,7 @@ class TreeRequest extends FormRequest
             'garden_id' => ['required', 'uuid', 'exists:gardens,id'],
             'variety_id' => ['nullable', 'uuid', 'exists:durian_varieties,id'],
             'tree_code' => [
-                'required',
+                'nullable',
                 'string',
                 'max:100',
                 Rule::unique('trees', 'tree_code')

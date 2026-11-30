@@ -63,11 +63,17 @@ class TreeIdentityNumberService
 
         $sequence = $existingCount + 1;
 
-        // Ensure uniqueness if collision occurs
+        // Ensure uniqueness if collision occurs (check both NIK and garden-scoped tree_code)
         do {
             $nik = sprintf('%s%04d', $prefix, $sequence);
             $collision = Tree::withTrashed()
-                ->where('tree_identity_number', $nik)
+                ->where(function ($q) use ($nik, $tree) {
+                    $q->where('tree_identity_number', $nik)
+                        ->orWhere(function ($sub) use ($nik, $tree) {
+                            $sub->where('garden_id', $tree->garden_id)
+                                ->where('tree_code', $nik);
+                        });
+                })
                 ->when($tree->id, fn ($q) => $q->where('id', '!=', $tree->id))
                 ->exists();
             if ($collision) {

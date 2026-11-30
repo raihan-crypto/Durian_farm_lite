@@ -85,13 +85,17 @@ Hanya dua role tersebut yang dapat dimiliki akun aplikasi. Pemilik kebun adalah 
 - Cakupan kerja Petani dapat ditautkan ke kebun atau blok sesuai aturan akses; hubungan tersebut tidak menambah role aplikasi.
 - Profil pemilik dan petani dapat dibuat, dibaca, diperbarui, dan dihapus lunak oleh pengguna berizin. Hubungan profil bisnis ini tidak menggantikan role aplikasi.
 - Cakupan kebun/blok dapat dilihat dan dikelola sesuai permission. Petani hanya melihat cakupan yang terkait dengan akunnya.
-- Daftar “Kebun Saya” hanya memuat kebun yang dapat diakses. Owner hanya melihat kebun dengan relasi aktif; owner lain tidak melihatnya kecuali memiliki relasi aktif juga.
-- List/detail kebun menampilkan nama, nomor/kode, luas dalam m², desa, blok, owner aktif, jumlah pohon, pohon aktif/nonaktif, rentang umur, dan varietas yang tersedia. Nilai yang tidak tercatat ditandai “Belum tersedia”.
+- Dashboard Petani dan halaman Kebun menampilkan kartu kebun dengan pola yang sama. Pertahankan informasi kartu yang sudah ada kecuali nomor kebun, luas kebun, dan populasi pohon; seluruh kartu membuka kebun tanpa tombol buka terpisah.
+- Detail kebun menampilkan informasi lengkap, termasuk nomor/kode, luas m², pemilik aktif, pohon aktif/nonaktif, umur, dan varietas sesuai data yang tersedia. Nilai yang tidak tercatat ditandai “Belum tersedia”.
 - Pengguna berizin dapat menambah/mengubah kebun. Penghapusan lunak kebun ditolak saat masih memiliki pohon terdaftar; tidak ada cascade delete diam-diam.
+- Form tambah kebun meminta nama terlebih dahulu, lalu Desa dan Blok. Pemilih blok hanya menampilkan nama blok tanpa kode. Helper text nomor otomatis yang ditentukan produk tidak ditampilkan; nomor otomatis mulai 100 tetap berlaku ketika nomor dikosongkan.
+- Aksi Edit dan Hapus kebun berada di halaman detail kebun, bukan kartu daftar, untuk mengurangi salah tekan; izin, konfirmasi, soft delete, dan dependency guard tetap berlaku.
 
 ### 4.4 Varietas, pohon, pengukuran, media, dan QR
 
 - Katalog varietas dikelola Super Admin; Petani hanya memilih/melihat informasi varietas yang relevan dari alur pohon.
+- Form awal tambah pohon Petani hanya meminta kebun dan varietas. Sistem membuat kode pohon otomatis; informasi penanaman dilengkapi kemudian melalui **Lengkapi data pohon** di detail pohon.
+- Error validasi `The tree code field is required.` yang dilaporkan saat tambah pohon menunjukkan kode yang dijanjikan otomatis belum terpenuhi pada alur simpan. Implementasi harus memastikan kode sistem terbentuk tanpa input manual; laporan juga menyebut jalur admin mengalami error serupa sehingga perlu diperiksa pada perbaikan kedua jalur.
 - Pengguna dapat menambah, melihat, mengubah, dan menghapus lunak pohon dalam kebun yang boleh dikelolanya. Sistem membentuk kode unik dan identitas pohon serta menghubungkan varietas, tanggal tanam/umur awal, status, foto, dan koordinat bila digunakan.
 - Status pohon mengikuti nilai sistem: `active`, `monitoring`, `sick`, `inactive`, `unproductive`, `dead`, `removed`. Ringkasan aktif berarti `active`; status lain tidak disamakan pada tampilan rinci.
 - Penghapusan pohon yang memiliki histori pengukuran, aktivitas, atau panen ditolak. UI mengarahkan pengguna mengubah status, tanpa menghapus histori.
@@ -121,7 +125,9 @@ Hanya dua role tersebut yang dapat dimiliki akun aplikasi. Pemilik kebun adalah 
 - Duplikasi catatan untuk pohon/sesi yang sama dicegah oleh validasi bisnis.
 - Laporan menyediakan ringkasan hasil dan perbandingan periode menurut dimensi yang tersedia (pohon, kebun, blok, desa, varietas, musim, sesi).
 - Ekspor CSV mengikuti filter dan cakupan izin; nilai diekspor disanitasi untuk mencegah formula injection.
-- Dashboard menyajikan jumlah desa, blok, kebun, pohon, dan hasil panen; tren berat panen dari sesi terbaru; catatan panen terbaru; serta status sinkronisasi mobile sesuai izin. Seluruh angka/grafik dibatasi oleh role, scope wilayah, dan organisasi.
+- Untuk UI Petani web, Dashboard Petani merangkum jumlah kebun, luas total, jumlah pohon, panen, dan revenue dalam scope akun. Panen dapat dipilih tampil dalam kg atau butir karena keduanya dicatat terpisah. Revenue berformat Rupiah dan bila sumber belum tersedia ditampilkan **Belum tersedia**, bukan Rp0.
+- Dashboard Petani dapat menambahkan satu kebun terakhir yang dibuka, aktivitas terbaru lintas kebun dengan nama kebun asal, dan pengingat untuk data kebun/pohon yang benar-benar belum lengkap. Tampilkan pengingat dengan ikon peringatan, label **Perlu tindakan**, dan jumlah jika tersedia; status harus jelas tanpa bergantung pada warna. Jangan membuat pengingat dari kegagalan API atau menutupi ringkasan utama.
+- Dashboard Kebun memakai kartu ringkasan bergaya sama, dengan nilai hanya untuk kebun aktif. Dashboard Pohon merangkum semua pohon dalam scope Petani; kartu pohon menampilkan kode, kebun asal, varietas, status, serta umur/tanggal tanam bila tersedia. Pemupukan dan panen tampil sebagai riwayat dinamis pada detail pohon, bukan atribut statis. Perubahan ini hanya mengatur UI Petani; UI Super Admin tidak termasuk revisi.
 
 ### 4.7 Aplikasi mobile offline-first dan sinkronisasi
 
@@ -152,7 +158,7 @@ Kontrak endpoint, hasil kosong, izin, dan sinkronisasi detail ada di [`OFFLINE_S
 
 #### Penempatan cuaca pada UI web Petani
 
-- Dashboard Petani global berfokus pada **Kebun Saya** dan pemilihan kebun; cuaca tidak ditampilkan sebagai data global lintas kebun.
+- Dashboard Petani global berfokus pada ringkasan dan akses ke menu **Kebun**; cuaca tidak ditampilkan sebagai data global lintas kebun.
 - Setelah memilih kebun, **Dashboard Kebun** menampilkan **Ringkasan & Cuaca** untuk kebun aktif. Nama/lokasi acuan dan waktu pembaruan ditampilkan jika tersedia.
 - Cuaca tidak boleh menghalangi penggunaan Pohon, Catatan Kebun, atau Panen saat provider/API gagal.
 
@@ -190,24 +196,15 @@ Kontrak endpoint, hasil kosong, izin, dan sinkronisasi detail ada di [`OFFLINE_S
 #### Alur UI web Petani yang disetujui
 
 ```text
-Dashboard Petani
-└── Kebun Saya
-    └── Pilih kebun
-        └── Dashboard Kebun
-            ├── Ringkasan & Cuaca
-            ├── Info Kebun
-            ├── Pohon
-            │   └── Detail Pohon
-            │       ├── Pengukuran & riwayat
-            │       └── QR
-            ├── Catatan Kebun
-            │   ├── Pemupukan
-            │   ├── Penyemprotan
-            │   ├── Pembungaan
-            │   └── Perkembangan buah
-            └── Panen
-                ├── Sesi & catatan panen
-                └── Laporan
+Dashboard
+├── Kebun
+│   ├── Dashboard Kebun
+│   └── Daftar Kebun
+├── Pohon
+│   ├── Dashboard Pohon
+│   └── Daftar Pohon
+├── Aktivitas/Perawatan
+└── Panen
 ```
 
 - Seluruh data operasional dalam Dashboard Kebun menggunakan kebun terpilih sebagai konteks tetap; detail pohon memperlihatkan kebun asal.

@@ -3,6 +3,7 @@ import { apiClient, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { AdminLayout } from '../components/AdminLayout';
 import { ModalDialog } from '../components/ModalDialog';
+import { PetaniTreesDashboard } from '../components/PetaniTreesDashboard';
 import { QrCodeModal } from '../components/QrCodeModal';
 import { TREE_STATUS_OPTIONS, TreeStatusBadge } from '../components/TreeStatusBadge';
 import { ROUTES } from '../router';
@@ -28,6 +29,17 @@ function isMeasurementsView(mode?: 'trees' | 'measurements', searchQuery?: strin
 }
 
 export function TreesPage({ mode, searchQuery, onNavigate }: TreesPageProps) {
+  const { roles } = useAuth();
+  const isSuperAdmin = roles.includes('super_admin');
+
+  if (!isSuperAdmin && !isMeasurementsView(mode, searchQuery)) {
+    return <PetaniTreesDashboard onNavigate={onNavigate} />;
+  }
+
+  return <AdminTreesPage mode={mode} searchQuery={searchQuery} onNavigate={onNavigate} />;
+}
+
+function AdminTreesPage({ mode, searchQuery, onNavigate }: TreesPageProps) {
   const { roles, permissions } = useAuth();
   const isSuperAdmin = roles.includes('super_admin');
   const canManage = isSuperAdmin || permissions.includes('trees.manage');
