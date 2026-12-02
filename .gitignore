@@ -28,3 +28,4 @@ key.properties
 *.log
 tmp/
 temp/
+durian-farm-api/composer.lock

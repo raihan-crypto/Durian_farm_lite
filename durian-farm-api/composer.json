@@ -8,7 +8,7 @@
     "require": {
         "php": "^8.3",
         "endroid/qr-code": "^6.0",
-        "filament/filament": "^5.11",
+        "filament/filament": "^5.12.4",
         "laravel/framework": "^13.17",
         "laravel/sanctum": "^4.5",
         "laravel/tinker": "^3.0"
