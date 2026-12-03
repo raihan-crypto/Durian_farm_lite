@@ -51,6 +51,11 @@ BR-030. Catatan harus memiliki tanggal dan pelaksana sesuai aturan.
 BR-031. Sistem tidak boleh mengasumsikan dosis agronomis yang benar tanpa standar dari ahli/pengelola kebun.
 BR-032. Aktivitas harus dikaitkan ke pohon atau area dengan aturan cakupan yang jelas.
 
+BR-032a. Catatan Penyiraman, Pemupukan, dan Pruning pada ruang kerja Web Petani harus memilih satu sasaran: satu pohon dalam kebun yang sama, atau satu kebun.
+BR-032b. Catatan per kebun disimpan satu kali dan tidak dibuat sebagai record berulang per pohon.
+BR-032c. Catatan per pohon/per kebun wajib lolos pemeriksaan akses scope kebun dan kecocokan relasi pohon-kebun di backend.
+BR-032d. Item produk dan dosis diperlukan untuk pemupukan; metode dan volume air bersifat opsional untuk penyiraman; pruning menyimpan jenis pruning dan catatan.
+
 ## 6. Pembungaan dan Perkembangan Buah
 
 BR-033. Catatan pembungaan disimpan sebagai histori.

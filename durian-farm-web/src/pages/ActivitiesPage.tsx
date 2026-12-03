@@ -10,10 +10,10 @@ import type {
   GardenItem,
   TreeItem,
 } from '../types/api';
-import { formatDateId, formatDecimalId } from '../utils/format';
+import { formatDateId, formatDecimalId, formatNumberId } from '../utils/format';
 
 export type ActivityModuleMode = 'fertilization' | 'spraying' | 'flowering_fruit';
-type ActivityKind = 'fertilization' | 'spraying' | 'flowering' | 'fruit_development';
+type ActivityKind = 'watering' | 'fertilization' | 'pruning' | 'spraying' | 'flowering' | 'fruit_development';
 
 interface ActivitiesPageProps {
   fixedMode?: ActivityModuleMode;
@@ -44,11 +44,21 @@ function resolveFloweringSubkind(
 }
 
 const KIND_LABELS: Record<ActivityKind, string> = {
+  watering: 'Penyiraman',
   fertilization: 'Pemupukan',
+  pruning: 'Pruning',
   spraying: 'Penyemprotan',
   flowering: 'Pembungaan',
   fruit_development: 'Perkembangan Buah',
 };
+
+function localDateInputValue(): string {
+  const current = new Date();
+  const year = current.getFullYear();
+  const month = String(current.getMonth() + 1).padStart(2, '0');
+  const day = String(current.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
 
 export function ActivitiesPage({
   fixedMode,
@@ -57,8 +67,10 @@ export function ActivitiesPage({
 }: ActivitiesPageProps) {
   const { roles, permissions } = useAuth();
   const canRecord = roles.includes('super_admin') || permissions.includes('activities.record');
+  const isPetaniCareDashboard = roles.includes('petani') && !fixedMode;
 
   const moduleMode = resolveModuleMode(fixedMode, searchQuery);
+  const [selectedPetaniKind, setSelectedPetaniKind] = useState<'watering' | 'fertilization' | 'pruning'>('watering');
   const [floweringSubkind, setFloweringSubkind] = useState<'flowering' | 'fruit_development'>(() =>
     resolveFloweringSubkind(searchQuery),
   );
@@ -69,8 +81,9 @@ export function ActivitiesPage({
     }
   }, [moduleMode, searchQuery]);
 
-  const activeKind: ActivityKind =
-    moduleMode === 'fertilization'
+  const activeKind: ActivityKind = isPetaniCareDashboard
+    ? selectedPetaniKind
+    : moduleMode === 'fertilization'
       ? 'fertilization'
       : moduleMode === 'spraying'
         ? 'spraying'
@@ -80,8 +93,13 @@ export function ActivitiesPage({
   const [gardens, setGardens] = useState<GardenItem[]>([]);
   const [trees, setTrees] = useState<TreeItem[]>([]);
   const [products, setProducts] = useState<AgriculturalProductItem[]>([]);
+  const [pagination, setPagination] = useState({ current_page: 1, last_page: 1, total: 0 });
+  const [page, setPage] = useState(1);
 
   const [filterGardenId, setFilterGardenId] = useState('');
+  const [filterTargetType, setFilterTargetType] = useState('');
+  const [activitySearch, setActivitySearch] = useState('');
+  const [appliedActivitySearch, setAppliedActivitySearch] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [loading, setLoading] = useState(true);
@@ -90,10 +108,15 @@ export function ActivitiesPage({
 
   // Append-only form aligned with exact API request contracts
   const [showForm, setShowForm] = useState(false);
+  const [targetType, setTargetType] = useState<'tree' | 'garden'>('tree');
+  const [formGardenId, setFormGardenId] = useState('');
   const [treeId, setTreeId] = useState('');
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(localDateInputValue);
   const [fertMethod, setFertMethod] = useState('tabur');
   const [sprayMethod, setSprayMethod] = useState('kabut_daun');
+  const [wateringMethod, setWateringMethod] = useState('manual');
+  const [wateringAmount, setWateringAmount] = useState('');
+  const [pruningMethod, setPruningMethod] = useState('sanitasi');
   const [dosageNotes, setDosageNotes] = useState('');
   const [floweringStatus, setFloweringStatus] = useState('mulai');
   const [flowerCount, setFlowerCount] = useState('');
@@ -105,6 +128,15 @@ export function ActivitiesPage({
   >([{ product_id: '', quantity: '', unit: 'gram' }]);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setAppliedActivitySearch(activitySearch.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [activitySearch]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [activeKind, filterGardenId, filterTargetType, fromDate, toDate, appliedActivitySearch]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -127,17 +159,32 @@ export function ActivitiesPage({
       setLoading(true);
       setError(null);
       try {
-        const res = await apiClient.activities(
-          activeKind,
-          {
-            garden_id: filterGardenId || undefined,
-            from_date: fromDate || undefined,
-            to_date: toDate || undefined,
-            per_page: 25,
-          },
-          signal,
-        );
-        if (!signal?.aborted) setItems(res?.items ?? []);
+        if (fromDate && toDate && fromDate > toDate) {
+          setError('Tanggal awal tidak boleh melewati tanggal akhir.');
+          setItems([]);
+          return;
+        }
+        const params = {
+          garden_id: filterGardenId || undefined,
+          target_type: filterTargetType || undefined,
+          search: appliedActivitySearch || undefined,
+          from_date: fromDate || undefined,
+          to_date: toDate || undefined,
+          activity_type: activeKind,
+          page,
+          per_page: 25,
+        };
+        const res = isPetaniCareDashboard
+          ? await apiClient.careActivities(params, signal)
+          : await apiClient.activities(activeKind as Exclude<ActivityKind, 'watering' | 'pruning'>, params, signal);
+        if (!signal?.aborted) {
+          setItems(res?.items ?? []);
+          if (res?.pagination) setPagination({
+            current_page: res.pagination.current_page,
+            last_page: res.pagination.last_page,
+            total: res.pagination.total,
+          });
+        }
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return;
         if (!signal?.aborted) {
@@ -147,7 +194,7 @@ export function ActivitiesPage({
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [activeKind, filterGardenId, fromDate, toDate],
+    [activeKind, appliedActivitySearch, filterGardenId, filterTargetType, fromDate, toDate, isPetaniCareDashboard, page],
   );
 
   useEffect(() => {
@@ -156,13 +203,17 @@ export function ActivitiesPage({
     return () => controller.abort();
   }, [loadRecords]);
 
-  const selectableTrees = filterGardenId
-    ? trees.filter((t) => t.garden_id === filterGardenId)
+  const selectableTrees = formGardenId
+    ? trees.filter((t) => t.garden_id === formGardenId)
     : trees;
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!treeId) {
+    if (isPetaniCareDashboard && targetType === 'garden' && !formGardenId) {
+      setFormError('Pilih kebun terlebih dahulu.');
+      return;
+    }
+    if ((!isPetaniCareDashboard || targetType === 'tree') && !treeId) {
       setFormError('Pilih pohon target terlebih dahulu.');
       return;
     }
@@ -178,6 +229,41 @@ export function ActivitiesPage({
     setSaving(true);
     setFormError(null);
     try {
+      if (isPetaniCareDashboard) {
+        const payload: Record<string, unknown> = {
+          activity_type: activeKind,
+          target_type: targetType,
+          garden_id: targetType === 'tree' ? trees.find((tree) => tree.id === treeId)?.garden_id : formGardenId,
+          tree_id: targetType === 'tree' ? treeId : undefined,
+          activity_date: date,
+          notes: notes.trim() || undefined,
+        };
+        if (activeKind === 'watering') {
+          payload.method = wateringMethod;
+          payload.amount = wateringAmount.trim() ? Number(wateringAmount) : undefined;
+          payload.unit = wateringAmount.trim() ? 'liter' : undefined;
+        } else if (activeKind === 'pruning') {
+          payload.method = pruningMethod;
+        } else {
+          payload.method = fertMethod;
+          payload.dosage_notes = dosageNotes.trim() || undefined;
+          payload.items = productRows
+            .filter((row) => row.product_id && Number(row.quantity) > 0)
+            .map((row) => ({
+              product_id: row.product_id,
+              quantity: Number(row.quantity),
+              unit: row.unit.trim() || 'gram',
+            }));
+        }
+        await apiClient.createCareActivity(payload);
+        setShowForm(false);
+        setNotes('');
+        setDosageNotes('');
+        setWateringAmount('');
+        setFeedback(`Catatan ${KIND_LABELS[activeKind].toLowerCase()} berhasil disimpan.`);
+        void loadRecords();
+        return;
+      }
       const payload: Record<string, unknown> = {
         tree_id: treeId,
         notes: notes.trim() || undefined,
@@ -219,7 +305,10 @@ export function ActivitiesPage({
         }
       }
 
-      await apiClient.createActivity(activeKind, payload);
+      await apiClient.createActivity(
+        activeKind as Exclude<ActivityKind, 'watering' | 'pruning'>,
+        payload,
+      );
       setShowForm(false);
       setNotes('');
       setDosageNotes('');
@@ -236,28 +325,34 @@ export function ActivitiesPage({
     }
   }
 
-  const activeNavKey =
+  const activeNavKey = isPetaniCareDashboard
+    ? 'activities'
+    :
     moduleMode === 'fertilization'
       ? 'act-fertilization'
       : moduleMode === 'spraying'
         ? 'act-spraying'
         : 'act-flowering-fruit';
 
-  const pageTitle =
+  const pageTitle = isPetaniCareDashboard
+    ? 'Aktivitas/Perawatan'
+    :
     moduleMode === 'fertilization'
       ? 'Pemupukan'
       : moduleMode === 'spraying'
         ? 'Penyemprotan'
         : 'Pembungaan & Perkembangan Buah';
 
-  const pageSubtitle =
+  const pageSubtitle = isPetaniCareDashboard
+    ? 'Catat penyiraman, pemupukan, dan pruning pada pohon atau seluruh kebun.'
+    :
     moduleMode === 'fertilization'
       ? 'Riwayat pemberian pupuk pada pohon durian beserta metode, produk, dan dosis.'
       : moduleMode === 'spraying'
         ? 'Riwayat penyemprotan perawatan pohon durian beserta metode, produk, dan dosis.'
         : 'Catatan pengamatan fase pembungaan dan perkembangan buah durian dalam satu ruang kerja.';
 
-  const createButtonLabel = `Tambah ${KIND_LABELS[activeKind]}`;
+  const createButtonLabel = isPetaniCareDashboard ? 'Tambah aktivitas' : `Tambah ${KIND_LABELS[activeKind]}`;
 
   return (
     <AdminLayout
@@ -272,40 +367,27 @@ export function ActivitiesPage({
             <p className="text-body text-secondary">{pageSubtitle}</p>
           </div>
           <div className="page-header-actions">
-            <select
-              aria-label="Filter kebun"
-              className="field-input filter-select"
-              value={filterGardenId}
-              onChange={(e) => setFilterGardenId(e.target.value)}
-            >
-              <option value="">Semua Kebun</option>
-              {gardens.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name}
-                </option>
-              ))}
-            </select>
-            <input
-              type="date"
-              aria-label="Dari tanggal"
-              className="field-input"
-              value={fromDate}
-              onChange={(e) => setFromDate(e.target.value)}
-            />
-            <input
-              type="date"
-              aria-label="Sampai tanggal"
-              className="field-input"
-              value={toDate}
-              onChange={(e) => setToDate(e.target.value)}
-            />
+            {!isPetaniCareDashboard && (
+              <>
+                <select aria-label="Filter kebun" className="field-input filter-select" value={filterGardenId} onChange={(e) => setFilterGardenId(e.target.value)}>
+                  <option value="">Semua Kebun</option>
+                  {gardens.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+                </select>
+                <input type="date" aria-label="Dari tanggal" className="field-input" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
+                <input type="date" aria-label="Sampai tanggal" className="field-input" value={toDate} onChange={(e) => setToDate(e.target.value)} />
+              </>
+            )}
             {canRecord && (
               <button
                 type="button"
                 className="btn btn-primary"
                 onClick={() => {
                   setFormError(null);
-                  setTreeId(selectableTrees.length === 1 ? selectableTrees[0].id : '');
+                  setTargetType('tree');
+                  const initialGarden = filterGardenId || (gardens.length === 1 ? gardens[0].id : '');
+                  setFormGardenId(initialGarden);
+                  const initialTrees = initialGarden ? trees.filter((tree) => tree.garden_id === initialGarden) : trees;
+                  setTreeId(initialTrees.length === 1 ? initialTrees[0].id : '');
                   setProductRows([
                     {
                       product_id: '',
@@ -322,7 +404,71 @@ export function ActivitiesPage({
           </div>
         </div>
 
-        {(filterGardenId || fromDate || toDate) && (
+        {isPetaniCareDashboard && (
+          <>
+            <div className="activity-kind-tabs" role="group" aria-label="Jenis aktivitas perawatan">
+              {(['watering', 'fertilization', 'pruning'] as const).map((kind) => (
+                <button
+                  key={kind}
+                  type="button"
+                  aria-pressed={selectedPetaniKind === kind}
+                  className={selectedPetaniKind === kind ? 'activity-kind-tab is-active' : 'activity-kind-tab'}
+                  onClick={() => setSelectedPetaniKind(kind)}
+                >
+                  {KIND_LABELS[kind]}
+                </button>
+              ))}
+            </div>
+            <section className="activity-filter-panel" aria-label="Filter riwayat aktivitas">
+              <div className="activity-filter-heading">
+                <div>
+                  <strong>Filter riwayat</strong>
+                  <span className="text-sm text-secondary">Persempit catatan berdasarkan kebun, sasaran, atau tanggal.</span>
+                </div>
+                {(filterGardenId || filterTargetType || fromDate || toDate || activitySearch) && (
+                  <button type="button" className="text-link-btn" onClick={() => {
+                    setFilterGardenId('');
+                    setFilterTargetType('');
+                    setFromDate('');
+                    setToDate('');
+                    setActivitySearch('');
+                  }}>Bersihkan filter</button>
+                )}
+              </div>
+              <div className="activity-filter-grid">
+                <label className="field">
+                  <span className="field-label">Kebun</span>
+                  <select className="field-input" value={filterGardenId} onChange={(e) => setFilterGardenId(e.target.value)}>
+                    <option value="">Semua kebun</option>
+                    {gardens.map((garden) => <option key={garden.id} value={garden.id}>{garden.name}</option>)}
+                  </select>
+                </label>
+                <label className="field">
+                  <span className="field-label">Dicatat untuk</span>
+                  <select className="field-input" value={filterTargetType} onChange={(e) => setFilterTargetType(e.target.value)}>
+                    <option value="">Pohon dan kebun</option>
+                    <option value="tree">Per pohon</option>
+                    <option value="garden">Per kebun</option>
+                  </select>
+                </label>
+                <label className="field">
+                  <span className="field-label">Dari tanggal</span>
+                  <input type="date" className="field-input" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
+                </label>
+                <label className="field">
+                  <span className="field-label">Sampai tanggal</span>
+                  <input type="date" className="field-input" value={toDate} onChange={(e) => setToDate(e.target.value)} />
+                </label>
+                <label className="field activity-filter-search">
+                  <span className="field-label">Cari kebun atau pohon</span>
+                  <input type="search" className="field-input" value={activitySearch} onChange={(e) => setActivitySearch(e.target.value)} placeholder="Nama kebun, kode, atau nama pohon" />
+                </label>
+              </div>
+            </section>
+          </>
+        )}
+
+        {!isPetaniCareDashboard && (filterGardenId || fromDate || toDate) && (
           <div className="active-chips-row">
             <button
               type="button"
@@ -387,6 +533,13 @@ export function ActivitiesPage({
           </div>
         )}
 
+        <div className="activity-history-heading">
+          <div>
+            <h2 className="panel-heading">Riwayat {KIND_LABELS[activeKind]}</h2>
+            <span className="text-sm text-secondary">{formatNumberId(pagination.total)} catatan</span>
+          </div>
+        </div>
+
         {loading ? (
           <p className="text-body text-secondary" style={{ marginTop: 20 }}>
             Memuat riwayat {KIND_LABELS[activeKind].toLowerCase()}…
@@ -394,7 +547,11 @@ export function ActivitiesPage({
         ) : items.length === 0 ? (
           <div className="empty-state" style={{ marginTop: 20 }}>
             <strong>Belum ada catatan {KIND_LABELS[activeKind].toLowerCase()}</strong>
-            <p>Catatan baru yang ditambahkan akan muncul secara kronologis di sini.</p>
+            <p>
+              {filterGardenId || filterTargetType || fromDate || toDate || appliedActivitySearch
+                ? 'Coba ubah atau bersihkan filter untuk melihat catatan lainnya.'
+                : 'Catatan baru yang ditambahkan akan muncul secara kronologis di sini.'}
+            </p>
           </div>
         ) : (
           <div
@@ -408,7 +565,7 @@ export function ActivitiesPage({
               <thead>
                 <tr>
                   <th scope="col">Tanggal</th>
-                  <th scope="col">Pohon &amp; Kebun</th>
+                  <th scope="col">{isPetaniCareDashboard ? 'Sasaran Perawatan' : 'Pohon & Kebun'}</th>
                   <th scope="col">Rincian Kegiatan</th>
                   <th scope="col">Petugas</th>
                   <th scope="col">Catatan</th>
@@ -418,9 +575,13 @@ export function ActivitiesPage({
                 {items.map((rec) => {
                   const recDate =
                     rec.activity_date || rec.flowering_date || rec.observation_date;
-                  const gardenName = rec.tree?.garden_name || rec.tree?.garden?.name;
+                  const gardenName = rec.garden?.name || rec.tree?.garden_name || rec.tree?.garden?.name;
                   let detailText = '-';
-                  if (activeKind === 'fertilization') {
+                  if (activeKind === 'watering') {
+                    detailText = `${rec.method || 'Penyiraman'}${rec.amount != null ? ` • ${formatDecimalId(rec.amount)} ${rec.unit || 'liter'}` : ''}`;
+                  } else if (activeKind === 'pruning') {
+                    detailText = rec.method || 'Pruning';
+                  } else if (activeKind === 'fertilization') {
                     const itemsText = (rec.items ?? [])
                       .map(
                         (i) =>
@@ -458,9 +619,10 @@ export function ActivitiesPage({
                     <tr key={rec.id}>
                       <td>{recDate ? formatDateId(recDate) : '-'}</td>
                       <td>
-                        <strong>{rec.tree?.tree_name || rec.tree?.tree_code || '-'}</strong>
-                        {gardenName && (
-                          <div className="text-sm text-secondary">{gardenName}</div>
+                        {rec.target_type === 'garden' ? (
+                          <><strong>{gardenName || 'Kebun'}</strong><div className="text-sm text-secondary">Per kebun</div></>
+                        ) : (
+                          <><strong>{rec.tree?.tree_name || rec.tree?.tree_code || '-'}</strong><div className="text-sm text-secondary">{gardenName ? `${gardenName} · Per pohon` : 'Per pohon'}</div></>
                         )}
                       </td>
                       <td>{detailText}</td>
@@ -471,6 +633,15 @@ export function ActivitiesPage({
                 })}
               </tbody>
             </table>
+          </div>
+        )}
+        {!loading && pagination.last_page > 1 && (
+          <div className="pagination-bar">
+            <span className="text-sm text-secondary">Halaman {pagination.current_page} dari {pagination.last_page}</span>
+            <div className="row-actions">
+              <button type="button" className="btn btn-secondary" disabled={page <= 1} onClick={() => setPage((current) => Math.max(1, current - 1))}>Sebelumnya</button>
+              <button type="button" className="btn btn-secondary" disabled={page >= pagination.last_page} onClick={() => setPage((current) => Math.min(pagination.last_page, current + 1))}>Berikutnya</button>
+            </div>
           </div>
         )}
       </section>
@@ -494,44 +665,87 @@ export function ActivitiesPage({
           </div>
         )}
         <form onSubmit={handleSubmit} className="auth-form">
-          <div className="form-grid-2">
-            <div className="field">
-              <div className="field-label-row">
-                <label htmlFor="ac-tree" className="field-label">
-                  Pohon Target
+          {isPetaniCareDashboard ? (
+            <>
+              <fieldset className="activity-target-fieldset">
+                <legend className="field-label">Aktivitas dicatat untuk</legend>
+                <div className="activity-target-options">
+                  <label className={targetType === 'tree' ? 'activity-target-option is-active' : 'activity-target-option'}>
+                    <input type="radio" name="activity-target-type" value="tree" checked={targetType === 'tree'} onChange={() => {
+                      setTargetType('tree');
+                      const matchingTrees = formGardenId ? trees.filter((tree) => tree.garden_id === formGardenId) : [];
+                      setTreeId(matchingTrees.length === 1 ? matchingTrees[0].id : '');
+                    }} />
+                    <span><strong>Per pohon</strong><small>Pilih satu pohon di dalam kebun.</small></span>
+                  </label>
+                  <label className={targetType === 'garden' ? 'activity-target-option is-active' : 'activity-target-option'}>
+                    <input type="radio" name="activity-target-type" value="garden" checked={targetType === 'garden'} onChange={() => { setTargetType('garden'); setTreeId(''); }} />
+                    <span><strong>Per kebun</strong><small>Catatan berlaku untuk kebun yang dipilih.</small></span>
+                  </label>
+                </div>
+              </fieldset>
+              <div className="form-grid-2">
+                <label className="field">
+                  <span className="field-label-row"><span className="field-label">Kebun</span><span className="field-required">Wajib</span></span>
+                  <select className="field-input" value={formGardenId} required onChange={(e) => { setFormGardenId(e.target.value); setTreeId(''); }}>
+                    <option value="">Pilih kebun</option>
+                    {gardens.map((garden) => <option key={garden.id} value={garden.id}>{garden.name}</option>)}
+                  </select>
                 </label>
-                <span className="field-required">Wajib</span>
+                {targetType === 'tree' && (
+                  <label className="field">
+                    <span className="field-label-row"><span className="field-label">Pohon</span><span className="field-required">Wajib</span></span>
+                    <select className="field-input" value={treeId} required disabled={!formGardenId} onChange={(e) => setTreeId(e.target.value)}>
+                      <option value="">{formGardenId ? 'Pilih pohon' : 'Pilih kebun dahulu'}</option>
+                      {selectableTrees.map((tree) => <option key={tree.id} value={tree.id}>{tree.tree_name || tree.tree_identity_number || tree.tree_code}</option>)}
+                    </select>
+                  </label>
+                )}
+                <label className="field">
+                  <span className="field-label-row"><span className="field-label">Tanggal kegiatan</span><span className="field-required">Wajib</span></span>
+                  <input type="date" className="field-input" value={date} required onChange={(e) => setDate(e.target.value)} />
+                </label>
               </div>
-              <select
-                id="ac-tree"
-                className="field-input"
-                value={treeId}
-                onChange={(e) => setTreeId(e.target.value)}
-              >
-                <option value="">-- Pilih pohon --</option>
-                {selectableTrees.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.tree_name || t.tree_code} {t.garden?.name ? `— ${t.garden.name}` : ''}
-                  </option>
-                ))}
+            </>
+          ) : (
+            <div className="form-grid-2">
+              <div className="field">
+                <div className="field-label-row"><label htmlFor="ac-tree" className="field-label">Pohon Target</label><span className="field-required">Wajib</span></div>
+                <select id="ac-tree" className="field-input" value={treeId} onChange={(e) => setTreeId(e.target.value)}>
+                  <option value="">-- Pilih pohon --</option>
+                  {selectableTrees.map((tree) => <option key={tree.id} value={tree.id}>{tree.tree_name || tree.tree_code} {tree.garden?.name ? `— ${tree.garden.name}` : ''}</option>)}
+                </select>
+              </div>
+              <div className="field">
+                <div className="field-label-row"><label htmlFor="ac-date" className="field-label">Tanggal Kegiatan</label><span className="field-required">Wajib</span></div>
+                <input id="ac-date" type="date" className="field-input" value={date} onChange={(e) => setDate(e.target.value)} />
+              </div>
+            </div>
+          )}
+
+          {isPetaniCareDashboard && activeKind === 'watering' && (
+            <div className="form-grid-2">
+              <label className="field">
+                <span className="field-label">Metode penyiraman</span>
+                <select className="field-input" value={wateringMethod} onChange={(e) => setWateringMethod(e.target.value)}>
+                  <option value="manual">Manual</option><option value="drip">Irigasi tetes</option><option value="sprinkler">Sprinkler</option><option value="other">Lainnya</option>
+                </select>
+              </label>
+              <label className="field">
+                <span className="field-label">Volume air (opsional)</span>
+                <span className="activity-amount-input"><input type="number" min="0.001" step="0.001" className="field-input" value={wateringAmount} onChange={(e) => setWateringAmount(e.target.value)} placeholder="Contoh: 20" /><span>liter</span></span>
+              </label>
+            </div>
+          )}
+
+          {isPetaniCareDashboard && activeKind === 'pruning' && (
+            <label className="field">
+              <span className="field-label">Jenis pruning</span>
+              <select className="field-input" value={pruningMethod} onChange={(e) => setPruningMethod(e.target.value)}>
+                <option value="sanitasi">Pemangkasan sanitasi</option><option value="bentuk">Pemangkasan bentuk</option><option value="produksi">Pemangkasan produksi</option><option value="lainnya">Lainnya</option>
               </select>
-            </div>
-            <div className="field">
-              <div className="field-label-row">
-                <label htmlFor="ac-date" className="field-label">
-                  Tanggal Kegiatan
-                </label>
-                <span className="field-required">Wajib</span>
-              </div>
-              <input
-                id="ac-date"
-                type="date"
-                className="field-input"
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-              />
-            </div>
-          </div>
+            </label>
+          )}
 
           {activeKind === 'fertilization' && (
             <div className="field">

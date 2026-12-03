@@ -82,7 +82,7 @@ function formatDateTimeId(iso: string | null | undefined): string {
  * - "Lanjutkan kebun terakhir" (max 1 card, hidden when no valid history).
  * - "Perlu dilengkapi" (ONLY from verified loaded incomplete garden/tree data; never from API errors).
  * - "Aktivitas terbaru" lintas kebun (date, type, origin garden; opens in garden context).
- * - "Kebun Saya" using shared clickable PetaniGardenCard (nama kebun + Desa · Blok only).
+ * - "Kebun" using shared clickable PetaniGardenCard (no garden number, area or tree population).
  * - No global weather; honest personal sync status gated strictly by backend `sync.access`.
  */
 export function PetaniDashboardView({ onNavigate }: PetaniDashboardViewProps) {
@@ -150,29 +150,63 @@ export function PetaniDashboardView({ onNavigate }: PetaniDashboardViewProps) {
       setActivitiesError(null);
 
       try {
-        const settled = await Promise.allSettled(
-          ACTIVITY_KINDS.map((kind) =>
+        const [careSettled, ...legacySettled] = await Promise.allSettled([
+          apiClient.careActivities({ per_page: 5 }, signal).then((res) => res?.items ?? []),
+          ...ACTIVITY_KINDS.map((kind) =>
             apiClient
               .activities(kind, { per_page: 5 }, signal)
               .then((res) => ({ kind, items: res?.items ?? [] })),
           ),
-        );
+        ]);
         if (signal?.aborted) return;
 
-        const fulfilled = settled.filter(
+        const careOk = careSettled.status === 'fulfilled';
+        const fulfilled = legacySettled.filter(
           (
             r,
           ): r is PromiseFulfilledResult<{ kind: ActivityKind; items: ActivityRecordItem[] }> =>
             r.status === 'fulfilled',
         );
 
-        if (fulfilled.length === 0) {
+        if (!careOk && fulfilled.length === 0) {
           setRecentActivities([]);
           setActivitiesError('Aktivitas terbaru belum dapat dimuat.');
           return;
         }
 
         const merged: RecentActivityEntry[] = [];
+        const careTypeLabels: Record<string, string> = {
+          watering: 'Penyiraman',
+          fertilization: 'Pemupukan',
+          pruning: 'Pruning',
+        };
+        if (careOk) {
+          for (const item of careSettled.value) {
+            const rawDate = item.activity_date || null;
+            const parsedTime = rawDate ? Date.parse(rawDate) : 0;
+            const gId = item.garden_id ?? item.garden?.id ?? item.tree?.garden_id ?? null;
+            const gName =
+              item.garden?.name ||
+              item.tree?.garden_name ||
+              (gId ? gardenLookup.get(gId) : null) ||
+              'Kebun';
+
+            merged.push({
+              key: `care-${item.id}`,
+              kindLabel: careTypeLabels[item.activity_type ?? ''] ?? 'Perawatan',
+              date: rawDate,
+              sortTime: Number.isFinite(parsedTime) ? parsedTime : 0,
+              gardenId: gId,
+              gardenName: gName,
+              treeId: item.tree_id ?? '',
+              treeLabel:
+                item.target_type === 'garden'
+                  ? 'Per kebun'
+                  : item.tree?.tree_name || item.tree?.tree_code || null,
+            });
+          }
+        }
+
         for (const { value } of fulfilled) {
           for (const item of value.items) {
             const rawDate = item.activity_date || item.flowering_date || item.observation_date || null;
@@ -191,7 +225,7 @@ export function PetaniDashboardView({ onNavigate }: PetaniDashboardViewProps) {
               sortTime: Number.isFinite(parsedTime) ? parsedTime : 0,
               gardenId: gId,
               gardenName: gName,
-              treeId: item.tree_id,
+              treeId: item.tree_id ?? '',
               treeLabel: item.tree?.tree_name || item.tree?.tree_code || null,
             });
           }
@@ -476,7 +510,7 @@ export function PetaniDashboardView({ onNavigate }: PetaniDashboardViewProps) {
         </section>
       )}
 
-      {/* Kebun — Kartu seragam (hanya nama kebun & Desa · Blok), klik kartu buka Dashboard Kebun */}
+      {/* Kebun — Kartu seragam, klik kartu membuka Dashboard Kebun */}
       <section className="card" aria-labelledby="petani-gardens-heading">
         <div className="page-header-row">
           <div>
@@ -552,10 +586,27 @@ export function PetaniDashboardView({ onNavigate }: PetaniDashboardViewProps) {
 
       {/* Perlu dilengkapi — hanya tampil bila ada data kebun/pohon terverifikasi belum lengkap */}
       {!loading && incompleteReminders.length > 0 && (
-        <section className="card" aria-labelledby="petani-reminders-heading">
-          <h2 id="petani-reminders-heading" className="panel-heading" style={{ margin: 0 }}>
-            Perlu dilengkapi
-          </h2>
+        <section
+          className="card petani-reminder-section"
+          aria-labelledby="petani-reminders-heading"
+        >
+          <div className="petani-reminder-heading-row">
+            <div className="petani-reminder-title-group">
+              <span className="petani-reminder-alert-icon" aria-hidden="true">
+                !
+              </span>
+              <h2 id="petani-reminders-heading" className="panel-heading" style={{ margin: 0 }}>
+                Perlu dilengkapi
+              </h2>
+            </div>
+            <span className="status-badge status-badge--warning">Perlu tindakan</span>
+            <span
+              className="petani-reminder-count"
+              aria-label={`${incompleteReminders.length} data perlu dilengkapi`}
+            >
+              {formatNumberId(incompleteReminders.length)} item
+            </span>
+          </div>
           <p className="text-sm text-secondary" style={{ marginTop: 4 }}>
             Data kebun atau pohon berikut masih dapat dilengkapi.
           </p>

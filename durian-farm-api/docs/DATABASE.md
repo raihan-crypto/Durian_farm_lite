@@ -50,22 +50,24 @@
 23. `spraying_items`
 24. `flowering_records`
 25. `fruit_development_records`
+26. `care_activities` (penyiraman, pemupukan, pruning Web Petani)
+27. `care_activity_items` (produk dan dosis untuk pemupukan pada catatan perawatan)
 
 ### Panen
-26. `harvest_seasons`
-27. `harvest_sessions`
-28. `harvest_records`
-29. `harvest_details`
+28. `harvest_seasons`
+29. `harvest_sessions`
+30. `harvest_records`
+31. `harvest_details`
 
 ### Cuaca, IoT, QR, foto, audit, sinkronisasi
-30. `weather_records`
-31. `monitoring_areas`
-32. `iot_devices`
-33. `iot_telemetry`
-34. `tree_qr_codes`
-35. `activity_photos`
-36. `audit_logs`
-37. `sync_logs`
+32. `weather_records`
+33. `monitoring_areas`
+34. `iot_devices`
+35. `iot_telemetry`
+36. `tree_qr_codes`
+37. `activity_photos`
+38. `audit_logs`
+39. `sync_logs`
 
 ## 3. Relasi Konseptual
 

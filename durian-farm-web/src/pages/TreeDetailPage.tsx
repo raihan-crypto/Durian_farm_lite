@@ -23,7 +23,9 @@ interface TreeDetailPageProps {
 
 const TIMELINE_LABELS: Record<string, string> = {
   measurement: 'Pengukuran',
+  watering: 'Penyiraman',
   fertilization: 'Pemupukan',
+  pruning: 'Pruning',
   spraying: 'Penyemprotan',
   flowering: 'Pembungaan',
   fruit_development: 'Perkembangan Buah',

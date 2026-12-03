@@ -104,16 +104,23 @@ Gunakan ringkasan yang mudah dipindai. Hindari pengulangan angka, kartu bersaran
 
 ### 3.4 Catatan Kebun dan Panen
 
-- **Catatan Kebun** adalah satu tujuan. Saat membuat catatan, Petani memilih Pemupukan, Penyemprotan, Pembungaan, atau Perkembangan buah; form berubah sesuai jenis.
+- **Aktivitas/Perawatan** adalah satu tujuan untuk histori penyiraman, pemupukan, dan pruning. Catatan dapat ditujukan per pohon atau per kebun.
+- Gunakan tab jenis perawatan, lalu form singkat yang menampilkan field sesuai jenis. Sasaran per pohon meminta kebun dan pohon; sasaran per kebun meminta kebun saja. Jangan membuat catatan satu-per-pohon secara otomatis saat sasaran kebun dipilih.
+- Penyiraman memiliki metode dan volume opsional; pemupukan memiliki metode, beberapa produk, dan dosis; pruning memiliki jenis pruning dan catatan. Jenis penyemprotan, pembungaan, dan perkembangan buah yang sudah ada tetap tersedia pada ruang kerja terkait.
 - Produk dipilih di dalam form pemupukan/penyemprotan, tanpa menu master produk Petani.
-- Histori menampilkan tanggal, jenis catatan, kebun/pohon terkait, status, dan foto bila tersedia.
+- Panel filter memisahkan filter kebun, sasaran, tanggal mulai/akhir, dan pencarian; jenis aktivitas diwakili tab aktif. Sediakan reset filter, validasi rentang tanggal, empty/error/loading state, dan pagination.
+- Histori menampilkan tanggal, jenis perawatan, sasaran, kebun/pohon terkait, pencatat, serta rincian dan catatan.
 - **Panen** memuat sesi, catatan hasil per pohon, dan laporan dalam konteks kebun aktif.
 
 ### 3.5 Dashboard Pohon Petani
 
 - Merangkum seluruh pohon dalam scope akun Petani, bukan satu pohon atau hanya kebun yang sedang aktif.
-- Tampilkan jumlah pohon dan daftar kartu pohon yang dapat dibuka.
+- Tampilkan kartu ringkasan jumlah seluruh pohon, pohon Aktif, pohon Perlu dipantau (Sakit + Dipantau), dan Data tanam belum lengkap. Angka berasal dari agregat seluruh scope akun, bukan item pada halaman paginasi.
+- Tampilkan bagian **Pohon perlu diperhatikan** untuk pohon Sakit/Dipantau dan pohon tanpa tanggal tanam maupun umur tanam. Setiap item menampilkan identitas pohon, nama kebun, dan status/alasan.
+- Sediakan pencarian serta filter kebun, varietas, status, dan data tanam belum lengkap; filter daftar tidak mengubah nilai ringkasan agregat.
+- Tampilkan daftar kartu pohon yang dapat dibuka.
 - Kartu pohon menampilkan kode pohon, nama kebun asal, varietas, status, serta umur/tanggal tanam jika tersedia. Nama kebun wajib terlihat.
+- Jika tanggal tanam dan umur tanam sama-sama tidak tersedia, kartu menampilkan badge **Data tanam belum lengkap** dengan tautan langsung ke detail pohon.
 - Detail pohon memuat identitas tetap, pengukuran & riwayat, QR sesuai izin, serta riwayat pemupukan/perawatan dan panen untuk pohon itu.
 - Dari Dashboard Kebun, shortcut Pohon tetap membatasi daftar pada kebun aktif; dashboard lintas kebun tidak boleh menghilangkan label kebun asal.
 
@@ -213,6 +220,7 @@ Gunakan ringkasan yang mudah dipindai. Hindari pengulangan angka, kartu bersaran
 - Memilih kebun membuka Dashboard Kebun dan identitas kebun aktif selalu terlihat.
 - Dashboard Kebun memuat Ringkasan & Cuaca, Info Kebun, Pohon, Catatan Kebun, dan Panen.
 - Dashboard Pohon merangkum seluruh pohon Petani; kartu pohon selalu menampilkan kebun asal.
+- Ringkasan Pohon memakai agregat seluruh scope, dengan bagian Perlu diperhatikan dan filter Data tanam belum lengkap.
 - Form tambah pohon hanya meminta kebun dan varietas; kode dibuat otomatis dan data penanaman dilengkapi kemudian.
 - Pohon, pengukuran, QR, catatan, dan panen hanya berisi data kebun aktif dan scope akun.
 - Detail pohon menunjukkan kebun asal, pengukuran/riwayat, serta QR sesuai permission.
@@ -275,13 +283,15 @@ Gunakan ringkasan yang mudah dipindai. Hindari pengulangan angka, kartu bersaran
 
 Gunakan chip netral dan warna teks/indikator yang tidak berlebihan. Label teks selalu tampil agar warna bukan satu-satunya sumber informasi.
 
-### 12.5 Pemupukan, penyemprotan, pembungaan, dan perkembangan buah
+### 12.5 Aktivitas/Perawatan Petani
 
-- Semua jenis aktivitas berada di bawah satu tujuan **Catatan Kebun** pada Dashboard Kebun.
-- Saat menambah catatan, Petani memilih **Pemupukan**, **Penyemprotan**, **Pembungaan**, atau **Perkembangan buah**. Jenis yang dipilih menentukan field form dan validasinya.
-- Riwayat mencantumkan jenis catatan dengan label yang jelas dan tetap terikat pada kebun aktif; catatan pohon juga menunjukkan pohon terkait.
-- Pemupukan dan penyemprotan dapat meminta produk, dosis, waktu, dan catatan sesuai kontrak fitur yang tersedia. Jangan meminta data yang tidak diwajibkan oleh kontrak.
-- Aksi **Tambah catatan** berada pada halaman Catatan Kebun, bukan empat item global yang memenuhi sidebar.
+- Ruang kerja `/activities` Petani menampilkan tiga jenis utama: **Penyiraman**, **Pemupukan**, dan **Pruning**.
+- Sasaran pencatatan dapat dipilih sebagai **Per pohon** atau **Per kebun**. Pastikan pilihan sasaran terlihat sebelum form rinci dan disertakan pada item histori.
+- Per pohon: pilih kebun, lalu satu pohon dari kebun tersebut. Per kebun: simpan satu catatan dengan `garden_id`, tanpa membuat catatan tiruan pada setiap pohon.
+- Tampilkan form kontekstual: penyiraman (metode, volume opsional); pemupukan (metode, produk, dosis); pruning (jenis pruning); setiap form memiliki tanggal dan catatan.
+- Gunakan panel filter yang rapi untuk kebun, sasaran, rentang tanggal, dan pencarian pohon/kebun. Jenis mengikuti tab; filter memiliki tombol reset dan pagination.
+- Histori dan detail pohon tetap menunjukkan hubungan perawatan, pohon, dan kebun secara jelas.
+- Jenis penyemprotan, pembungaan, dan perkembangan buah tetap tersedia; perubahan ini tidak menghapus endpoint maupun histori lama.
 
 ### 12.6 Panen
 

@@ -4,10 +4,11 @@ import { useAuth } from '../auth/AuthContext';
 import { AddGardenWizardModal } from '../components/AddGardenWizardModal';
 import { AdminLayout } from '../components/AdminLayout';
 import { ModalDialog } from '../components/ModalDialog';
-import { PetaniGardenCard } from '../components/PetaniSharedCards';
+import { PetaniGardenCard, PetaniSummaryCards } from '../components/PetaniSharedCards';
 import { ROUTES } from '../router';
 import type {
   GardenItem,
+  DashboardSummary,
   PaginationMeta,
   RegistrationBlockOption,
   RegistrationVillageOption,
@@ -32,6 +33,9 @@ export function GardensPage({ onNavigate }: GardensPageProps) {
   const editNameRef = useRef<HTMLInputElement>(null);
 
   const [items, setItems] = useState<GardenItem[]>([]);
+  const [dashboardSummary, setDashboardSummary] = useState<DashboardSummary | null>(null);
+  const [dashboardSummaryLoading, setDashboardSummaryLoading] = useState(true);
+  const [dashboardSummaryError, setDashboardSummaryError] = useState(false);
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
   const [villages, setVillages] = useState<RegistrationVillageOption[]>([]);
   const [blocks, setBlocks] = useState<RegistrationBlockOption[]>([]);
@@ -56,6 +60,39 @@ export function GardensPage({ onNavigate }: GardensPageProps) {
 
   // Simplified Create Garden modal
   const [showCreateWizard, setShowCreateWizard] = useState(false);
+
+  useEffect(() => {
+    if (!isOwnerRole) {
+      setDashboardSummaryLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    setDashboardSummaryLoading(true);
+    setDashboardSummaryError(false);
+
+    void apiClient
+      .dashboardSummary({ signal: controller.signal })
+      .then((summary) => {
+        if (!controller.signal.aborted) {
+          setDashboardSummary(summary);
+        }
+      })
+      .catch((err) => {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        if (!controller.signal.aborted) {
+          setDashboardSummary(null);
+          setDashboardSummaryError(true);
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setDashboardSummaryLoading(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [isOwnerRole]);
 
   // Edit / Pelengkapan Data modal (Desa -> Blok -> Kebun, Luas m², Patokan/Deskripsi; tanpa koordinat)
   const [editing, setEditing] = useState<GardenItem | null>(null);
@@ -282,16 +319,46 @@ export function GardensPage({ onNavigate }: GardensPageProps) {
     }
   }
 
+  const dashboardGardenCount = dashboardSummary?.territory?.gardens_count;
+  const dashboardHarvestKg =
+    dashboardSummary?.harvest_totals?.total_weight_kg ?? dashboardSummary?.harvest?.total_weight_kg ?? null;
+  const dashboardHarvestFruitCount =
+    dashboardSummary?.harvest_totals?.total_fruits ?? dashboardSummary?.harvest?.total_fruits ?? null;
+
   return (
     <AdminLayout
       activePage="gardens"
       breadcrumbTitle="Kebun"
       onNavigate={onNavigate}
     >
+      {isOwnerRole && (
+        <>
+          <PetaniSummaryCards
+            gardensValue={
+              dashboardGardenCount != null
+                ? `${formatNumberId(dashboardGardenCount)} kebun`
+                : 'Belum tersedia'
+            }
+            totalAreaM2={dashboardSummary?.territory?.total_area_m2 ?? null}
+            treesCount={dashboardSummary?.territory?.trees_count ?? null}
+            harvestWeightKg={dashboardHarvestKg}
+            harvestFruitCount={dashboardHarvestFruitCount}
+            revenueIdr={null}
+            loading={dashboardSummaryLoading}
+            ariaLabel="Ringkasan seluruh kebun Petani"
+          />
+          {dashboardSummaryError && (
+            <div className="alert-box alert-box--info" role="status" style={{ marginTop: 12 }}>
+              Ringkasan belum dapat dimuat. Daftar kebun tetap bisa digunakan.
+            </div>
+          )}
+        </>
+      )}
+
       <section className="card">
         <div className="page-header-row">
           <div>
-            <h1 className="page-title">{isOwnerRole ? 'Kebun Saya' : 'Daftar Kebun Durian'}</h1>
+            <h1 className="page-title">{isOwnerRole ? 'Kebun' : 'Daftar Kebun Durian'}</h1>
             <p className="text-body text-secondary">
               {loading && hasLoadedOnce
                 ? 'Memperbarui daftar kebun…'
@@ -490,8 +557,8 @@ export function GardensPage({ onNavigate }: GardensPageProps) {
         ) : (
           isOwnerRole ? (
             <>
-              {/* Kartu Kebun Petani — komponen sama persis dengan Dashboard Petani (nama + Desa · Blok, tanpa tombol Edit/Hapus) */}
-              <div className="petani-garden-grid" style={{ marginTop: 20 }}>
+              {/* Kartu Kebun Petani — persegi, dapat dibuka seluruhnya, tanpa Edit/Hapus */}
+              <div className="petani-garden-grid petani-garden-grid--square" style={{ marginTop: 20 }}>
                 {items.map((item) => (
                   <PetaniGardenCard
                     key={item.id}

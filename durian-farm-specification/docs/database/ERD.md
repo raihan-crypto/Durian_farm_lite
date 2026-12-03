@@ -51,6 +51,11 @@ erDiagram
     trees ||--o{ flowering_records : "tree_id"
     trees ||--o{ fruit_development_records : "tree_id"
 
+    gardens ||--o{ care_activities : "garden_id"
+    trees o|--o{ care_activities : "tree_id (optional target)"
+    care_activities ||--o{ care_activity_items : "care_activity_id"
+    agricultural_products ||--o{ care_activity_items : "product_id"
+
     gardens ||--o{ harvest_seasons : "garden_id"
     harvest_seasons ||--o{ harvest_sessions : "(season_id, garden_id)"
     gardens ||--o{ harvest_sessions : "garden_id"

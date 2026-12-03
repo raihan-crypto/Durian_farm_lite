@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\TreeRequest;
 use App\Http\Resources\Api\V1\TreeMeasurementResource;
 use App\Http\Resources\Api\V1\TreeResource;
+use App\Models\CareActivity;
 use App\Models\FertilizationRecord;
 use App\Models\FloweringRecord;
 use App\Models\FruitDevelopmentRecord;
@@ -78,6 +79,11 @@ class TreeController extends Controller
 
         if ($request->filled('status')) {
             $query->where('trees.status', $request->string('status')->toString());
+        }
+
+        if ($request->boolean('missing_planting_data')) {
+            $query->whereNull('trees.planted_at')
+                ->whereNull('trees.planting_age_months');
         }
 
         if ($request->filled('search')) {
@@ -312,6 +318,10 @@ class TreeController extends Controller
             ? $tree->fruitDevelopmentRecords()->reorder('observation_date', $sortDir)->with(['recorder', 'photos'])->limit($limit)->get()
             : collect();
 
+        $careActivities = $include('care_activities')
+            ? $tree->careActivities()->reorder('activity_date', $sortDir)->with(['recorder', 'items.product'])->limit($limit)->get()
+            : collect();
+
         $harvests = $include('harvests')
             ? HarvestRecord::query()
                 ->select('harvest_records.*')
@@ -417,6 +427,17 @@ class TreeController extends Controller
                 'occurred_at' => $fr->observation_date?->startOfDay()->toISOString(),
                 'summary' => 'Perkembangan buah'.($fr->development_stage ? " ({$fr->development_stage})" : ''),
             ]))
+            ->merge($careActivities->map(fn (CareActivity $activity) => [
+                'type' => $activity->activity_type,
+                'id' => $activity->id,
+                'occurred_at' => $activity->activity_date?->toISOString(),
+                'summary' => match ($activity->activity_type) {
+                    'watering' => 'Penyiraman'.($activity->amount ? " ({$activity->amount} {$activity->unit})" : ''),
+                    'fertilization' => 'Pemupukan',
+                    'pruning' => 'Pruning'.($activity->method ? " ({$activity->method})" : ''),
+                    default => 'Aktivitas perawatan',
+                },
+            ]))
             ->merge($harvests->map(fn ($h) => [
                 'type' => 'harvest',
                 'id' => $h->id,
@@ -443,6 +464,21 @@ class TreeController extends Controller
             'sprayings' => $sprayingItems,
             'flowerings' => $floweringItems,
             'fruit_developments' => $fruitItems,
+            'care_activities' => $careActivities->map(fn (CareActivity $activity) => [
+                'id' => $activity->id,
+                'activity_type' => $activity->activity_type,
+                'activity_date' => $activity->activity_date?->toISOString(),
+                'method' => $activity->method,
+                'amount' => $activity->amount !== null ? (float) $activity->amount : null,
+                'unit' => $activity->unit,
+                'notes' => $activity->notes,
+                'recorder' => $activity->recorder ? ['id' => $activity->recorder->id, 'name' => $activity->recorder->name] : null,
+                'items' => $activity->items->map(fn ($item) => [
+                    'product_name' => $item->product?->name,
+                    'quantity' => (float) $item->quantity,
+                    'unit' => $item->unit,
+                ])->values(),
+            ])->values(),
             'harvests' => $harvestItems,
             'timeline' => $timeline,
         ], 'Riwayat pohon berhasil dimuat');

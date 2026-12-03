@@ -73,7 +73,7 @@ Setelah kebun berhasil dibuat, tampilkan pesan sukses dengan satu tindakan utama
 
 Dashboard Petani dan halaman Kebun menampilkan daftar kebun dalam kartu dengan komponen yang sama. Kartu mempertahankan informasi kebun yang saat ini relevan, kecuali nomor kebun, luas, dan populasi pohon; seluruh kartu menjadi satu tombol penuh untuk membuka kebun tanpa tombol terpisah. Memilih kartu membuka **Dashboard Kebun**, bukan langsung mencampurkan data berbagai kebun. Dashboard Kebun memuat ringkasan sesuai kebun aktif, **Ringkasan & Cuaca**, **Info Kebun**, **Pohon**, **Catatan Kebun**, dan **Panen**. Detail kebun menampilkan informasi lengkap serta ringkasan pohon menurut umur, status, dan varietas. Informasi yang tidak tersedia atau belum tercatat ditampilkan sebagai **Belum tersedia**, bukan ditebak.
 
-Semua pohon, pengukuran, QR, catatan, dan panen pada layar ini menggunakan kebun aktif sebagai konteks. Detail Pohon memuat identitas pohon, **Pengukuran & riwayat**, dan QR sesuai izin. Catatan Kebun menyediakan pilihan **Pemupukan**, **Penyemprotan**, **Pembungaan**, atau **Perkembangan buah** dalam satu tujuan UI dengan form sesuai jenis. Panen memuat **Sesi & catatan panen** dan **Laporan**.
+Semua pohon, pengukuran, QR, catatan, dan panen pada layar ini menggunakan kebun aktif sebagai konteks. Detail Pohon memuat identitas pohon, **Pengukuran & riwayat**, dan QR sesuai izin. Aktivitas/Perawatan Petani menyediakan **Penyiraman**, **Pemupukan**, dan **Pruning** dengan sasaran per pohon/per kebun dan filter yang terkelompok. **Penyemprotan**, **Pembungaan**, dan **Perkembangan buah** yang telah ada tetap tersedia. Panen memuat **Sesi & catatan panen** dan **Laporan**.
 
 Cuaca hanya ditampilkan di Dashboard Kebun berdasarkan kebun yang sedang dibuka; Dashboard Petani global tidak menampilkan cuaca campuran. Kegagalan cuaca tidak boleh menyembunyikan informasi kebun atau menghalangi fitur lainnya.
 
@@ -109,7 +109,7 @@ Cuaca hanya ditampilkan di Dashboard Kebun berdasarkan kebun yang sedang dibuka;
 | `FR-GW-17` | Memilih kebun membuka Dashboard Kebun yang menampilkan Ringkasan & Cuaca, Info Kebun, Pohon, Catatan Kebun, dan Panen dalam konteks kebun aktif. |
 | `FR-GW-18` | Cuaca tampil di Dashboard Kebun untuk kebun yang dipilih dan tidak tampil sebagai panel global pada Dashboard Petani. |
 | `FR-GW-19` | Detail Pohon menyediakan Pengukuran & riwayat serta QR sesuai izin; kebun asal pohon terlihat jelas. |
-| `FR-GW-20` | Catatan Kebun menyatukan pilihan Pemupukan, Penyemprotan, Pembungaan, dan Perkembangan buah, dengan field/validasi sesuai jenis. |
+| `FR-GW-20` | Aktivitas/Perawatan Petani menyediakan Penyiraman, Pemupukan, dan Pruning dengan field sesuai jenis serta sasaran satu pohon atau satu kebun; jenis Penyemprotan, Pembungaan, dan Perkembangan buah yang sudah tersedia tetap dipertahankan. |
 | `FR-GW-21` | Panen dalam Dashboard Kebun menyediakan Sesi & catatan panen dan Laporan untuk kebun aktif. |
 | `FR-GW-22` | `sync.access` adalah permission target bagi Petani untuk sinkronisasi dalam scope akun/kebun; UI tidak mengklaim aktif sebelum backend memberikan izin dan kontrak sync tersedia. |
 | `FR-GW-23` | Form tambah kebun meminta nama terlebih dahulu, lalu Desa dan Blok; opsi Blok menampilkan nama blok tanpa kode. |

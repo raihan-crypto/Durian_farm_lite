@@ -298,6 +298,7 @@ export interface DashboardSummary {
     gardens_count?: number;
     total_area_m2?: number;
     trees_count?: number;
+    trees_missing_planting_data_count?: number;
   };
   actors?: {
     owners_count?: number;
@@ -340,6 +341,7 @@ export interface NormalizedDashboardSummary {
     blocks: number;
     gardens: number;
     trees: number;
+    treesMissingPlantingData: number;
   };
   actors: {
     owners: number;
@@ -380,6 +382,7 @@ export function normalizeDashboardSummary(raw: DashboardSummary | null | undefin
     blocks: Number(raw?.territory?.blocks_count ?? raw?.totals?.blocks ?? 0) || 0,
     gardens: Number(raw?.territory?.gardens_count ?? raw?.totals?.gardens ?? 0) || 0,
     trees: Number(raw?.territory?.trees_count ?? raw?.totals?.trees ?? 0) || 0,
+    treesMissingPlantingData: Number(raw?.territory?.trees_missing_planting_data_count ?? 0) || 0,
   };
 
   const actors = {
@@ -643,7 +646,7 @@ export interface BatchQrResponse {
 
 export interface TreeTimelineEntry {
   id: string;
-  type: 'measurement' | 'fertilization' | 'spraying' | 'flowering' | 'fruit_development' | 'harvest' | string;
+  type: 'measurement' | 'watering' | 'fertilization' | 'pruning' | 'spraying' | 'flowering' | 'fruit_development' | 'harvest' | string;
   occurred_at?: string | null;
   summary?: string | null;
 }
@@ -655,6 +658,7 @@ export interface TreeHistoryPayload {
   sprayings?: Array<Record<string, unknown>>;
   flowerings?: Array<Record<string, unknown>>;
   fruit_developments?: Array<Record<string, unknown>>;
+  care_activities?: Array<Record<string, unknown>>;
   harvests?: Array<Record<string, unknown>>;
 }
 
@@ -680,7 +684,11 @@ export interface AgriculturalProductItem {
 
 export interface ActivityRecordItem {
   id: string;
-  tree_id: string;
+  tree_id?: string | null;
+  garden_id?: string | null;
+  activity_type?: 'watering' | 'fertilization' | 'pruning' | string;
+  target_type?: 'tree' | 'garden';
+  garden?: { id: string; name: string } | null;
   tree?: {
     id: string;
     tree_code: string;
@@ -694,6 +702,8 @@ export interface ActivityRecordItem {
   flowering_date?: string | null;
   observation_date?: string | null;
   method?: string | null;
+  amount?: number | null;
+  unit?: string | null;
   method_label?: string | null;
   spraying_method?: string | null;
   flowering_status?: string | null;

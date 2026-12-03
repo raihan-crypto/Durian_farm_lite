@@ -147,7 +147,7 @@ function normalizeNote(kind: ActivityKind, item: ActivityRecordItem): GardenNote
     kind,
     kindLabel: NOTE_KIND_LABELS[kind],
     date,
-    treeId: item.tree_id,
+    treeId: item.tree_id ?? '',
     treeLabel: item.tree?.tree_name || item.tree?.tree_code || 'Pohon',
     summary,
     recorderName: item.recorder?.name ?? 'Petani',

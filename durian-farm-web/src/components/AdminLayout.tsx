@@ -323,7 +323,7 @@ export function WorkspaceShell({
         key: 'activities',
         matchKeys: ['garden-notes', 'act-fertilization', 'act-spraying', 'act-flowering-fruit'],
         label: 'Aktivitas/Perawatan',
-        path: activeGarden ? `${ROUTES.gardenDetail(activeGarden.id)}?tab=notes` : ROUTES.activities,
+        path: ROUTES.activities,
       });
     }
     if (hasPermission('harvest.view') || hasPermission('reports.view')) {

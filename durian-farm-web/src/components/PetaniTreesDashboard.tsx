@@ -2,7 +2,15 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { apiClient, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { ROUTES } from '../router';
-import type { DurianVarietyItem, GardenItem, PaginationMeta, TreeItem } from '../types/api';
+import {
+  normalizeDashboardSummary,
+  type DashboardSummary,
+  type DurianVarietyItem,
+  type GardenItem,
+  type NormalizedDashboardSummary,
+  type PaginationMeta,
+  type TreeItem,
+} from '../types/api';
 import { formatDateId, formatNumberId } from '../utils/format';
 import { AdminLayout } from './AdminLayout';
 import { ModalDialog } from './ModalDialog';
@@ -41,6 +49,11 @@ export function PetaniTreesDashboard({ onNavigate }: PetaniTreesDashboardProps) 
   const [items, setItems] = useState<TreeItem[]>([]);
   const [gardens, setGardens] = useState<GardenItem[]>([]);
   const [varieties, setVarieties] = useState<DurianVarietyItem[]>([]);
+  const [dashboardSummary, setDashboardSummary] = useState<NormalizedDashboardSummary | null>(null);
+  const [dashboardSummaryLoading, setDashboardSummaryLoading] = useState(true);
+  const [attentionTrees, setAttentionTrees] = useState<TreeItem[]>([]);
+  const [attentionLoading, setAttentionLoading] = useState(true);
+  const [missingPlantingDataOnly, setMissingPlantingDataOnly] = useState(false);
   const [pagination, setPagination] = useState<PaginationMeta>({
     current_page: 1,
     last_page: 1,
@@ -51,6 +64,7 @@ export function PetaniTreesDashboard({ onNavigate }: PetaniTreesDashboardProps) 
   const [search, setSearch] = useState('');
   const [appliedSearch, setAppliedSearch] = useState('');
   const [filterGardenId, setFilterGardenId] = useState('');
+  const [filterVarietyId, setFilterVarietyId] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
@@ -77,16 +91,46 @@ export function PetaniTreesDashboard({ onNavigate }: PetaniTreesDashboardProps) 
     Promise.all([
       apiClient.gardens({ per_page: 100 }, controller.signal).catch(() => null),
       apiClient.treeVarietyOptions(controller.signal).catch(() => null),
-    ]).then(([gRes, vRes]) => {
+      apiClient.dashboardSummary({ signal: controller.signal }).catch(() => null),
+    ]).then(([gRes, vRes, summaryRes]) => {
       if (!controller.signal.aborted) {
         const gList = gRes?.items ?? [];
         setGardens(gList);
         setVarieties(vRes?.items ?? []);
+        setDashboardSummary(
+          summaryRes ? normalizeDashboardSummary(summaryRes as DashboardSummary) : null,
+        );
+        setDashboardSummaryLoading(false);
         if (gList.length === 1) {
           setGardenId((prev) => prev || gList[0].id);
         }
       }
     });
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setAttentionLoading(true);
+
+    void Promise.allSettled([
+      apiClient.trees({ status: 'sick', per_page: 5 }, controller.signal),
+      apiClient.trees({ status: 'monitoring', per_page: 5 }, controller.signal),
+      apiClient.trees({ missing_planting_data: '1', per_page: 5 }, controller.signal),
+    ]).then((results) => {
+      if (controller.signal.aborted) return;
+      const merged = new Map<string, TreeItem>();
+      for (const result of results) {
+        if (result.status === 'fulfilled') {
+          for (const tree of result.value?.items ?? []) {
+            merged.set(tree.id, tree);
+          }
+        }
+      }
+      setAttentionTrees(Array.from(merged.values()).slice(0, 8));
+      setAttentionLoading(false);
+    });
+
     return () => controller.abort();
   }, []);
 
@@ -99,7 +143,9 @@ export function PetaniTreesDashboard({ onNavigate }: PetaniTreesDashboardProps) 
           {
             search: appliedSearch || undefined,
             garden_id: filterGardenId || undefined,
+            variety_id: filterVarietyId || undefined,
             status: filterStatus || undefined,
+            missing_planting_data: missingPlantingDataOnly ? '1' : undefined,
             page,
             per_page: 18,
           },
@@ -119,7 +165,7 @@ export function PetaniTreesDashboard({ onNavigate }: PetaniTreesDashboardProps) 
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [appliedSearch, filterGardenId, filterStatus, page],
+    [appliedSearch, filterGardenId, filterStatus, filterVarietyId, missingPlantingDataOnly, page],
   );
 
   useEffect(() => {
@@ -155,6 +201,30 @@ export function PetaniTreesDashboard({ onNavigate }: PetaniTreesDashboardProps) 
     }
   }
 
+  const getStatusCount = (status: string): number | null => {
+    if (!dashboardSummary) return null;
+    const found = dashboardSummary.treesByStatus.find((item) => item.status === status);
+    return found?.total ?? 0;
+  };
+
+  const activeTreesCount = getStatusCount('active');
+  const sickTreesCount = getStatusCount('sick');
+  const monitoringTreesCount = getStatusCount('monitoring');
+  const treesNeedingAttentionCount =
+    sickTreesCount != null && monitoringTreesCount != null
+      ? sickTreesCount + monitoringTreesCount
+      : null;
+
+  function showMissingPlantingTrees() {
+    setSearch('');
+    setAppliedSearch('');
+    setFilterGardenId('');
+    setFilterVarietyId('');
+    setFilterStatus('');
+    setMissingPlantingDataOnly(true);
+    setPage(1);
+  }
+
   return (
     <AdminLayout
       activePage="trees"
@@ -169,8 +239,12 @@ export function PetaniTreesDashboard({ onNavigate }: PetaniTreesDashboardProps) 
             Dashboard Pohon
           </h1>
           <p className="workspace-hero-sub">
-            Total {formatNumberId(pagination.total)} pohon di seluruh kebun Anda. Pilih kartu pohon
-            untuk melihat pengukuran, QR, dan riwayat.
+            {dashboardSummaryLoading
+              ? 'Memuat ringkasan pohon dalam cakupan akun Anda… '
+              : dashboardSummary
+                ? `Total ${formatNumberId(dashboardSummary.territory.trees)} pohon di seluruh kebun Anda. `
+                : 'Pohon dalam cakupan akun Anda. '}
+            Pilih kartu pohon untuk melihat pengukuran, QR, dan riwayat.
           </p>
         </div>
 
@@ -190,6 +264,126 @@ export function PetaniTreesDashboard({ onNavigate }: PetaniTreesDashboardProps) 
           )}
         </div>
       </header>
+
+      <section className="petani-summary-grid" aria-label="Ringkasan semua pohon Petani">
+        <article className="petani-summary-card">
+          <span className="petani-summary-label">Jumlah pohon</span>
+          {dashboardSummaryLoading ? (
+            <span className="skeleton-line" style={{ width: '54%', marginTop: 8 }} />
+          ) : (
+            <strong className="petani-summary-value">
+              {dashboardSummary
+                ? `${formatNumberId(dashboardSummary.territory.trees)} pohon`
+                : 'Belum tersedia'}
+            </strong>
+          )}
+        </article>
+
+        <article className="petani-summary-card">
+          <span className="petani-summary-label">Pohon aktif</span>
+          {dashboardSummaryLoading ? (
+            <span className="skeleton-line" style={{ width: '45%', marginTop: 8 }} />
+          ) : (
+            <strong className="petani-summary-value">
+              {activeTreesCount == null ? 'Belum tersedia' : `${formatNumberId(activeTreesCount)} pohon`}
+            </strong>
+          )}
+        </article>
+
+        <article className="petani-summary-card">
+          <span className="petani-summary-label">Perlu dipantau</span>
+          {dashboardSummaryLoading ? (
+            <span className="skeleton-line" style={{ width: '45%', marginTop: 8 }} />
+          ) : (
+            <strong className="petani-summary-value">
+              {treesNeedingAttentionCount == null
+                ? 'Belum tersedia'
+                : `${formatNumberId(treesNeedingAttentionCount)} pohon`}
+            </strong>
+          )}
+          <span className="petani-summary-sub">Sakit + Dipantau</span>
+        </article>
+
+        <button
+          type="button"
+          className="petani-summary-card petani-summary-card-button"
+          aria-pressed={missingPlantingDataOnly}
+          onClick={() =>
+            missingPlantingDataOnly
+              ? setMissingPlantingDataOnly(false)
+              : showMissingPlantingTrees()
+          }
+        >
+          <span className="petani-summary-label">Data tanam belum lengkap</span>
+          {dashboardSummaryLoading ? (
+            <span className="skeleton-line" style={{ width: '45%', marginTop: 8 }} />
+          ) : (
+            <strong className="petani-summary-value">
+              {dashboardSummary
+                ? `${formatNumberId(dashboardSummary.territory.treesMissingPlantingData)} pohon`
+                : 'Belum tersedia'}
+            </strong>
+          )}
+          <span className="petani-summary-sub">
+            {missingPlantingDataOnly ? 'Filter aktif · tekan untuk reset' : 'Tekan untuk melihat daftar'}
+          </span>
+        </button>
+      </section>
+
+      {(attentionTrees.length > 0 ||
+        (attentionLoading &&
+          ((treesNeedingAttentionCount ?? 0) +
+            (dashboardSummary?.territory.treesMissingPlantingData ?? 0) > 0))) && (
+        <section className="card petani-tree-attention-section" aria-labelledby="petani-tree-attention-heading">
+          <div className="page-header-row" style={{ gap: 10, flexWrap: 'wrap' }}>
+            <div>
+              <h2 id="petani-tree-attention-heading" className="panel-heading" style={{ margin: 0 }}>
+                Pohon perlu diperhatikan
+              </h2>
+              <p className="text-sm text-secondary" style={{ marginTop: 4 }}>
+                Pohon sakit, sedang dipantau, atau data tanamnya belum lengkap.
+              </p>
+            </div>
+            <span className="status-badge status-badge--warning">
+              {attentionLoading ? 'Memuat…' : `${formatNumberId(attentionTrees.length)} sorotan`}
+            </span>
+          </div>
+          {attentionLoading ? (
+            <div role="status" aria-live="polite" style={{ marginTop: 14 }}>
+              Memuat pohon yang perlu diperhatikan…
+            </div>
+          ) : (
+            <div className="petani-list-stack" style={{ marginTop: 14 }}>
+              {attentionTrees.map((tree) => {
+                const treeCode = tree.tree_identity_number || tree.tree_code || tree.tree_name || 'Pohon';
+                const gardenName = tree.garden?.name ?? 'Kebun belum tercatat';
+                const missingPlantingData = !tree.planted_at && tree.planting_age_months == null;
+                const reasons = [
+                  ...(tree.status === 'sick' ? ['Status sakit'] : []),
+                  ...(tree.status === 'monitoring' ? ['Sedang dipantau'] : []),
+                  ...(missingPlantingData ? ['Data tanam belum lengkap'] : []),
+                ];
+                const reason = reasons.join(' · ') || 'Perlu diperhatikan';
+                return (
+                  <button
+                    key={tree.id}
+                    type="button"
+                    className="petani-activity-row-btn"
+                    aria-label={`Buka pohon ${treeCode} di ${gardenName}: ${reason}`}
+                    onClick={() => onNavigate(ROUTES.treeDetail(tree.id))}
+                  >
+                    <div className="petani-activity-row-main">
+                      <strong>{treeCode}</strong>
+                      <span className="text-sm text-secondary">{gardenName} · {reason}</span>
+                    </div>
+                    <TreeStatusBadge status={tree.status} />
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
 
       {feedback && (
         <div className="alert-box alert-box--info" role="status">
@@ -253,6 +447,27 @@ export function PetaniTreesDashboard({ onNavigate }: PetaniTreesDashboardProps) 
               ))}
             </select>
 
+            <label htmlFor="petani-trees-variety-filter" className="sr-only">
+              Filter varietas
+            </label>
+            <select
+              id="petani-trees-variety-filter"
+              className="field-input"
+              style={{ width: 'auto', minWidth: 150 }}
+              value={filterVarietyId}
+              onChange={(e) => {
+                setFilterVarietyId(e.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="">Semua varietas</option>
+              {varieties.map((variety) => (
+                <option key={variety.id} value={variety.id}>
+                  {variety.name}
+                </option>
+              ))}
+            </select>
+
             <label htmlFor="petani-trees-status-filter" className="sr-only">
               Filter status pohon
             </label>
@@ -273,6 +488,21 @@ export function PetaniTreesDashboard({ onNavigate }: PetaniTreesDashboardProps) 
                 </option>
               ))}
             </select>
+
+            <button
+              type="button"
+              className={
+                missingPlantingDataOnly ? 'btn btn-primary btn-compact' : 'btn btn-secondary btn-compact'
+              }
+              aria-pressed={missingPlantingDataOnly}
+              onClick={() =>
+                missingPlantingDataOnly
+                  ? setMissingPlantingDataOnly(false)
+                  : showMissingPlantingTrees()
+              }
+            >
+              Data tanam belum lengkap
+            </button>
           </div>
         </div>
 
@@ -285,26 +515,28 @@ export function PetaniTreesDashboard({ onNavigate }: PetaniTreesDashboardProps) 
         ) : items.length === 0 ? (
           <div className="empty-state" style={{ marginTop: 18 }}>
             <strong>
-              {appliedSearch || filterGardenId || filterStatus
+              {appliedSearch || filterGardenId || filterVarietyId || filterStatus || missingPlantingDataOnly
                 ? 'Tidak ada pohon yang cocok dengan filter'
                 : 'Belum ada pohon terdaftar'}
             </strong>
             <p>
               {gardens.length === 0
                 ? 'Daftarkan kebun terlebih dahulu sebelum menambahkan pohon.'
-                : appliedSearch || filterGardenId || filterStatus
+                : appliedSearch || filterGardenId || filterVarietyId || filterStatus || missingPlantingDataOnly
                   ? 'Ubah kata kunci atau bersihkan filter untuk melihat seluruh pohon Anda.'
                   : 'Tekan Tambah pohon dengan memilih kebun dan varietas. Kode pohon dibuat otomatis.'}
             </p>
             <div style={{ marginTop: 14, display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
-              {(appliedSearch || filterGardenId || filterStatus) && (
+              {(appliedSearch || filterGardenId || filterVarietyId || filterStatus || missingPlantingDataOnly) && (
                 <button
                   type="button"
                   className="btn btn-secondary"
                   onClick={() => {
                     setSearch('');
                     setFilterGardenId('');
+                    setFilterVarietyId('');
                     setFilterStatus('');
+                    setMissingPlantingDataOnly(false);
                     setPage(1);
                   }}
                 >
@@ -346,6 +578,11 @@ export function PetaniTreesDashboard({ onNavigate }: PetaniTreesDashboardProps) 
                     </div>
                     {tree.tree_name && (
                       <span className="petani-tree-card-name">{tree.tree_name}</span>
+                    )}
+                    {!tree.planted_at && tree.planting_age_months == null && (
+                      <span className="status-badge status-badge--warning petani-tree-missing-data-badge">
+                        Data tanam belum lengkap
+                      </span>
                     )}
                     <div className="petani-tree-card-meta">
                       <span>

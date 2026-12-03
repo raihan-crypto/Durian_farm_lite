@@ -83,6 +83,9 @@ Sistem harus menyimpan catatan pembungaan dengan objek, tanggal, kondisi, pelaks
 ### FR-015 — Perkembangan buah (MUST)
 Sistem harus menyimpan pengamatan perkembangan buah secara historis.
 
+### FR-028 — Aktivitas/Perawatan Web Petani (MUST)
+Ruang kerja web Petani harus menyediakan Penyiraman, Pemupukan, dan Pruning. Setiap catatan memilih sasaran satu pohon dalam kebun atau satu kebun; catatan kebun tidak boleh diduplikasi ke setiap pohon. Form mencatat tanggal dan rincian sesuai jenis serta histori dapat dicari, difilter, dan dipaginasi. Endpoint aktivitas lama tetap kompatibel dan data baru tidak masuk sinkronisasi offline Mobile sampai kontrak sinkronisasi dirancang.
+
 ### FR-016 — Foto aktivitas (MUST)
 Sistem harus mengunggah dan mengaitkan foto dengan aktivitas atau objek yang sah. Karena `activity_photos` bersifat polymorphic, tipe dan ID objek wajib divalidasi di aplikasi.
 

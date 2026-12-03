@@ -138,6 +138,11 @@ class Tree extends Model
         return $this->hasMany(FertilizationRecord::class, 'tree_id')->orderBy('activity_date', 'desc');
     }
 
+    public function careActivities(): HasMany
+    {
+        return $this->hasMany(CareActivity::class, 'tree_id')->orderBy('activity_date', 'desc');
+    }
+
     public function sprayingRecords(): HasMany
     {
         return $this->hasMany(SprayingRecord::class, 'tree_id')->orderBy('activity_date', 'desc');

@@ -119,7 +119,22 @@ Pada versi ini hanya ada dua role aplikasi: **Super Admin** dan **Petani**. Pemi
 
 Dashboard Super Admin dan Petani memiliki susunan sesuai tugas masing-masing; perubahan UI pada revisi ini hanya untuk Petani dan tidak mengubah UI Super Admin. Dashboard Petani memuat jumlah kebun, luas total, jumlah pohon, panen, revenue, dan kartu kebun. Panen dapat ditampilkan dalam kg atau butir sebagai unit terpisah. Revenue berformat Rupiah; bila belum tersedia dari sumber data, UI menyatakan **Belum tersedia**, bukan Rp0. Kartu kebun pada Dashboard dan menu Kebun menggunakan pola yang sama dan mempertahankan informasi yang ada kecuali nomor kebun, luas, serta populasi pohon; seluruh kartu membuka kebun tanpa tombol terpisah.
 
-Setelah kebun dipilih, Dashboard Kebun menampilkan ringkasan berformat kartu dengan nilai khusus kebun aktif, **Ringkasan & Cuaca**, **Info Kebun**, **Pohon**, **Catatan Kebun**, dan **Panen**. Dashboard Pohon mencakup semua pohon dalam scope Petani; kartu tiap pohon menampilkan kode, kebun asal, varietas, status, dan umur/tanggal tanam bila tersedia. Detail Pohon memuat **Pengukuran & riwayat** dan QR; Catatan Kebun menyediakan jenis **Pemupukan**, **Penyemprotan**, **Pembungaan**, dan **Perkembangan buah**; Panen memuat **Sesi & catatan panen** serta **Laporan**. Cuaca mengikuti kebun aktif dan tidak ditampilkan global. Data harus difilter berdasarkan izin dan scope akun.
+Setelah kebun dipilih, Dashboard Kebun menampilkan ringkasan berformat kartu dengan nilai khusus kebun aktif, **Ringkasan & Cuaca**, **Info Kebun**, **Pohon**, **Aktivitas/Perawatan**, dan **Panen**. Dashboard Pohon mencakup semua pohon dalam scope Petani; kartu tiap pohon menampilkan kode, kebun asal, varietas, status, dan umur/tanggal tanam bila tersedia. Detail Pohon memuat **Pengukuran & riwayat** dan QR. Aktivitas/Perawatan mencakup **Penyiraman**, **Pemupukan**, dan **Pruning**, dengan sasaran per pohon atau per kebun. Jenis **Penyemprotan**, **Pembungaan**, dan **Perkembangan buah** yang sudah ada tetap didukung. Panen memuat **Sesi & catatan panen** serta **Laporan**. Cuaca mengikuti kebun aktif dan tidak ditampilkan global. Data harus difilter berdasarkan izin dan scope akun.
+
+## 7.1 Aktivitas/Perawatan Petani
+
+Web Petani menyediakan ruang kerja aktivitas dengan tab jenis Penyiraman, Pemupukan, dan Pruning. Setiap catatan menyimpan tepat satu sasaran: satu pohon dalam kebun yang sama atau satu kebun. Pemupukan memiliki item produk/dosis; penyiraman mendukung metode dan volume air opsional; pruning mencatat jenis pruning. Riwayat dapat difilter berdasarkan kebun, sasaran, tanggal, serta pencarian pohon/kebun, dan dipaginasi. Endpoint lama per pohon tetap tersedia agar klien terdahulu tetap kompatibel. Aktivitas perawatan web yang baru belum dimasukkan ke API sinkronisasi offline Mobile.
+
+### Dampak perubahan
+
+- **Database:** migration aditif menambahkan `care_activities` dan `care_activity_items`; data lama tidak diubah atau dipindahkan.
+- **API:** endpoint baru `GET|POST /care-activities`; endpoint lama tidak dihapus atau diubah kontrak request-nya.
+- **Keamanan:** daftar dan simpan selalu memeriksa `activities.view`/`activities.record`, akses scope kebun, dan kecocokan pohon dengan kebun.
+- **Web:** hanya ruang kerja Aktivitas/Perawatan Petani pada `/activities` yang memakai jenis dan form baru; modul Super Admin tetap berjalan seperti sebelumnya.
+- **Mobile sync:** tidak ada perubahan SQLite, bootstrap, pull, push, atau idempotency pada implementasi ini.
+- **Rollback:** hentikan penggunaan endpoint baru sebelum rollback migration; karena tabel baru tidak mengganti data lama, tabel baru dapat dihapus setelah memastikan tidak ada aktivitas Web yang perlu dipertahankan.
+
+Dashboard Pohon menggunakan agregat jumlah pohon, status Aktif, status Sakit/Dipantau, dan jumlah pohon tanpa tanggal maupun umur tanam untuk seluruh scope Petani. Filter daftar **Data tanam belum lengkap** mengembalikan pohon dengan kedua field tanam kosong dan tetap mengikuti scope. API menambahkan field agregat `trees_missing_planting_data_count` dan filter `missing_planting_data=1`.
 
 Dashboard Petani dapat menampilkan maksimal satu kebun terakhir yang dibuka, beberapa aktivitas terbaru lintas kebun dengan identitas kebun asal, serta pengingat untuk data yang diketahui belum lengkap dan dapat langsung dilengkapi. Tandai bagian Perlu dilengkapi dengan ikon peringatan, label **Perlu tindakan**, dan jumlah item bila tersedia; status harus jelas tanpa mengandalkan warna. Sembunyikan bagian yang tidak memiliki item, bedakan empty state dari error, dan jangan menyimpulkan kekurangan data dari kegagalan API.
 

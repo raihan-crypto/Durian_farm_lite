@@ -76,6 +76,8 @@ export interface ListQueryParams {
   tree_id?: string;
   variety_id?: string;
   category_id?: string;
+  activity_type?: string;
+  target_type?: string;
   season_id?: string;
   session_id?: string;
   status?: string;
@@ -205,6 +207,8 @@ export interface ApiClient {
   // Plantation Activities
   activities(kind: 'fertilization' | 'spraying' | 'flowering' | 'fruit_development', params?: ListQueryParams, signal?: AbortSignal): Promise<PaginatedResponse<ActivityRecordItem>>;
   createActivity(kind: 'fertilization' | 'spraying' | 'flowering' | 'fruit_development', payload: Record<string, unknown>): Promise<ActivityRecordItem>;
+  careActivities(params?: ListQueryParams, signal?: AbortSignal): Promise<PaginatedResponse<ActivityRecordItem>>;
+  createCareActivity(payload: Record<string, unknown>): Promise<ActivityRecordItem>;
 
   // Harvest & Reports
   harvestSeasons(params?: ListQueryParams, signal?: AbortSignal): Promise<PaginatedResponse<HarvestSeasonItem>>;
@@ -652,6 +656,12 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         fruit_development: '/api/v1/fruit-development-records',
       };
       return request<ActivityRecordItem>(pathMap[kind], { method: 'POST', body: JSON.stringify(payload) }, true);
+    },
+    careActivities(params, signal) {
+      return request<PaginatedResponse<ActivityRecordItem>>(`/api/v1/care-activities${toQueryString(params)}`, { method: 'GET', signal }, true);
+    },
+    createCareActivity(payload) {
+      return request<ActivityRecordItem>('/api/v1/care-activities', { method: 'POST', body: JSON.stringify(payload) }, true);
     },
 
     // Harvest & Reports

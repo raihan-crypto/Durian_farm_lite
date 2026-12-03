@@ -1148,6 +1148,26 @@ a {
   gap: 14px;
 }
 
+.petani-garden-grid--square {
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  align-items: start;
+}
+
+.petani-garden-grid--square .petani-garden-card-btn {
+  aspect-ratio: 1 / 1;
+  min-height: 0;
+  justify-content: center;
+  padding: clamp(14px, 2vw, 22px);
+  gap: 10px;
+}
+
+@media (max-width: 520px) {
+  .petani-garden-grid--square {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+}
+
 .petani-garden-card {
   display: flex;
   flex-direction: column;
@@ -1451,6 +1471,150 @@ a {
 
 .activity-grid .meta-tile {
   padding: 12px 12px 4px;
+}
+
+.activity-kind-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 20px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--divider);
+}
+
+.activity-kind-tab {
+  min-height: 40px;
+  padding: 8px 16px;
+  border: 1px solid var(--divider);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-secondary);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.activity-kind-tab.is-active {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 10%, var(--surface));
+  color: var(--primary);
+}
+
+.activity-kind-tab:focus-visible,
+.activity-target-option:focus-within {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.activity-filter-panel {
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+}
+
+.activity-filter-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.activity-filter-heading > div {
+  display: grid;
+  gap: 3px;
+}
+
+.activity-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.activity-filter-search {
+  grid-column: span 2;
+}
+
+.activity-target-fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.activity-target-fieldset legend {
+  margin-bottom: 8px;
+}
+
+.activity-target-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.activity-target-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 68px;
+  padding: 12px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.activity-target-option.is-active {
+  border-color: var(--primary);
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+
+.activity-target-option > span {
+  display: grid;
+  gap: 3px;
+}
+
+.activity-target-option small {
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+.activity-amount-input {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.activity-amount-input .field-input {
+  min-width: 0;
+}
+
+.activity-amount-input > span {
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+}
+
+@media (max-width: 760px) {
+  .activity-filter-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .activity-filter-heading {
+    flex-direction: column;
+  }
+
+  .activity-filter-grid,
+  .activity-target-options {
+    grid-template-columns: 1fr;
+  }
+
+  .activity-filter-search {
+    grid-column: auto;
+  }
 }
 
 @media (max-width: 560px) {
@@ -3284,6 +3448,26 @@ dialog.native-dialog::backdrop {
   min-width: 0;
 }
 
+.petani-summary-card-button {
+  width: 100%;
+  text-align: left;
+  color: var(--text-primary);
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.petani-summary-card-button:hover,
+.petani-summary-card-button[aria-pressed='true'] {
+  border-color: var(--primary);
+  background: var(--surface-raised);
+}
+
+.petani-summary-card-button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
 .petani-summary-head-row {
   display: flex;
   align-items: center;
@@ -3384,6 +3568,21 @@ dialog.native-dialog::backdrop {
   line-height: 1.4;
 }
 
+.petani-garden-card-detail {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.petani-garden-status {
+  margin-top: 2px;
+}
+
 .petani-tree-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
@@ -3439,6 +3638,10 @@ dialog.native-dialog::backdrop {
   color: var(--text-primary);
 }
 
+.petani-tree-missing-data-badge {
+  align-self: flex-start;
+}
+
 .petani-tree-card-meta {
   display: flex;
   flex-direction: column;
@@ -3450,6 +3653,11 @@ dialog.native-dialog::backdrop {
 .petani-list-stack {
   display: grid;
   gap: 8px;
+}
+
+.petani-tree-attention-section {
+  border-color: var(--warning-border);
+  border-left: 4px solid var(--warning);
 }
 
 .petani-activity-row-btn {
@@ -3497,6 +3705,52 @@ dialog.native-dialog::backdrop {
   border-radius: var(--radius-sm);
   background: var(--surface-raised);
   border: 1px solid var(--divider);
+}
+
+.petani-reminder-section {
+  border-color: var(--warning-border);
+  border-left: 5px solid var(--warning);
+}
+
+.petani-reminder-heading-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.petani-reminder-title-group {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-right: auto;
+}
+
+.petani-reminder-alert-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  border: 1px solid var(--warning-border);
+  border-radius: 50%;
+  background: var(--warning-bg);
+  color: var(--warning);
+  font-weight: 800;
+}
+
+.petani-reminder-count {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--warning-border);
+  background: var(--warning-bg);
+  color: var(--warning);
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .petani-last-garden-wrap {

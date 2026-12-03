@@ -128,6 +128,7 @@ test('dashboardSummary supports ?fresh=1 and normalizes actual backend contract'
     blocks: 4,
     gardens: 3,
     trees: 9,
+    treesMissingPlantingData: 0,
   });
   assert.deepEqual(normalized.treesByStatus, [
     { status: 'active', total: 7 },

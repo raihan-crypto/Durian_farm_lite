@@ -107,6 +107,7 @@ Route domain berikut adalah rancangan kontrak, bukan daftar endpoint yang sudah 
 
 ### Aktivitas
 - `GET|POST /fertilization-records`
+- `GET|POST /care-activities` (aktivitas perawatan Web Petani: penyiraman, pemupukan, pruning)
 - `GET|POST /spraying-records`
 - `GET|POST /flowering-records`
 - `GET|POST /fruit-development-records`
@@ -126,6 +127,8 @@ Route domain berikut adalah rancangan kontrak, bukan daftar endpoint yang sudah 
 
 ### Dashboard dan integrasi
 - `GET /dashboard/summary`
+
+Dashboard Pohon Petani menggunakan `territory.trees_count`, `trees_by_status`, dan `territory.trees_missing_planting_data_count`. Agregat mengikuti scope akun yang sama dengan endpoint daftar pohon.
 - `GET /weather`
 - endpoint IoT hanya ditambahkan setelah protokol dan otorisasi perangkat ditetapkan.
 
@@ -143,7 +146,17 @@ Route domain berikut adalah rancangan kontrak, bukan daftar endpoint yang sudah 
 ## 7. Pagination dan Filter
 
 Contoh:
-`GET /trees?page=1&per_page=25&garden_id={uuid}&status=productive`
+`GET /trees?page=1&per_page=25&garden_id={uuid}&variety_id={uuid}&status=productive`
+
+Filter tambahan untuk Dashboard Pohon Petani:
+`GET /trees?page=1&per_page=25&missing_planting_data=1`
+
+Filter tersebut memilih pohon yang belum memiliki `planted_at` maupun `planting_age_months`. Hasil tetap dibatasi scope user dan menggunakan pagination.
+
+Aktivitas/Perawatan Petani:
+`GET /care-activities?activity_type=watering&garden_id={uuid}&target_type=tree&from_date=2026-01-01&to_date=2026-12-31&search=kode&page=1&per_page=25`
+
+`activity_type` menerima `watering`, `fertilization`, atau `pruning`; `target_type` menerima `tree` atau `garden`. `POST /care-activities` menerima `target_type`, `garden_id`, `tree_id` bila sasaran pohon, `activity_type`, `activity_date`, rincian jenis perawatan, dan `items` produk untuk pemupukan. Catatan per kebun hanya disimpan satu kali. Endpoint baru mensyaratkan permission aktivitas dan scope kebun yang sama dengan endpoint domain lain.
 
 Batasi `per_page` maksimum. Validasi filter dan sort; jangan langsung memasukkan input pengguna ke nama kolom SQL.
 

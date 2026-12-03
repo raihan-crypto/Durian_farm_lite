@@ -53,7 +53,7 @@ class DashboardController extends Controller
         $roleKey = $isAdmin ? 'admin' : 'scoped';
         $mutationTime = (int) Cache::get("org:{$orgId}:last_mutation_time", 0);
         $scopeHash = md5(json_encode([$roleKey, $user?->id, $accessibleVillageIds, $accessibleBlockIds, $accessibleGardenIds]));
-        $cacheKey = "org:{$orgId}:dashboard:summary:v2:{$scopeHash}:{$mutationTime}";
+        $cacheKey = "org:{$orgId}:dashboard:summary:v3:{$scopeHash}:{$mutationTime}";
 
         if ($request->boolean('fresh')) {
             Cache::forget($cacheKey);
@@ -86,6 +86,11 @@ class DashboardController extends Controller
                 ->when($accessibleGardenIds !== null, fn ($q) => $q->whereIn('garden_id', $accessibleGardenIds));
 
             $treesCount = (clone $treesBase)->count();
+
+            $treesMissingPlantingDataCount = (clone $treesBase)
+                ->whereNull('planted_at')
+                ->whereNull('planting_age_months')
+                ->count();
 
             $treesByStatus = (clone $treesBase)
                 ->selectRaw('status, COUNT(*) as total')
@@ -232,6 +237,7 @@ class DashboardController extends Controller
                     'gardens_count' => $gardensCount,
                     'total_area_m2' => round((float) ($totalAreaM2 ?? 0), 2),
                     'trees_count' => $treesCount,
+                    'trees_missing_planting_data_count' => $treesMissingPlantingDataCount,
                 ],
                 'actors' => [
                     'owners_count' => (int) $ownersCount,

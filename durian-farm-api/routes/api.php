@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\AgriculturalProductController;
 use App\Http\Controllers\Api\V1\AuditLogController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\BlockController;
+use App\Http\Controllers\Api\V1\CareActivityController;
 use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\DurianVarietyController;
 use App\Http\Controllers\Api\V1\FarmerController;
@@ -181,6 +182,10 @@ Route::prefix('v1')->group(function () {
         Route::delete('/agricultural-products/{id}', [AgriculturalProductController::class, 'destroy'])->middleware('permission:products.manage');
 
         // Plantation activities: Fertilization
+        Route::get('/care-activities', [CareActivityController::class, 'index'])->middleware('permission:activities.view');
+        Route::post('/care-activities', [CareActivityController::class, 'store'])->middleware('permission:activities.record');
+
+        // Legacy per-tree activity endpoints remain available for existing clients.
         Route::get('/fertilization-records/methods', [FertilizationRecordController::class, 'methods'])->middleware('permission:activities.view');
         Route::get('/fertilization-records', [FertilizationRecordController::class, 'index'])->middleware('permission:activities.view');
         Route::post('/fertilization-records', [FertilizationRecordController::class, 'store'])->middleware('permission:activities.record');

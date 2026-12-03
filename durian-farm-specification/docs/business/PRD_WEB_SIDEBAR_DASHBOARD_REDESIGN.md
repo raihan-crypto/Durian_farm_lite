@@ -75,7 +75,7 @@ Semua tujuan berikut berada dalam konteks kebun aktif dan hanya menampilkan data
 
 - **Ringkasan & Cuaca** dan **Info Kebun** berada pada Dashboard Kebun.
 - **Pohon → Detail Pohon → Pengukuran & riwayat / QR**. QR dibuka dari detail pohon, bukan pusat QR massal.
-- **Catatan Kebun** adalah satu tujuan; Pemupukan, Penyemprotan, Pembungaan, dan Perkembangan buah dipilih di dalamnya sebagai jenis catatan.
+- **Aktivitas/Perawatan** adalah satu tujuan Petani untuk Penyiraman, Pemupukan, dan Pruning; pilihan per pohon/per kebun tersedia pada form. Penyemprotan, Pembungaan, dan Perkembangan buah yang sudah ada tetap dapat diakses.
 - **Panen** memuat Sesi & catatan panen dan Laporan; hasil tetap berkaitan dengan sesi, pohon, dan kebun.
 
 Semua aksi **Tambah/Buat** diletakkan pada konten tujuan terkait, tidak di navbar/topbar global. Jenis catatan atau bagian laporan merupakan pilihan di dalam konteks modul, bukan menu global tambahan.
@@ -120,7 +120,7 @@ Jangan memilih cuaca berdasarkan kebun lain atau lokasi global. Jika Petani berp
 - Daftar **Pohon** hanya memuat pohon yang terhubung dengan kebun aktif pada halaman. Konteks kebun tetap terlihat pada daftar dan detail pohon.
 - **Detail Pohon** memuat identitas, status, varietas, data tanam, pengukuran dan riwayat, serta akses QR sesuai permission.
 - Pengukuran dicatat dari konteks detail pohon; pengukuran baru menambah histori, bukan menimpa nilai sebelumnya.
-- **Catatan Kebun** menyatukan Pemupukan, Penyemprotan, Pembungaan, dan Perkembangan Buah. Petani memilih jenis catatan terlebih dahulu; sistem menampilkan field yang relevan untuk jenis tersebut.
+- **Catatan Kebun** memuat histori perawatan kebun, termasuk penyiraman, pemupukan, dan pruning. Catatan perawatan dapat ditujukan **per pohon** atau **per kebun**; konteks sasaran harus terlihat pada daftar dan detail. Penyemprotan, Pembungaan, dan Perkembangan Buah yang telah tersedia tetap dapat diakses.
 - Form aktivitas mempertahankan konteks kebun dan pohon jika aktivitas terkait pohon. Produk pertanian dipilih dari dalam form Pemupukan/Penyemprotan, bukan melalui menu master Petani.
 - Histori catatan menampilkan jenis, tanggal, kebun/pohon terkait, pencatat, status simpan/sinkron, serta foto bila tersedia.
 - **Panen** berisi sesi dan catatan panen per pohon; **Laporan** berada di dalam Panen, mengikuti kebun dan periode terpilih. Ekspor hanya tersedia bila permission mengizinkan.
@@ -129,8 +129,12 @@ Jangan memilih cuaca berdasarkan kebun lain atau lokasi global. Jika Petani berp
 ### 6.4 Dashboard Pohon Petani
 
 - Dashboard Pohon mencakup seluruh pohon yang dapat dikelola Petani dalam scope akun, bukan hanya satu pohon atau satu kebun.
-- Tampilkan jumlah total pohon dan daftar pohon dalam kartu yang dapat dibuka.
+- Tampilkan ringkasan **Jumlah pohon**, **Pohon aktif**, **Perlu dipantau** (status Sakit + Dipantau), dan **Data tanam belum lengkap**. Hitungan harus mencerminkan seluruh scope Petani, bukan hanya halaman paginasi yang sedang dibuka.
+- Sediakan bagian **Pohon perlu diperhatikan** yang mengutamakan pohon berstatus Sakit/Dipantau dan pohon dengan data tanam belum dilengkapi. Setiap item menunjukkan kode pohon, kebun asal, status/alasan, dan membuka detail pohon.
+- Sediakan pencarian kode/nama pohon serta filter kebun, varietas, status, dan data tanam belum lengkap. Filter tidak boleh mengubah ringkasan agregat seluruh scope.
+- Tampilkan daftar pohon dalam kartu yang dapat dibuka.
 - Setiap kartu pohon menampilkan kode pohon, nama kebun asal, varietas, status, serta umur/tanggal tanam hanya jika tersedia. Nama kebun selalu tampak agar Petani mengetahui lokasi pohon.
+- Tandai kartu dengan label **Data tanam belum lengkap** bila tanggal tanam dan umur tanam sama-sama tidak tersedia; jangan mengarang umur/tanggal.
 - Detail pohon menampilkan data identitas yang relatif tetap, pengukuran/riwayat, QR sesuai izin, serta riwayat aktivitas/panen yang berkaitan dengan pohon.
 - Pemupukan dan panen adalah catatan historis yang berubah seiring waktu; jangan menyajikannya sebagai atribut statis pohon atau mencampur riwayat pohon lain.
 - Dari konteks Dashboard Kebun, tautan Pohon membuka daftar yang difilter ke kebun aktif; dari navigasi Petani, Dashboard Pohon menampilkan semua pohon dalam scope Petani.
@@ -149,6 +153,17 @@ Jangan memilih cuaca berdasarkan kebun lain atau lokasi global. Jika Petani berp
 - Tampilkan status sinkronisasi personal secara ringkas sebagai status teks dan waktu sinkron terakhir bila tersedia. Beri aksi **Sinkronkan sekarang** hanya pada konteks yang memang menjalankan sinkronisasi.
 - Status gagal atau konflik menjelaskan tindakan berikutnya tanpa menghilangkan data lokal.
 - Matriks runtime yang tersedia belum menunjukkan `sync.access` untuk Petani; pemberian permission pada backend harus diterapkan dan diverifikasi sebelum UI mengklaim sinkronisasi berhasil.
+
+### 6.7 Aktivitas/Perawatan Petani
+
+- `/activities` menjadi ruang kerja terpadu untuk **Penyiraman**, **Pemupukan**, dan **Pruning**; halaman tidak boleh hanya menampilkan Pemupukan.
+- Jenis perawatan dipilih melalui tab/segmen yang jelas. Form menampilkan rincian yang sesuai jenis: metode dan volume opsional untuk penyiraman; metode, produk, serta dosis untuk pemupukan; jenis pruning dan catatan untuk pruning.
+- Sebelum mengisi rincian, Petani memilih sasaran **Per pohon** atau **Per kebun**. Sasaran pohon mengharuskan pemilihan kebun dan satu pohon dari kebun tersebut. Sasaran kebun menyimpan satu catatan kebun dan tidak membuat catatan duplikat untuk semua pohon.
+- Histori mencantumkan jenis perawatan, tanggal, sasaran beserta identitas pohon bila berlaku, kebun, petugas, rincian, dan catatan. Catatan per pohon juga tersedia pada histori pohon.
+- Filter dikelompokkan sebagai panel **Filter riwayat**: kebun, sasaran (pohon/kebun), rentang tanggal, serta pencarian kode/nama pohon atau nama kebun. Jenis perawatan ditentukan oleh tab aktif. Sediakan reset filter, urutan tanggal terbaru, empty/error state, dan pagination.
+- Filter, pilihan sasaran, dan daftar aktivitas harus mengikuti izin serta scope kebun akun Petani. Validasi kecocokan pohon dan kebun dilakukan di backend.
+- Jenis penyiraman dan pruning menambah entitas API baru secara aditif. Catatan pemupukan per kebun disimpan sebagai satu aktivitas dengan item produk; endpoint lama untuk aplikasi yang sudah menggunakan catatan per pohon tetap tersedia.
+- Data aktivitas perawatan Web baru belum masuk kontrak sinkronisasi offline Mobile pada perubahan ini.
 
 ## 7. Kebutuhan Nonfungsional
 
@@ -169,10 +184,13 @@ Jangan memilih cuaca berdasarkan kebun lain atau lokasi global. Jika Petani berp
 - [ ] Dashboard Kebun menggunakan kartu ringkasan dengan data kebun aktif dan memuat Cuaca, Info Kebun, Pohon, Catatan Kebun, serta Panen.
 - [ ] Pilihan kg/butir berlaku pada ringkasan panen Dashboard Petani dan Dashboard Kebun; nilai tidak saling dikonversi.
 - [ ] Dashboard Pohon memuat semua pohon dalam scope Petani dan setiap kartu menunjukkan kebun asal.
+- [ ] Ringkasan Pohon menampilkan hitungan total, aktif, perlu dipantau, dan data tanam belum lengkap dari seluruh scope Petani, tidak bergantung pada halaman aktif.
+- [ ] Bagian Pohon perlu diperhatikan serta filter data tanam belum lengkap mengarahkan Petani ke pohon yang benar dan tetap menunjukkan kebun asal.
 - [ ] Form tambah pohon hanya meminta kebun dan varietas; kode pohon dibuat otomatis dan data penanaman dilengkapi kemudian.
 - [ ] Data pohon, aktivitas, dan panen hanya berasal dari kebun aktif; pergantian kebun memperbarui seluruh konten dan filter.
 - [ ] Detail Pohon memberi akses ke pengukuran/riwayat dan QR sesuai permission.
-- [ ] Catatan Kebun menyediakan pilihan Pemupukan, Penyemprotan, Pembungaan, dan Perkembangan Buah dengan form yang sesuai jenisnya.
+- [ ] Aktivitas/Perawatan Petani menyediakan Penyiraman, Pemupukan, dan Pruning, sasaran per pohon/per kebun, filter terkelompok, histori, dan pagination.
+- [ ] Penyemprotan, Pembungaan, dan Perkembangan Buah yang sudah ada tetap dapat diakses dan tidak kehilangan histori.
 - [ ] Produk dipilih dari form aktivitas; UI Petani tidak menampilkan halaman master produk.
 - [ ] Panen mencakup sesi, catatan hasil, dan laporan/ekspor sesuai permission serta periode yang jelas.
 - [ ] Status sinkronisasi personal terlihat; aksi sinkron hanya tersedia setelah `sync.access` efektif pada backend.
