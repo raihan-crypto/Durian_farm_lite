@@ -6,6 +6,8 @@
 - Authentication: Laravel Sanctum untuk endpoint terlindungi
 - Status: kontrak awal; endpoint aktual harus diverifikasi dengan `php artisan route:list -v --path=api/v1`.
 
+> Contoh `{uuid}` dan validasi UUID di dokumen ini mencatat kontrak/runtime yang lebih lama. Target ID hash untuk Desa/Blok/Kebun/Pohon serta kebutuhan kompatibilitas request dijelaskan di [`ID_AND_TERRITORY_CODE_SPEC.md`](../../durian-farm-specification/docs/design/ID_AND_TERRITORY_CODE_SPEC.md); endpoint dan validator belum berubah.
+
 ## 1. Standar Umum
 
 ### Base path

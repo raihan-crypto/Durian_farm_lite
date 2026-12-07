@@ -9,7 +9,8 @@
 - [`PRD_SISTEM_DURIAN_FARM.md`](./PRD_SISTEM_DURIAN_FARM.md) — PRD menyeluruh `DRAFT` yang merangkum fungsi sistem menjadi blueprint produk lintas teknologi dari inventaris fitur dan spesifikasi yang tersedia.
 - [`PRD_KEBUN_DAN_WILAYAH.md`](./PRD_KEBUN_DAN_WILAYAH.md) — PRD fitur `DRAFT` untuk onboarding owner, daftar/detail “Kebun Saya”, pencarian, pengelolaan kebun, dan scoping akses. Usulan ini belum menggantikan PRD dasar dan membutuhkan review dampak sebelum implementasi.
 - [`PRD_WEB_SIDEBAR_DASHBOARD_REDESIGN.md`](./PRD_WEB_SIDEBAR_DASHBOARD_REDESIGN.md) — PRD `DRAFT` untuk perubahan struktur sidebar web dan susunan dashboard, tanpa mengubah aturan permission atau sumber data.
-- [`PRD_TERRITORY_GARDEN_DARKMODE_UPDATE.md`](./PRD_TERRITORY_GARDEN_DARKMODE_UPDATE.md) — PRD `DRAFT` untuk pilihan administratif Banyumas, detail Desa/Blok/Kebun, soft delete dan restore, generator kode, serta pembaruan warna dark mode.
+- [`PRD_TERRITORY_GARDEN_DARKMODE_UPDATE.md`](./PRD_TERRITORY_GARDEN_DARKMODE_UPDATE.md) — PRD `DRAFT` untuk pilihan administrasi wilayah nasional, detail Desa/Blok/Kebun, soft delete dan restore, ID hash/kode Desa target, serta pembaruan warna dark mode.
+- [`../design/ID_AND_TERRITORY_CODE_SPEC.md`](../design/ID_AND_TERRITORY_CODE_SPEC.md) — Rancangan target ID hash, kode tampilan Desa saja, lokasi kebun yang dapat dilengkapi bertahap, dan dampak migrasi lintas API/database/mobile.
 
 ## Sumber Bukti Utama
 

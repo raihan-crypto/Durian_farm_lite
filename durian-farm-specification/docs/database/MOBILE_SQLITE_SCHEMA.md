@@ -5,6 +5,8 @@
 - **Cakupan**: cache lokal serta antrean aktivitas/foto offline Flutter; database live dan data produksi tidak diakses.
 - **Kontrak terkait**: [`../api/OFFLINE_SYNC_CONTRACT.md`](../api/OFFLINE_SYNC_CONTRACT.md).
 
+> Skema ini merekam cache/antrean runtime saat ini. Migrasi ID hash target untuk Desa/Blok/Kebun/Pohon harus menyelaraskan cache dan foreign key lokal; lihat [`../design/ID_AND_TERRITORY_CODE_SPEC.md`](../design/ID_AND_TERRITORY_CODE_SPEC.md). Perubahan belum diterapkan pada SQLite.
+
 Dokumen ini mencatat skema lokal yang ada dan perilaku yang wajib dijaga. Otorisasi server tetap menjadi sumber kebenaran; cache SQLite bukan batas otorisasi.
 
 ## 1. Inisialisasi driver per platform

@@ -4,6 +4,8 @@
 - **Tanggal Sinkronisasi**: `2026-11-25`
 - **Sumber Bukti**: `database/seeders/RbacSeeder.php`, `RoleRedesignSeeder.php`, `app/Services/*.php`, `app/Http/Controllers/Api/V1/*.php`, `config/durian.php`, `app/Filament/Pages/TrashBin.php`, `app/Console/Commands/PruneSoftDeletedRecordsCommand.php`.
 
+> Dokumen ini mencatat perilaku runtime pada tanggal audit, termasuk UUID dan generator kode lama. Rancangan target ID hash/kode Desa saja ada di [`../design/ID_AND_TERRITORY_CODE_SPEC.md`](../design/ID_AND_TERRITORY_CODE_SPEC.md) dan belum berlaku pada runtime.
+
 ---
 
 ## 1. Aktor & Peran Bisnis (`IMPLEMENTED`)

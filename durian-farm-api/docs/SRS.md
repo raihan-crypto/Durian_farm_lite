@@ -1,8 +1,9 @@
 # SOFTWARE REQUIREMENTS SPECIFICATION (SRS)
 ## Sistem Informasi Manajemen Perkebunan Durian
 
-- Versi: 1.0 (draft kerja)
+- Versi: 1.1 (draft kerja)
 - Status: Berdasarkan kebutuhan proyek; perlu validasi terhadap implementasi aktual.
+- **Target ID/kode wilayah**: [`durian-farm-specification/docs/design/ID_AND_TERRITORY_CODE_SPEC.md`](../../durian-farm-specification/docs/design/ID_AND_TERRITORY_CODE_SPEC.md)
 
 ## 1. Pendahuluan
 
@@ -54,7 +55,7 @@ Sistem harus mengelola role dan permission. Pemeriksaan permission dilakukan di 
 Semua query, endpoint, file, cache, dan proses sinkronisasi harus membatasi data berdasarkan organisasi yang berwenang. ID dari klien tidak boleh menjadi dasar tunggal untuk menentukan organisasi.
 
 ### FR-006 — Master wilayah (MUST)
-Sistem harus mengelola desa, blok, dan kebun dengan relasi yang valid. Kebun berada pada blok; blok berada pada desa.
+Sistem harus mengelola Desa, Blok, dan Kebun dengan relasi pengelompokan yang valid. Kebun dapat dibuat saat lokasi belum lengkap, lalu ditautkan ke wilayah administrasi dan Blok melalui pelengkapan data.
 
 ### FR-007 — Pemilik kebun (MUST)
 Sistem harus mendukung relasi banyak-ke-banyak antara pemilik dan kebun.
@@ -66,7 +67,7 @@ Sistem harus mengelola petani dan penugasan petani ke blok dan/atau kebun. Penug
 Sistem harus menyediakan master varietas yang dapat digunakan saat membuat atau memperbarui pohon.
 
 ### FR-010 — Registrasi pohon (MUST)
-Setiap pohon memiliki UUID unik dan terhubung ke satu kebun. Data meliputi varietas, tanggal tanam, koordinat, status, dan atribut lain yang disepakati.
+Setiap pohon memiliki ID hash internal yang stabil dan terhubung ke satu kebun. Data meliputi varietas, tanggal tanam, koordinat, status, dan atribut lain yang disepakati. Hanya Desa memiliki kode tampilan; ID pohon tidak ditampilkan sebagai kode.
 
 ### FR-011 — Riwayat pengukuran (MUST)
 Sistem harus menyimpan pengukuran historis dengan tanggal, petugas, nilai pengukuran, catatan, dan foto bila ada.
@@ -156,7 +157,7 @@ Kunci versi dependency yang kompatibel dan verifikasi terhadap `composer.lock` s
 
 ## 5. Aturan Validasi Umum
 
-- UUID harus valid dan tidak boleh digunakan untuk objek organisasi lain.
+- Identifier harus valid sesuai kontrak entitas yang berlaku dan tidak boleh dipakai untuk mengakses objek di luar organisasi/scope.
 - Tanggal harus masuk akal dan mengikuti zona waktu yang ditetapkan.
 - Berat, diameter, tinggi, lebar tajuk, jumlah buah, dan dosis harus memiliki validasi rentang dan satuan.
 - File harus divalidasi berdasarkan MIME, ukuran, dan isi file.

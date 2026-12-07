@@ -7,6 +7,8 @@
 
 Dokumen ini memisahkan kontrak API yang berjalan dari keputusan produk yang belum disahkan. Perubahan perilaku sync/RBAC harus melalui persetujuan dan security review sesuai change management.
 
+> Kontrak runtime saat ini memakai UUID pada sejumlah ID/validasi. Target migrasi ID hash untuk Desa/Blok/Kebun/Pohon dan dampaknya pada payload, antrean, tombstone, serta kompatibilitas klien dijelaskan di [`ID_AND_TERRITORY_CODE_SPEC.md`](../design/ID_AND_TERRITORY_CODE_SPEC.md); kontrak ini belum berubah.
+
 ## 1. Endpoint dan otorisasi
 
 | Method | Path | Izin middleware | Fungsi |

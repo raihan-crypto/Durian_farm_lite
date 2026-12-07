@@ -2,20 +2,21 @@
 
 - **ID**: `FEAT-TERRITORY-GARDEN-DARKMODE-02`
 - **Status**: `DRAFT` — usulan produk, belum menjadi kontrak implementasi
-- **Versi**: 1.0
-- **Tanggal**: 2026-11-27
+- **Versi**: 1.1
+- **Tanggal**: 2026-12-05
 - **PRD terkait**: [`PRD_KEBUN_DAN_WILAYAH.md`](./PRD_KEBUN_DAN_WILAYAH.md), [`PRD_SISTEM_DURIAN_FARM.md`](./PRD_SISTEM_DURIAN_FARM.md)
 - **Design Spec**: [`TERRITORY_GARDEN_DARKMODE_DESIGN_SPEC.md`](../design/TERRITORY_GARDEN_DARKMODE_DESIGN_SPEC.md)
 - **Aturan runtime terverifikasi**: [`BUSINESS_RULES.md`](./BUSINESS_RULES.md), [`DATA_DICTIONARY.md`](../database/DATA_DICTIONARY.md), [`RBAC_AND_SECURITY_MATRIX.md`](../security/RBAC_AND_SECURITY_MATRIX.md)
+- **Target ID/kode wilayah**: [`ID_AND_TERRITORY_CODE_SPEC.md`](../design/ID_AND_TERRITORY_CODE_SPEC.md)
 - **Repository yang mungkin terdampak saat implementasi**: specification, API, web, mobile; tinjau dampak sebelum mengubah kontrak atau skema
 
 > Dokumen ini menambahkan kebutuhan di atas PRD Kebun dan Wilayah yang sudah ada. Jika ada perbedaan, aturan runtime terverifikasi tetap menjadi baseline sampai perubahan bisnis dan teknis disetujui. Status `DRAFT` menandakan bahwa data referensi wilayah, koordinat Desa/Blok, dan kebijakan pemulihan/purge masih perlu dipastikan.
 
-> Revisi scope terbaru: pembuatan 30 master Blok otomatis per Desa, alur kebun minimum, nomor urut kebun, satuan m², serta menu admin/Petani yang berbeda dijabarkan pada PRD Kebun dan Wilayah serta Design Spec terkait. Ketentuan lama di dokumen ini tidak boleh menampilkan longitude/latitude pada form kebun Petani.
+> Revisi scope terbaru: alur pembuatan kebun dengan lokasi belum lengkap, ID hash, dan hanya kode tampilan Desa dijabarkan pada [`ID_AND_TERRITORY_CODE_SPEC.md`](../design/ID_AND_TERRITORY_CODE_SPEC.md) dan PRD terkait. Detail master Blok awal masih perlu keputusan. Ketentuan lama di dokumen ini tidak boleh menampilkan longitude/latitude pada form kebun Petani.
 
 ## 1. Latar Belakang
 
-Pengguna perlu mengenali wilayah dan kebun dari daftar tanpa khawatir salah membuka form edit. Form Desa perlu memakai pilihan wilayah administratif yang konsisten untuk Kabupaten Banyumas. Detail Desa, Blok, dan Kebun perlu menyatukan ringkasan lokasi serta data terkait. Aksi edit dibuat eksplisit melalui tombol **Edit**.
+Pengguna perlu mengenali wilayah dan kebun dari daftar tanpa khawatir salah membuka form edit. Data Desa perlu mendukung cakupan nasional melalui pilihan/pencarian wilayah administrasi yang konsisten. Detail Desa, Blok, dan Kebun perlu menyatukan ringkasan lokasi serta data terkait. Aksi edit dibuat eksplisit melalui tombol **Edit**.
 
 Pengguna juga meminta tampilan dark mode seluruh aplikasi dibuat lebih nyaman dengan mengubah palet warna saja. Struktur halaman, tata letak, fitur, dan perilaku yang telah berjalan tetap di luar perubahan visual ini.
 
@@ -25,18 +26,18 @@ Penghapusan data perlu dapat dipulihkan melalui soft delete dan pusat pemulihan 
 
 ### Tujuan
 
-- Menggunakan pilihan hierarkis Provinsi → Kabupaten/Kota → Kecamatan → Desa untuk input wilayah Banyumas.
+- Menggunakan pilihan/pencarian administratif nasional Provinsi → Kabupaten/Kota → Kecamatan → Desa untuk melengkapi wilayah.
 - Membuka halaman detail saat pengguna memilih baris Desa, Blok, atau Kebun; perubahan data hanya dimulai dari tombol **Edit**.
 - Menampilkan ringkasan turunan yang relevan pada detail wilayah dan informasi lengkap kebun.
 - Menampilkan peta dan penanda lokasi dari koordinat yang tersedia, dengan kejelasan apakah titiknya presisi atau perkiraan.
 - Menargetkan soft delete yang dapat dipulihkan oleh `super_admin`, dengan audit dan dependency guard.
-- Menghasilkan ID/kode secara otomatis menurut aturan entitas yang berlaku.
+- Menggunakan ID hash internal yang stabil dan hanya menampilkan kode Desa; Blok, Kebun, dan Pohon adalah pengelompokan/entitas tanpa kode tampilan.
 - Memperbarui warna dark mode di seluruh aplikasi tanpa mengubah susunan dan perilaku UI.
 
 ### Bukan Tujuan
 
 - Mengganti struktur hirarki Desa → Blok → Kebun → Pohon atau aturan kepemilikan/penugasan.
-- Membuat daftar administratif Banyumas tanpa sumber resmi, tanggal berlaku, dan proses pemeliharaan data.
+- Membuat daftar administratif nasional tanpa sumber resmi, tanggal berlaku, dan proses pemeliharaan data.
 - Menganggap koordinat Desa/Blok tersedia pada database/API yang ada; ketersediaannya harus diperiksa.
 - Mengubah layout, navigasi, fitur, atau palet light mode sebagai bagian dari pekerjaan dark mode ini.
 - Menghapus permanen data saat pengguna menekan **Hapus**.
@@ -57,35 +58,35 @@ Role aplikasi pada versi ini hanya `super_admin` dan `petani`.
 
 ## 4. Alur Utama
 
-### 4.1 Input Desa dan pilihan wilayah
+### 4.1 Input Desa dan pelengkapan pilihan wilayah
 
-`Tambah Desa → pilih Provinsi → pilih Kabupaten/Kota → pilih Kecamatan → pilih Desa → isi field lain yang didukung → simpan`.
+`Buat record awal Desa dengan nama → buat Kebun → dashboard menandai lokasi belum lengkap → Lengkapi data → pilih Provinsi → Kabupaten/Kota → Kecamatan → Desa → Blok → simpan`.
 
 - Setiap pilihan membatasi pilihan berikutnya. Kabupaten, kecamatan, dan desa bukan input bebas jika datanya tersedia di katalog referensi.
-- Kabupaten/kota yang dipilih dibatasi pada Kabupaten Banyumas sesuai cakupan fitur. Provinsi dan kabupaten ditampilkan sesuai sumber referensi resmi.
+- Super Admin tetap dapat memakai form administrasi bertingkat saat katalog tersedia. Petani tidak diwajibkan mengisi seluruh tingkatan sebelum membuat Kebun.
 - Pencarian pada pilihan desa panjang harus tersedia, mempertahankan pilihan sebelumnya, dan tidak menampilkan opsi anak yang tidak sesuai parent.
-- Nama dan kode mengikuti generator kode yang berlaku; pengguna tidak mengetik kode manual kecuali aturan entitas memang mengizinkan.
+- Nama Desa yang sama tidak otomatis menggabungkan record; pilihan harus dibedakan dengan konteks administratif. Kode tampilan khusus hanya untuk Desa dan format/sumbernya mengikuti keputusan target.
 - Sumber data resmi, lisensi, versi, tanggal efektif, dan alur pembaruan katalog harus disepakati sebelum implementasi.
 
 ### 4.2 Lihat dan edit Desa
 
 `Daftar Desa → pilih baris Desa → detail Desa`.
 
-Detail menampilkan nama/kode, kecamatan dan kabupaten, jumlah Blok, jumlah Kebun, total Pohon, serta peta jika koordinat valid tersedia. Tombol **Edit** membuka form edit. Memilih baris atau nama Desa tidak langsung membuka form edit.
+Detail menampilkan nama, kode Desa bila tersedia, konteks administrasi, jumlah Blok, jumlah Kebun, total Pohon, serta peta jika koordinat valid tersedia. Tombol **Edit** membuka form edit. Memilih baris atau nama Desa tidak langsung membuka form edit. ID hash tidak ditampilkan.
 
 ### 4.3 Lihat dan edit Blok
 
 `Daftar Blok → pilih baris Blok → detail Blok`.
 
-Detail menampilkan nama/kode Blok, Desa induk, jumlah Kebun di dalam Blok, total Pohon dalam kebun-kebun tersebut, status/persetujuan bila relevan, dan peta bila koordinat Blok tersedia. Jika koordinat Blok tidak tersedia tetapi koordinat Desa tersedia, peta boleh menunjukkan lokasi Desa dengan label **Perkiraan lokasi Desa**, bukan mengesankannya sebagai titik Blok. Tombol **Edit** adalah satu-satunya jalur untuk mengubah data Blok.
+Detail menampilkan nama Blok, Desa induk, jumlah Kebun di dalam Blok, total Pohon dalam kebun-kebun tersebut, status/persetujuan bila relevan, dan peta bila koordinat Blok tersedia. Kode Blok dan ID hash tidak ditampilkan. Jika koordinat Blok tidak tersedia tetapi koordinat Desa tersedia, peta boleh menunjukkan lokasi Desa dengan label **Perkiraan lokasi Desa**, bukan mengesankannya sebagai titik Blok. Tombol **Edit** adalah satu-satunya jalur untuk mengubah data Blok.
 
 ### 4.4 Tambah dan detail Kebun
 
-`Tambah Kebun → pilih Desa → pilih Blok dari Desa terpilih → masukkan nomor kebun atau kosongkan untuk nomor otomatis → isi nama kebun → simpan → Lihat kebun → lengkapi data`.
+`Tambah Kebun → isi nama Desa dan Kebun → simpan dengan lokasi belum lengkap bila diperlukan → Lihat kebun → gunakan Lengkapi data yang sudah ada → pilih wilayah administratif dan Blok`.
 
 Detail Kebun memuat:
 
-- Nama dan kode Kebun.
+- Nama Kebun dan status kelengkapan lokasi. Kode Kebun tidak ditampilkan.
 - Desa dan Blok.
 - Luas dalam meter persegi (m²), patokan/deskripsi lokasi, dan status.
 - Longitude dan latitude tidak diminta atau ditampilkan pada alur Kebun Petani versi ini.
@@ -97,7 +98,7 @@ Detail Kebun memuat:
 
 Tombol **Edit** membuka form perubahan kebun. Menu tambah/edit data terkait hanya muncul jika permission dan fungsi yang sesuai tersedia. Satu form kebun tidak mencampur form pohon, aktivitas, atau panen.
 
-Pembuatan awal hanya meminta Desa, Blok, nomor kebun, dan nama kebun. Nomor manual ditampilkan tiga digit (contoh `27` menjadi `027`); bila kosong, generator memilih nomor otomatis mulai dari 100. Setelah sukses, layar hanya menampilkan pesan singkat dan tombol **Lihat kebun**. Luas dan patokan dilengkapi dari halaman detail agar form awal tidak padat. Master wilayah, termasuk 30 blok yang dibuat otomatis pada setiap Desa, hanya dikelola Super Admin.
+Pembuatan awal meminta nama Desa dan Kebun. Gunakan kembali alur **Lengkapi data** di dashboard untuk melengkapi wilayah administratif dan Blok; jangan membuat flow duplikat. Luas dan patokan juga dapat dilengkapi setelah pembuatan agar form awal tidak padat. Apakah 30 blok dibuat otomatis pada setiap Desa masih perlu keputusan; master wilayah hanya dikelola Super Admin.
 
 ### 4.5 Hapus dan pulihkan
 
@@ -116,14 +117,14 @@ Pengguna dapat memakai preferensi tema aplikasi atau mengikuti preferensi perang
 | ID | Kebutuhan |
 |---|---|
 | `FR-TG-01` | Form Desa menyediakan pilihan administratif bertingkat Provinsi, Kabupaten/Kota, Kecamatan, dan Desa dengan validasi hubungan parent-child. |
-| `FR-TG-02` | Katalog wilayah Banyumas berasal dari sumber resmi/versioned yang disetujui; sistem tidak mengarang atau mengubah nama/kode tanpa audit pembaruan. |
+| `FR-TG-02` | Katalog wilayah nasional berasal dari sumber resmi/versioned yang disetujui; sistem tidak mengarang atau mengubah nama/kode tanpa audit pembaruan. |
 | `FR-TG-03` | Pemilihan baris Desa/Blok/Kebun membuka detail; tombol **Edit** membuka form edit. Perilaku ini konsisten pada web dan mobile. |
 | `FR-TG-04` | Detail Desa menampilkan jumlah Blok, Kebun, dan Pohon dalam scope akses, serta peta berbasis koordinat valid jika tersedia. |
 | `FR-TG-05` | Detail Blok menampilkan Desa induk, jumlah Kebun dan Pohon dalam Blok, serta peta menggunakan koordinat yang diketahui dengan label ketepatan lokasi yang jujur. |
 | `FR-TG-06` | Form Kebun memfilter pilihan Blok berdasarkan Desa terpilih dan mempertahankan hirarki valid saat pengguna mengubah Desa. |
 | `FR-TG-07` | Detail Kebun menampilkan seluruh informasi yang tercantum pada §4.4, dengan bagian yang tidak tersedia dilabeli **Belum tersedia** atau tidak ditampilkan sesuai desain. |
 | `FR-TG-08` | Ringkasan hitungan hanya menghitung record aktif yang dapat diakses pengguna dan mengikuti definisi hitungan yang sama di seluruh aplikasi. |
-| `FR-TG-09` | Kode wilayah, Kebun, dan entitas lain dibuat otomatis mengikuti service/aturan kode yang telah berlaku. ID teknis tidak digunakan sebagai kode tampilan kecuali memang ditetapkan oleh domain. |
+| `FR-TG-09` | ID Desa/Blok/Kebun/Pohon memakai ID hash internal stabil. Hanya kode Desa yang ditampilkan; Blok/Kebun/Pohon tidak mempunyai kode tampilan. Detail target algoritma dan migrasi mengikuti ID_AND_TERRITORY_CODE_SPEC. |
 | `FR-TG-10` | Aksi hapus yang diizinkan menggunakan soft delete dan tidak mengekspos operasi hapus permanen kepada pengguna umum. |
 | `FR-TG-11` | Hanya `super_admin` yang dapat mengakses daftar data terhapus dan menjalankan restore; semua operasi tercatat di audit. |
 | `FR-TG-12` | Restore memeriksa konflik dan dependensi. Kegagalan restore tidak mengubah status record secara parsial. |
@@ -133,10 +134,10 @@ Pengguna dapat memakai preferensi tema aplikasi atau mengikuti preferensi perang
 
 ## 6. Data, ID, dan Katalog Wilayah
 
-- ID primer sistem tetap memakai jenis/format yang berlaku di skema. Kode yang terlihat oleh manusia dibuat melalui generator kode domain yang sudah ada.
-- Kode tidak boleh dihasilkan dari nilai acak di UI atau dari penghitung lokal yang rentan bentrok.
-- Runtime saat ini memiliki format kode otomatis Desa, Blok, Kebun, dan Pohon. Perubahan format, regenerasi kode, atau aturan duplikasi adalah perubahan bisnis tersendiri dan membutuhkan audit dampak.
-- Referensi administratif harus memiliki metadata sumber, versi, waktu sinkronisasi, kode parent, dan proses untuk menandai perubahan/pemekaran. Jangan menanam enum tak terversi yang sulit diperbarui.
+- Runtime saat ini masih memakai UUID serta generator kode untuk Desa/Blok/Kebun/Pohon; ini catatan baseline, bukan target produk.
+- Target mengubah ID empat entitas menjadi ID hash acak stabil dan menghapus kode tampilan Blok/Kebun/Pohon. Hanya Desa mempunyai kode tampilan; sumber/format nasionalnya belum diputuskan.
+- Referensi administratif harus memiliki metadata sumber, versi, waktu sinkronisasi, relasi parent, serta proses untuk menandai perubahan/pemekaran. Jangan menanam enum tak terversi yang sulit diperbarui.
+- Data runtime dan dokumen berstatus `VERIFIED` hanya diperbarui setelah migrasi benar-benar diterapkan dan diverifikasi.
 - Skema yang tersedia mencatat latitude/longitude pada Kebun dan Pohon. Ketersediaan koordinat pada Desa/Blok belum dikonfirmasi pada kamus data ini; peta pada detail Desa/Blok bergantung pada verifikasi model, API, dan proses input koordinat.
 - Koordinat peta harus memiliki validasi rentang dan status akurasi/sumber. Peta gagal dimuat tidak boleh menggagalkan bagian informasi lain.
 
@@ -157,19 +158,20 @@ Sebelum implementasi, inventarisasi semua entitas yang dapat dihapus, relasi par
 ## 9. Kriteria Penerimaan
 
 - [ ] Pilihan wilayah tersusun Provinsi → Kabupaten/Kota → Kecamatan → Desa dan tidak memungkinkan kombinasi parent-child yang tidak valid.
-- [ ] Dataset Banyumas punya sumber, versi, dan tanggal pembaruan yang jelas sebelum digunakan.
+- [ ] Dataset nasional punya sumber, versi, dan tanggal pembaruan yang jelas sebelum digunakan.
 - [ ] Klik baris Desa, Blok, atau Kebun membuka detail; hanya aksi **Edit** membuka form edit.
 - [ ] Detail Desa dan Blok menampilkan jumlah turunan sesuai scope dan definisi hitung yang disepakati.
 - [ ] Peta hanya menyatakan lokasi yang didukung koordinat; lokasi perkiraan diberi label dan memiliki alternatif teks.
 - [ ] Detail Kebun memuat data, pohon, aktivitas, dan laporan panen sesuai izin.
-- [ ] ID teknis dan kode tampilan tidak dibuat manual oleh UI; generator yang berlaku dipakai.
+- [ ] Hanya kode Desa ditampilkan; ID hash tidak tampil dan tidak berubah saat lokasi/parent berubah.
+- [ ] Kebun dapat dibuat sebelum wilayah/Blok lengkap dan dilengkapi dari dashboard Petani yang sudah ada.
 - [ ] Hapus oleh pengguna berizin menghasilkan soft delete; hanya `super_admin` dapat memulihkan; restore memeriksa konflik dan menulis audit.
 - [ ] Perubahan dark mode hanya memengaruhi warna, tidak mengubah layout atau perilaku fitur.
 - [ ] Kegagalan peta/katalog/agregat tidak menutupi data lain dan memiliki state error yang jelas.
 
 ## 10. Keputusan yang Perlu Disetujui Sebelum Implementasi
 
-1. Sumber resmi, lisensi, dan mekanisme pemutakhiran data Provinsi/Kabupaten/Kecamatan/Desa Banyumas.
+1. Sumber resmi, lisensi, dan mekanisme pemutakhiran data Provinsi/Kabupaten/Kecamatan/Desa tingkat nasional.
 2. Apakah koordinat Desa dan Blok perlu ditambahkan; sumber, akurasi, izin edit, serta siapa yang boleh mengubahnya.
 3. Penyedia peta, kebijakan tile/API, atribusi, cache, dan kebutuhan peta offline.
 4. Definisi status yang dihitung sebagai “Pohon tertanam” pada agregat Desa/Blok.
@@ -177,3 +179,4 @@ Sebelum implementasi, inventarisasi semua entitas yang dapat dihapus, relasi par
 6. Restore satu record atau restore dependency tree; cara menangani kode duplikat/unique setelah record baru dibuat.
 7. Apakah `super_admin` juga memakai soft delete saat menghapus; dokumen ini mengusulkan semua aksi hapus sebagai soft delete, sementara restore hanya bagi `super_admin`.
 8. Verifikasi palet dark mode akhir dengan contrast checker dan perangkat Android aktual sebelum penetapan sebagai token terverifikasi.
+9. Algoritma ID hash, kode resmi Desa, model record kebun sebelum Blok dipilih, serta nasib kode legacy.

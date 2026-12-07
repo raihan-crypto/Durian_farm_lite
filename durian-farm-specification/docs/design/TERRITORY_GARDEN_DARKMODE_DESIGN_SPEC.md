@@ -1,8 +1,8 @@
 # Design Spec — Detail Wilayah, Kebun, dan Dark Mode
 
 - **Status**: `DRAFT` — mengikuti [`PRD_TERRITORY_GARDEN_DARKMODE_UPDATE.md`](../business/PRD_TERRITORY_GARDEN_DARKMODE_UPDATE.md)
-- **Versi**: 1.0
-- **Tanggal**: 2026-11-27
+- **Versi**: 1.1
+- **Tanggal**: 2026-12-05
 - **Platform**: Web dan Android mobile; komponen mengikuti design system yang sudah ada
 - **Design system dasar**: [`DESIGN_SPEC.md`](./DESIGN_SPEC.md), [`PRODUCT_DESIGN_SPEC.md`](./PRODUCT_DESIGN_SPEC.md)
 
@@ -24,14 +24,14 @@
 - Tombol berlabel **Edit** menjadi kontrol terpisah dan hanya tampil jika user memiliki permission.
 - Jangan membuat seluruh baris sebagai tombol edit. Hindari edit-on-click, double-click tersembunyi, atau hanya mengandalkan ikon pensil tanpa label aksesibel.
 - Aksi hapus berada di menu aksi sekunder yang memiliki label. Jangan sejajarkan dengan aksi utama **Lihat detail**.
-- Tampilkan nama/kode dan parent administratif agar record dengan nama mirip dapat dibedakan.
+- Tampilkan nama, konteks parent, dan kode Desa bila tersedia agar record dengan nama mirip dapat dibedakan. Jangan tampilkan ID hash.
 - Empty, loading, no-search-results, permission denied, dan network error harus memiliki state yang berbeda.
 
 ### Detail Desa
 
 Urutan informasi:
 
-1. Breadcrumb dan nama Desa, kode bila tersedia.
+1. Breadcrumb dan nama Desa, kode Desa bila tersedia, serta konteks administratif.
 2. Kecamatan dan Kabupaten/Kota.
 3. Ringkasan tiga angka: **Blok**, **Kebun**, **Pohon**.
 4. Peta lokasi jika koordinat valid tersedia, lalu lokasi tekstual sebagai alternatif.
@@ -43,7 +43,7 @@ Jumlah hanya menghitung data dalam cakupan user. Label angka tidak boleh menyira
 
 Urutan informasi:
 
-1. Breadcrumb Desa → Blok, nama dan kode Blok.
+1. Breadcrumb Desa → Blok dan nama Blok; kode Desa boleh tampil pada konteks Desa, tanpa kode Blok.
 2. Status persetujuan bila berlaku dan diizinkan.
 3. Nama Desa induk.
 4. Ringkasan **Kebun** dan **Pohon** pada Blok.
@@ -56,7 +56,7 @@ Tidak perlu menampilkan jumlah Blok di halaman Blok sebagai metrik turunan; iden
 
 Urutan konten responsif:
 
-1. **Identitas Kebun**: nama, kode, status.
+1. **Identitas Kebun**: nama, status, dan indikator lokasi belum lengkap bila berlaku. Jangan tampilkan kode Kebun.
 2. **Lokasi**: Blok, Desa, luas, koordinat/peta bila ada, deskripsi.
 3. **Pemilik dan petani bertugas**: daftar nama yang dapat dilihat user.
 4. **Pohon**: jumlah total dan daftar seluruh pohon dalam kebun; setiap baris menampilkan identitas, varietas, umur/status sesuai data yang tersedia.
@@ -68,21 +68,22 @@ Desktop dapat menggunakan tab bagian jika struktur halaman existing memang sudah
 
 ## 3. Form Wilayah dan Kebun
 
-### Pilihan administratif Desa
+### Pelengkapan lokasi administratif Desa
 
-- Label tetap terlihat di atas field: **Provinsi**, **Kabupaten/Kota**, **Kecamatan**, **Desa**.
+- Form **Lengkapi data** menggunakan field berlabel tetap: **Provinsi**, **Kabupaten/Kota**, **Kecamatan**, **Desa**, lalu **Blok**. Tahap ini dipakai setelah Kebun dapat dibuat dengan nama Desa/Kebun saja.
 - Urutan pilihan mengikuti hirarki. Field berikutnya disabled sampai nilai parent terpilih dan opsi tersedia.
 - Ketika parent berubah, nilai anak yang tidak lagi cocok dihapus dan pengguna diberi pesan singkat bahwa pilihan lanjutan perlu dipilih ulang.
 - Dataset panjang memakai pencarian dalam pilihan, bukan dropdown sangat panjang yang perlu digulir terus.
-- Nama desa ditampilkan dengan konteks kecamatan jika diperlukan untuk membedakan nama yang sama.
+- Nama Desa ditampilkan dengan konteks kecamatan/kabupaten/provinsi agar nama yang sama dapat dibedakan. Pencarian nama Desa dapat menjadi pintu masuk satu-field yang menampilkan pilihan lengkap.
 - Jika katalog gagal dimuat, tampilkan **Daftar wilayah belum dapat dimuat** dengan tombol coba lagi; jangan membuka input bebas sebagai fallback diam-diam.
-- Jangan menandai kode wilayah sebagai input manual jika sistem menghasilkannya otomatis.
+- Kode tampilan khusus hanya untuk Desa. Jangan meminta pengguna memasukkan ID hash atau kode Blok/Kebun/Pohon.
 
 ### Form Kebun
 
-- Alur Petani dibuat bertahap agar pembuatan awal ringan: **Desa → Blok → nomor kebun → nama kebun → simpan**. Tampilkan hanya informasi yang diperlukan untuk mendaftarkan kebun.
-- Pilihan Blok baru tersedia setelah Desa valid dipilih; mengganti Desa membersihkan Blok terpilih dan memberi penjelasan.
-- Nomor kebun dapat dimasukkan Petani. Jika kosong, beri tahu bahwa nomor akan dibuat otomatis mulai dari 100. Format tampilan tiga digit, misalnya `27` menjadi `027`.
+- Alur awal Petani meminta nama Desa dan nama Kebun agar record dapat dibuat tanpa memaksa pengisian empat tingkat wilayah.
+- Setelah Kebun tersimpan, gunakan kembali **Lengkapi data** pada dashboard/detail untuk mengisi Provinsi, Kabupaten/Kota, Kecamatan, Desa, dan Blok. Tandai kebun dengan **Lokasi belum lengkap** sampai tersimpan.
+- Blok dipilih sebagai pengelompokan setelah konteks Desa lengkap. Mengganti Desa membersihkan pilihan Blok yang tidak cocok dan memberi penjelasan.
+- Jangan meminta atau menampilkan nomor/kode Kebun.
 - Longitude/latitude tidak ditampilkan pada alur Petani versi ini.
 - Setelah pembuatan terkonfirmasi, tampilkan pesan sukses dan tombol utama **Lihat kebun**. Detail kebun menyediakan langkah **Lengkapi data kebun** untuk luas (m²) dan patokan/deskripsi.
 - Jangan meminta luas atau patokan pada form awal. Data opsional yang belum tersedia ditandai secara eksplisit.
@@ -102,7 +103,7 @@ Desktop dapat menggunakan tab bagian jika struktur halaman existing memang sudah
 - Copy singkat: **“Desa [nama] akan dipindahkan ke data terhapus. Data dapat dipulihkan oleh Super Admin sesuai kebijakan sistem.”** Sesuaikan objek dan kalimat menurut dependency yang diketahui.
 - Jika penghapusan tertahan karena data anak/riwayat, jelaskan data terkait dan langkah aman; jangan menawarkan penghapusan cascade tanpa dukungan aturan.
 - Daftar aktif tidak menampilkan record soft-deleted. Hindari toast **Berhasil dihapus permanen**.
-- Area **Data Terhapus** hanya terlihat untuk `super_admin`; tampilkan jenis data, nama/kode, tanggal penghapusan, parent, dan indikator dependency yang memang tersedia.
+- Area **Data Terhapus** hanya terlihat untuk `super_admin`; tampilkan jenis data, nama, kode Desa bila relevan, tanggal penghapusan, parent, dan indikator dependency yang memang tersedia. Jangan tampilkan ID hash.
 - Aksi **Pulihkan** memiliki konfirmasi ringan dengan nama record. Konflik uniqueness/dependency ditampilkan spesifik; kegagalan tidak menampilkan sukses.
 - Pemulihan parent dan child adalah aksi berbeda kecuali cascade telah disetujui secara eksplisit.
 - Purge/retensi otomatis bukan tombol umum. Riwayat audit menyampaikan hasil dengan akses terbatas.
@@ -161,7 +162,7 @@ Gunakan frasa pendek dan langsung:
 | Agregat gagal | **Ringkasan belum dapat dimuat. Coba lagi.** |
 | Hapus berhasil | **Data dipindahkan ke Data Terhapus.** |
 | Restore berhasil | **Data berhasil dipulihkan.** |
-| Restore konflik | **Data belum dapat dipulihkan karena kode/nama sudah digunakan. Periksa data aktif terlebih dahulu.** |
+| Restore konflik | **Data belum dapat dipulihkan karena nama atau kode Desa sudah digunakan. Periksa data aktif terlebih dahulu.** |
 
 Jangan mengklaim keberhasilan sebelum server mengonfirmasi. Pertahankan input pada validasi atau kegagalan jaringan.
 
@@ -181,7 +182,8 @@ Jangan mengklaim keberhasilan sebelum server mengonfirmasi. Pertahankan input pa
 - [ ] Agregat dan detail menggunakan scope yang sama dengan server.
 - [ ] Peta menandai akurasi lokasi dan memiliki fallback tekstual.
 - [ ] Form hirarki Desa mencegah kombinasi wilayah yang salah.
-- [ ] Form kebun Petani ringkas; nomor manual/otomatis tampil konsisten dan tidak ada field koordinat.
+- [ ] Kebun dapat dibuat dengan nama Desa dan Kebun sebelum lokasi lengkap, lalu dilengkapi di dashboard yang sudah ada.
+- [ ] Hanya kode Desa yang tampil; ID hash dan kode Blok/Kebun/Pohon tidak tampil.
 - [ ] Layar sukses kebun memiliki tindakan **Lihat kebun**; luas dan patokan dilengkapi setelahnya.
 - [ ] Detail Kebun menyediakan akses ke daftar Pohon, Aktivitas, dan Hasil Panen.
 - [ ] Hapus dan restore memiliki state konfirmasi, sukses, dependency error, dan konflik.

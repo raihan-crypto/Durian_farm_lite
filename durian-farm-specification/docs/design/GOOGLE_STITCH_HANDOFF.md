@@ -218,12 +218,12 @@ Rancang satu sistem mobile yang konsisten untuk layar berikut. Hubungkan layar m
 1. Login: server URL, email, kata sandi, validasi, loading, pesan koneksi/auth, dan tampilkan/sembunyikan kata sandi. Jangan menambahkan form registrasi mobile jika flow PRD tidak menyatakannya.
 2. Beranda: salam dan konteks akun, kebun/area yang sedang aktif bila ada, ringkasan pekerjaan, antrean lokal, status online/offline, dan satu tindakan utama untuk mulai bekerja.
 3. Kebun dan Blok Saya: daftar sesuai scope, pencarian bila diperlukan, nama/lokasi dan konteks wilayah, serta pilihan kebun aktif yang jelas. Jika hanya ada satu kebun yang sah, pilih otomatis dan tetap tampilkan konteksnya.
-4. Daftar Pohon: daftar dari kebun/penugasan aktif, pencarian kode/nama, status, varietas, serta navigasi ke detail pohon.
+4. Daftar Pohon: daftar dari kebun/penugasan aktif, pencarian nama, status, varietas, serta navigasi ke detail pohon. Jangan tampilkan ID hash atau kode pohon.
 5. Detail Pohon: identitas pohon, kebun dan lokasi, varietas, status, tanggal/umur tanam bila ada, pengukuran terakhir, dan histori yang tersedia.
 6. Catat Pengukuran: pilih/konfirmasi pohon, masukkan hanya ukuran yang diukur beserta satuannya, tanggal awal yang sesuai, catatan/foto opsional; simpan sebagai histori baru.
 7. Catat Aktivitas: satu alur form yang menampilkan field sesuai jenis aktivitas—pemupukan, penyemprotan, pembungaan, atau perkembangan buah. Jangan tampilkan semua field sekaligus.
 8. Catat Panen: pilih konteks kebun/musim/sesi/pohon yang valid; tampilkan input jumlah dan berat sesuai PRD serta validasi yang mudah dimengerti.
-9. Scan QR: permintaan izin kamera pada waktu yang tepat, panduan scan singkat, hasil yang cocok dengan scope akun, dan jalan alternatif untuk mencari kode pohon jika scan gagal.
+9. Scan QR: permintaan izin kamera pada waktu yang tepat, panduan scan singkat, hasil yang cocok dengan scope akun, dan jalan alternatif untuk mencari pohon berdasarkan nama/kebun jika scan gagal.
 10. Sinkronisasi: ringkasan antrean, item menunggu/gagal/konflik, koneksi dan waktu sync terakhir, hasil per item, serta aksi coba lagi. Bedakan tersimpan di perangkat dari terkirim ke server.
 11. Lainnya/Profil: identitas akun, bantuan bila tersedia, pengaturan tema, dan keluar. Tempatkan tugas yang jarang dipakai di sini.
 

@@ -4,6 +4,8 @@
 - Versi: 1.0 (draft)
 - Aturan harus divalidasi dengan pemilik proses perkebunan sebelum menjadi validasi produksi.
 
+> Dokumen ini mencatat aturan/runtime lama (termasuk relasi dan UUID) dan belum menjadi target migrasi ID/kode yang dibahas. Untuk rancangan target, lihat [`ID_AND_TERRITORY_CODE_SPEC.md`](../../durian-farm-specification/docs/design/ID_AND_TERRITORY_CODE_SPEC.md). Jangan menganggap perubahan target sudah diterapkan sampai implementasi dan verifikasi selesai.
+
 ## 1. Struktur Organisasi dan Wilayah
 
 BR-001. Data operasional dimiliki oleh satu organisasi/tenant.

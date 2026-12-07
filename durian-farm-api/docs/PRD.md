@@ -1,8 +1,8 @@
 # PRODUCT REQUIREMENTS DOCUMENT (PRD)
 ## Sistem Informasi Manajemen Perkebunan Durian
 
-- Versi dokumen: 1.0 (draft kerja)
-- Tanggal: 24 November 2026
+- Versi dokumen: 1.1 (draft kerja)
+- Tanggal: 5 Desember 2026
 - Status: Draft berdasarkan kebutuhan proyek yang telah dibahas
 - Pemilik produk: Perlu ditetapkan
 - Platform: Web application, REST API, Flutter mobile application
@@ -56,6 +56,8 @@ Pada versi ini hanya ada dua role aplikasi: **Super Admin** dan **Petani**. Pemi
 
 ## 6. Ruang Lingkup Fitur
 
+> Target produk ID hash dan kode tampilan Desa saja dirinci di [`durian-farm-specification/docs/design/ID_AND_TERRITORY_CODE_SPEC.md`](../../durian-farm-specification/docs/design/ID_AND_TERRITORY_CODE_SPEC.md). PRD ini tidak menyatakan bahwa perubahan tersebut telah diterapkan pada runtime.
+
 ### 6.1 Organisasi dan pengguna
 - Mendukung lebih dari satu organisasi.
 - Super Admin mengelola akun pengguna, status aktif, role, dan permission; role yang tersedia hanya Super Admin dan Petani.
@@ -65,16 +67,19 @@ Pada versi ini hanya ada dua role aplikasi: **Super Admin** dan **Petani**. Pemi
 
 ### 6.2 Wilayah dan kebun
 - Mengelola desa.
-- Setiap Desa memiliki 30 record Blok awal yang dibuat otomatis. Desa yang sudah ada memerlukan backfill idempotent; desa baru memperoleh blok saat dibuat. Pengelolaan master Desa dan Blok hanya tersedia untuk Super Admin.
+- Desa, Blok, Kebun, dan Pohon memiliki ID internal acak berbentuk hash yang stabil; algoritma dan bentuk teknisnya mengikuti keputusan spesifikasi target sebelum migrasi.
+- Hanya Desa memiliki kode tampilan khusus. Blok, Kebun, dan Pohon adalah pengelompokan/entitas relasional tanpa kode tampilan; kode Desa tidak digabung ke identitas anak.
+- Master Desa menyimpan nama serta konteks administratif nasional setelah dilengkapi. Record Desa dapat dimulai dengan nama saja dan dilengkapi dari dashboard Petani melalui alur **Lengkapi data** yang sudah ada.
+- Apakah setiap Desa tetap memiliki 30 record Blok awal masih perlu dikonfirmasi. Pengelolaan master Desa dan Blok hanya tersedia untuk Super Admin.
 - Mengelola kebun dalam blok.
 - Mengelola pemilik kebun dengan relasi banyak-ke-banyak.
 - Mengelola profil petani dan cakupan kebun/blok yang relevan; penugasan adalah hubungan bisnis, bukan role tambahan.
 - Memastikan satu kebun dapat memiliki lebih dari satu pemilik dan satu pemilik dapat memiliki lebih dari satu kebun.
-- Pembuatan kebun oleh Petani meminta informasi minimum: Desa, Blok, nomor kebun, dan nama kebun. Nomor manual diformat tiga digit; bila kosong, nomor otomatis dimulai dari 100 dan unik pada Blok.
+- Petani dapat memulai pembuatan Kebun dengan nama Kebun dan nama Desa; data Provinsi/Kabupaten/Kota/Kecamatan/Desa/Blok dilengkapi kemudian pada alur dashboard yang sudah ada. Kebun sementara ditandai lokasi belum lengkap. Nomor/kode kebun tidak dibuat atau ditampilkan.
 - Luas kebun diisi pada langkah pelengkapan setelah kebun dibuat dan menggunakan m² untuk penyimpanan, API, serta tampilan. Migrasi nilai lama hektare mengalikan nilainya dengan 10.000. Patokan/deskripsi lokasi juga dilengkapi setelah pembuatan. Form Petani tidak meminta longitude/latitude.
 
 ### 6.3 Pohon durian
-- Setiap pohon memiliki identitas unik UUID.
+- Setiap pohon memiliki ID hash internal yang stabil. ID internal tidak ditampilkan sebagai kode pohon.
 - Pohon terhubung langsung ke satu kebun.
 - Data pohon meliputi varietas, tanggal tanam, koordinat, status, dan foto.
 - Pohon tidak dihubungkan langsung ke blok; hubungan blok diperoleh melalui kebun.
@@ -117,9 +122,9 @@ Pada versi ini hanya ada dua role aplikasi: **Super Admin** dan **Petani**. Pemi
 
 ## 7. Kebutuhan Dashboard dan Laporan
 
-Dashboard Super Admin dan Petani memiliki susunan sesuai tugas masing-masing; perubahan UI pada revisi ini hanya untuk Petani dan tidak mengubah UI Super Admin. Dashboard Petani memuat jumlah kebun, luas total, jumlah pohon, panen, revenue, dan kartu kebun. Panen dapat ditampilkan dalam kg atau butir sebagai unit terpisah. Revenue berformat Rupiah; bila belum tersedia dari sumber data, UI menyatakan **Belum tersedia**, bukan Rp0. Kartu kebun pada Dashboard dan menu Kebun menggunakan pola yang sama dan mempertahankan informasi yang ada kecuali nomor kebun, luas, serta populasi pohon; seluruh kartu membuka kebun tanpa tombol terpisah.
+Dashboard Super Admin dan Petani memiliki susunan sesuai tugas masing-masing; perubahan UI pada revisi ini hanya untuk Petani dan tidak mengubah UI Super Admin. Dashboard Petani memuat jumlah kebun, luas total, jumlah pohon, panen, revenue, dan kartu kebun. Panen dapat ditampilkan dalam kg atau butir sebagai unit terpisah. Revenue berformat Rupiah; bila belum tersedia dari sumber data, UI menyatakan **Belum tersedia**, bukan Rp0. Kartu kebun pada Dashboard dan menu Kebun menampilkan nama serta konteks Desa/Blok bila tersedia, tanpa nomor/kode kebun, luas, atau populasi pohon; seluruh kartu membuka kebun tanpa tombol terpisah.
 
-Setelah kebun dipilih, Dashboard Kebun menampilkan ringkasan berformat kartu dengan nilai khusus kebun aktif, **Ringkasan & Cuaca**, **Info Kebun**, **Pohon**, **Aktivitas/Perawatan**, dan **Panen**. Dashboard Pohon mencakup semua pohon dalam scope Petani; kartu tiap pohon menampilkan kode, kebun asal, varietas, status, dan umur/tanggal tanam bila tersedia. Detail Pohon memuat **Pengukuran & riwayat** dan QR. Aktivitas/Perawatan mencakup **Penyiraman**, **Pemupukan**, dan **Pruning**, dengan sasaran per pohon atau per kebun. Jenis **Penyemprotan**, **Pembungaan**, dan **Perkembangan buah** yang sudah ada tetap didukung. Panen memuat **Sesi & catatan panen** serta **Laporan**. Cuaca mengikuti kebun aktif dan tidak ditampilkan global. Data harus difilter berdasarkan izin dan scope akun.
+Setelah kebun dipilih, Dashboard Kebun menampilkan ringkasan berformat kartu dengan nilai khusus kebun aktif, **Ringkasan & Cuaca**, **Info Kebun**, **Pohon**, **Aktivitas/Perawatan**, dan **Panen**. Dashboard Pohon mencakup semua pohon dalam scope Petani; kartu tiap pohon menampilkan nama bila tersedia, kebun asal, varietas, status, dan umur/tanggal tanam bila tersedia; kode/ID pohon tidak ditampilkan. Detail Pohon memuat **Pengukuran & riwayat** dan QR. Aktivitas/Perawatan mencakup **Penyiraman**, **Pemupukan**, dan **Pruning**, dengan sasaran per pohon atau per kebun. Jenis **Penyemprotan**, **Pembungaan**, dan **Perkembangan buah** yang sudah ada tetap didukung. Panen memuat **Sesi & catatan panen** serta **Laporan**. Cuaca mengikuti kebun aktif dan tidak ditampilkan global. Data harus difilter berdasarkan izin dan scope akun.
 
 ## 7.1 Aktivitas/Perawatan Petani
 
@@ -138,7 +143,7 @@ Dashboard Pohon menggunakan agregat jumlah pohon, status Aktif, status Sakit/Dip
 
 Dashboard Petani dapat menampilkan maksimal satu kebun terakhir yang dibuka, beberapa aktivitas terbaru lintas kebun dengan identitas kebun asal, serta pengingat untuk data yang diketahui belum lengkap dan dapat langsung dilengkapi. Tandai bagian Perlu dilengkapi dengan ikon peringatan, label **Perlu tindakan**, dan jumlah item bila tersedia; status harus jelas tanpa mengandalkan warna. Sembunyikan bagian yang tidak memiliki item, bedakan empty state dari error, dan jangan menyimpulkan kekurangan data dari kegagalan API.
 
-Form awal tambah pohon Petani hanya meminta kebun dan varietas; kode pohon dibuat otomatis dan data penanaman dilengkapi kemudian dari detail pohon. Kartu kebun tidak menampilkan nomor, luas, atau populasi pohon. Aksi Edit/Hapus kebun berada di detail kebun.
+Form awal tambah pohon Petani hanya meminta kebun dan varietas; ID hash dibuat secara internal dan data penanaman dilengkapi kemudian dari detail pohon. Kartu kebun tidak menampilkan kode/nomor, luas, atau populasi pohon. Aksi Edit/Hapus kebun berada di detail kebun.
 
 Target permission untuk sinkronisasi Petani adalah `sync.access` untuk bootstrap, push, dan pull hanya pada scope akun/kebunnya. Ini tidak memberi akses ke log sync global atau data Petani lain. Permission dan kontrak runtime harus tersedia sebelum UI menyatakan sinkronisasi aktif; dokumentasi kontrak runtime tetap menjadi sumber fakta implementasi.
 

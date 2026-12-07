@@ -37,3 +37,6 @@ try {
 } finally {
   rmSync(tempDir, { recursive: true, force: true });
 }
+{
+  anjay mabar profesional coy 
+}

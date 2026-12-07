@@ -6,6 +6,8 @@
 - Nama database proyek: `durian_farm_db`
 - Catatan: daftar tabel dan relasi di bawah berasal dari rancangan/struktur yang telah dilaporkan. Kolom lengkap, tipe, index, constraint, dan nullability wajib diverifikasi dari database aktual.
 
+> Dokumen ini menggambarkan kondisi database saat ini. Target ID hash dan kode wilayah dibahas terpisah di [`ID_AND_TERRITORY_CODE_SPEC.md`](../../durian-farm-specification/docs/design/ID_AND_TERRITORY_CODE_SPEC.md); perubahan belum tercermin di skema ini.
+
 ## 1. Prinsip
 
 - Gunakan InnoDB dan foreign key.

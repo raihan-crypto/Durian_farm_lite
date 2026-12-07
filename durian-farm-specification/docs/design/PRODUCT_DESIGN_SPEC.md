@@ -1,11 +1,12 @@
 # Product Design Spec — Durian Farm
 
 - **Status**: `DRAFT` (rancangan UX/UI lintas modul; acuan implementasi web & mobile)
-- **Versi**: 2.0
-- **Tanggal**: 2026-11-26
+- **Versi**: 2.1
+- **Tanggal**: 2026-12-05
 - **PRD**: [`PRD_SISTEM_DURIAN_FARM.md`](../business/PRD_SISTEM_DURIAN_FARM.md)
 - **Design system dasar**: [`DESIGN_SPEC.md`](./DESIGN_SPEC.md)
 - **Landing page publik**: [`LANDING_PAGE_DESIGN_SPEC.md`](./LANDING_PAGE_DESIGN_SPEC.md)
+- **ID dan kode wilayah target**: [`ID_AND_TERRITORY_CODE_SPEC.md`](./ID_AND_TERRITORY_CODE_SPEC.md)
 - **Panduan proyek**: [`UI_UX_GUIDELINES.md`](../../../durian-farm-api/docs/UI_UX_GUIDELINES.md)
 
 > Dokumen ini menjelaskan perilaku layar dan interaksi untuk kapabilitas dalam PRD. Gunakan design system dasar untuk palet, tipografi, aksesibilitas, dan dark mode. Semua aksi tetap tunduk pada permission dan territorial scope server.
@@ -112,7 +113,7 @@ Jika server menonaktifkan/menghapus akun, sesi yang sudah ada tidak boleh terus 
 
 ### Detail kebun
 
-Bagian utama: nama, kode (bila relevan), luas, alamat/lokasi sesuai izin, desa, blok, pemilik aktif. Peta dapat ditampilkan bila koordinat/peta tersedia dan izin mengizinkan, tetapi label lokasi teks tetap disediakan. Bagian pohon menampilkan jumlah, status, varietas, dan daftar pohon dengan umur/status/varietas.
+Bagian utama: nama, luas, alamat/lokasi sesuai izin, desa, blok, pemilik aktif, dan status kelengkapan lokasi. Hanya kode Desa yang dapat ditampilkan; kode Kebun tidak ditampilkan. Peta dapat ditampilkan bila koordinat/peta tersedia dan izin mengizinkan, tetapi label lokasi teks tetap disediakan. Bagian pohon menampilkan jumlah, status, varietas, dan daftar pohon dengan umur/status/varietas.
 
 - **Ubah kebun** hanya tersedia untuk pengguna yang memiliki permission dan scope.
 - **Tambah pohon** berada pada bagian Pohon, bukan digabung ke form kebun.
@@ -124,11 +125,11 @@ Bagian utama: nama, kode (bila relevan), luas, alamat/lokasi sesuai izin, desa, 
 
 ### Desa dan blok
 
-- Desa list menampilkan nama, kode, dan ringkasan blok/kebun yang relevan.
+- Desa list menampilkan nama, kode Desa bila tersedia, konteks administratif, dan ringkasan blok/kebun yang relevan. ID hash tidak ditampilkan.
 - Blok list menampilkan nama, desa, status persetujuan, ringkasan kebun, dan penugasan bila diizinkan.
 - Permintaan blok oleh pemerintah desa menampilkan status **Menunggu**, **Disetujui**, atau **Ditolak** dengan pemilik tindakan berikutnya (desa/admin) secara jelas.
 - Detail pengajuan memperlihatkan desa, nama blok, pemohon, tanggal pengajuan, dan aksi admin yang tersedia. Sebelum menyetujui penghapusan, tampilkan akibat soft delete. Untuk pengajuan penambahan yang ditolak, UI mengikuti aturan final setelah konflik pada PRD/BUSINESS_RULES diselesaikan; jangan menampilkan opsi permanent delete sebelum disetujui.
-- Perubahan nama/kode yang memperbarui kode turunan menampilkan peringatan spesifik sebelum simpan dan konfirmasi hanya jika perubahan berdampak ke referensi identitas.
+- Perubahan nama/lokasi tidak mengganti ID. Hanya kode Desa yang dapat diperbarui sesuai sumber resminya; perubahan tidak mengubah kode turunan karena Blok/Kebun/Pohon tidak memiliki kode tampilan.
 - Hapus desa/blok yang memiliki data turunan ditolak dengan alasan; jangan menyiratkan cascade delete.
 
 ## 6. Pohon, varietas, pengukuran, foto, dan QR
@@ -139,8 +140,8 @@ Bagian utama: nama, kode (bila relevan), luas, alamat/lokasi sesuai izin, desa, 
 - Detail menampilkan identitas pohon, kebun/lokasi, varietas, tanggal/umur tanam, status, foto, QR, pengukuran terbaru, dan akses ke histori.
 - Status pohon ditulis sebagai label dan teks; jangan menyandarkan arti pada warna saja.
 - Buat/ubah pohon mengelompokkan identitas, varietas/tanggal tanam, status/lokasi, dan media. Field tidak terpakai tidak ditampilkan.
-- Kode unik/identitas otomatis ditandai sebagai nomor sistem dan tidak membuat pengguna mengetik kode berulang.
-- Tampilkan kode desa/blok/kebun/NIK pohon sebagai identitas yang dibentuk sistem. Jika perubahan lokasi/varietas memperbarui NIK, tunjukkan perubahan pada ringkasan sebelum simpan dan sediakan akses histori audit sesuai izin.
+- ID hash otomatis bersifat internal dan tidak ditampilkan sebagai kode operasional.
+- Hanya kode Desa ditampilkan. Blok, Kebun, dan Pohon dikenali melalui nama dan konteks relasi; perubahan lokasi/varietas tidak mengganti ID pohon.
 - Pengukuran adalah aksi **Tambah pengukuran** yang menghasilkan histori, bukan form untuk menimpa nilai lama. Minimal satu ukuran harus diisi.
 
 ### Varietas dan foto
@@ -159,7 +160,7 @@ Bagian utama: nama, kode (bila relevan), luas, alamat/lokasi sesuai izin, desa, 
 
 - Pada detail pohon, QR memiliki state **Aktif/Nonaktif**, aksi **Lihat QR**, **Unduh QR**, dan **Buat ulang QR** bila diizinkan.
 - Regenerasi menjelaskan bahwa QR lama tidak lagi menjadi rujukan, lalu meminta konfirmasi karena efeknya nyata.
-- QR massal/regenerasi kode tampil sebagai tugas admin terpisah, bukan tombol di form pohon. Sebelum mulai, tunjukkan jenis operasi dan cakupan pilihan; setelah selesai tampilkan jumlah berhasil/gagal dan tautan ke hasil per item bila tersedia.
+- Pengelolaan kode Desa dan QR tampil sebagai tugas admin terpisah, bukan tombol di form pohon. Sebelum mulai, tunjukkan jenis operasi dan cakupan pilihan; setelah selesai tampilkan jumlah berhasil/gagal dan tautan ke hasil per item bila tersedia.
 - Hasil cetak/unduhan memiliki QR dengan kontras tinggi, ruang kosong pemindaian yang cukup, label kebun/pohon seperlunya, dan tanpa token privat yang dapat diedit secara tak sengaja.
 - Halaman publik QR tidak menampilkan navigasi admin, PII, koordinat presisi, atau ID internal. Error token netral dan tidak membocorkan status privat pohon.
 
@@ -282,7 +283,7 @@ Jangan mengandalkan toast yang hilang untuk menyampaikan hasil penting.
 | Dashboard, cuaca, IoT | 9 |
 | Audit, Trash Bin, retensi | 10 |
 | Bootstrap, pull/push, konflik, offline | 11 |
-| Perubahan kode wilayah/NIK, pengajuan blok, token revoked, retensi dan operasi terjadwal | PRD §4.1, §4.3–4.4, §4.9–4.11; business rules draft |
+| Migrasi ID hash, perubahan kode tampilan Desa, pengajuan blok, token revoked, retensi dan operasi terjadwal | PRD §4.1, §4.3–4.4, §4.9–4.11; business rules draft; [`ID_AND_TERRITORY_CODE_SPEC.md`](./ID_AND_TERRITORY_CODE_SPEC.md) |
 | Kualitas, aksesibilitas, visual, responsif | 12–14 |
 
 ## 16. Kriteria penerimaan UX/UI

@@ -7,6 +7,7 @@ Dokumen rancangan UX/UI Durian Farm. Semua berstatus `DRAFT` kecuali dinyatakan 
 - [`WEB_SIDEBAR_DASHBOARD_DESIGN_SPEC.md`](./WEB_SIDEBAR_DASHBOARD_DESIGN_SPEC.md) — Rancangan accordion sidebar, dashboard cuaca, metrik scope-aware, state, dan aksesibilitas web.
 - [`TERRITORY_GARDEN_DARKMODE_DESIGN_SPEC.md`](./TERRITORY_GARDEN_DARKMODE_DESIGN_SPEC.md) — Rancangan detail Desa/Blok/Kebun, peta, alur pilihan wilayah, soft delete/restore, dan palet dark mode yang diperbarui.
 - [`LANDING_PAGE_DESIGN_SPEC.md`](./LANDING_PAGE_DESIGN_SPEC.md) — Rancangan landing page publik Durian Farm.
+- [`ID_AND_TERRITORY_CODE_SPEC.md`](./ID_AND_TERRITORY_CODE_SPEC.md) — Rancangan target ID hash, kode Desa, pengelompokan wilayah, alur pelengkapan lokasi, dan dampak migrasi.
 - [`DESIGN_SPEC.md`](./DESIGN_SPEC.md) — Design system dan pedoman UX/UI dasar, khusus Android/mobile, form, alur utama, aksesibilitas, dark mode, dan komponen.
 - [`../business/PRD_SISTEM_DURIAN_FARM.md`](../business/PRD_SISTEM_DURIAN_FARM.md) — PRD lintas teknologi yang menjadi dasar rancangan sistem menyeluruh.
 - [`../business/BUSINESS_RULES_PRODUCT_DRAFT.md`](../business/BUSINESS_RULES_PRODUCT_DRAFT.md) — Aturan bisnis usulan dan daftar keputusan yang belum diselaraskan dengan runtime terverifikasi.

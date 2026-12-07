@@ -1,10 +1,11 @@
 # Business Rules — Durian Farm Product Draft
 
 - **Status**: `DRAFT` (usulan dari inventaris fitur terbaru; tidak menggantikan aturan terverifikasi)
-- **Versi**: 1.1
-- **Tanggal**: 2026-11-26
+- **Versi**: 1.2
+- **Tanggal**: 2026-12-05
 - **PRD terkait**: [`PRD_SISTEM_DURIAN_FARM.md`](./PRD_SISTEM_DURIAN_FARM.md)
 - **Aturan runtime terverifikasi saat ini**: [`BUSINESS_RULES.md`](./BUSINESS_RULES.md)
+- **Target ID/kode wilayah**: [`ID_AND_TERRITORY_CODE_SPEC.md`](../design/ID_AND_TERRITORY_CODE_SPEC.md)
 
 > Gunakan dokumen ini untuk meninjau perubahan aturan bisnis yang diperlukan bagi blueprint produk. Jika berbeda dengan `BUSINESS_RULES.md`, implementasi harus mengikuti aturan terverifikasi sampai keputusan dan sinkronisasi perubahan disetujui.
 
@@ -22,22 +23,24 @@
 ## 2. Wilayah, kepemilikan, dan kode
 
 - Hierarki: Desa → Blok → Kebun → Pohon. Kebun dimiliki individu atau kelompok sesuai kategori kepemilikan yang didukung.
-- Setiap Desa, termasuk Desa yang sudah ada, memiliki 30 record Blok awal (`01`–`30`) yang dibuat otomatis. Penerapan pada desa lama memerlukan backfill idempotent; pembuatan Desa baru harus membuat 30 blok secara atomik. Setiap record memiliki urutan/kode unik dalam Desa dan dapat dikelola Super Admin. Petani tidak membuat atau mengelola master Desa/Blok.
-- Nomor urut kebun dapat dimasukkan saat pembuatan atau dibuat otomatis dengan mencari nomor tersedia mulai dari 100 bila kosong. Nomor diformat tiga digit (`27` menjadi `027`) dan unik di dalam Blok.
+- Desa, Blok, Kebun, dan Pohon memiliki ID hash acak internal yang stabil, tidak berasal dari nama atau data parent. Algoritma/encoding/panjang ID masih harus diputuskan.
+- Hanya Desa memiliki kode tampilan. Blok, Kebun, dan Pohon tidak memakai kode tampilan; gunakan nama dan konteks relasi.
+- Desa dan Blok adalah pengelompokan relasional; kode Desa tidak disisipkan ke ID atau kode entitas anak. Perubahan parent tidak mengubah ID anak atau memicu cascade kode.
+- Aturan 30 record Blok awal (`01`–`30`) belum diputuskan untuk target; jika dipertahankan, angka merupakan nama/label pengelompokan dan bukan kode terpisah.
 - Luas kebun menggunakan meter persegi (`m²`) untuk input, penyimpanan, API, dan tampilan. Migrasi nilai runtime hektare mengalikan nilai lama dengan 10.000 sebelum menyimpan nilai kanonik m².
 - Total persentase kepemilikan aktif pada satu kebun maksimal 100% bila persentase kepemilikan digunakan.
 - Cakupan kerja Petani dapat berlaku pada kebun atau blok; cakupan blok mengikuti kebun di dalam blok.
-- Nama/kode duplikat ditolak sesuai lingkup parent, termasuk jika record sejenis berada di Trash Bin.
-- Kode wilayah/kebun/pohon dibuat otomatis sesuai urutan dan aturan yang ditetapkan; kode kebun menyertakan nomor kebun tiga digit. Format target Kode Pohon adalah `[kode wilayah/kebun]-[urutan 4 digit]-[kode varietas]`, contohnya `00.02.02.01-0001-BW`.
+- Nama duplikat boleh terjadi selama data lokasi belum lengkap. Nama Desa saja tidak cukup untuk auto-merge; pencocokan memakai konteks administratif dan memerlukan konfirmasi jika ada ambiguitas.
+- Kode Desa nasional harus memakai sumber dan format yang disetujui setelah diverifikasi. Kode Desa yang dapat ditampilkan belum ditetapkan untuk record belum lengkap.
 - Owner hanya melihat kebun dengan hubungan kepemilikan aktif; owner bersama dapat mengakses bila tercatat aktif dan memiliki izin.
 
 ## 3. Pengelolaan Blok versi produk
 
-Saat Desa dibuat, sistem menyiapkan 30 record Blok awal dengan urutan unik pada Desa tersebut; desa yang sudah ada memperoleh set yang sama melalui backfill. Super Admin dapat mengelola master Desa dan Blok. Petani memilih salah satu Blok yang tersedia ketika membuat kebun; tidak ada halaman pengelolaan master Blok di UI Petani. Detail penamaan, pengubahan, atau pengarsipan blok yang sudah terpakai harus mempertahankan keterlacakan kebun dan kode turunannya.
+Super Admin mengelola master Desa dan Blok. Blok hanya mengelompokkan Kebun di bawah Desa dan tidak mempunyai kode tampilan terpisah. Petani melengkapi pemilihan Blok melalui alur **Lengkapi data** yang tersedia setelah kebun dapat dibuat dengan lokasi belum lengkap. Apakah 30 record Blok awal tetap dibuat per Desa masih perlu keputusan. Perubahan/pengarsipan Blok harus mempertahankan relasi dan histori, bukan kode turunan.
 
 ## 4. Pohon, aktivitas, dan panen
 
-- Pohon mempunyai NIK/kode sistem dan QR token. Status mengikuti daftar yang berlaku di domain; ringkasan nonaktif tidak menghapus label status rinci.
+- Pohon mempunyai ID hash internal yang stabil dan token QR terpisah; tidak ada kode pohon tampilan pada target. Status mengikuti daftar yang berlaku di domain; ringkasan nonaktif tidak menghapus label status rinci.
 - Pengukuran dan aktivitas bersifat histori. Catatan baru menambah histori, bukan menimpa rekaman lama.
 - Pemupukan/penyemprotan menyimpan metode, produk, dosis, tanggal, dan catatan sesuai aturan jenisnya.
 - Pembungaan dapat memuat jumlah bunga/status; perkembangan buah dapat memuat tahap/jumlah sesuai field yang didukung.
@@ -57,14 +60,14 @@ Saat Desa dibuat, sistem menyiapkan 30 record Blok awal dengan urutan unik pada 
 - Dashboard Petani web menampilkan jumlah kebun, luas total area, jumlah pohon, panen, revenue, dan kartu kebun dalam scope akun. Dashboard Kebun mengulang ringkasan dengan nilai hanya untuk kebun aktif dan menempatkan cuaca di konteks kebun.
 - Dashboard Petani dapat menampilkan maksimal satu kebun terakhir yang dibuka, aktivitas terbaru lintas kebun dengan nama kebun asal, serta pengingat data yang diketahui belum lengkap dan memiliki tindakan lanjut. Bagian ini hanya tampil berdasarkan data valid; jangan membuat pengingat dari kegagalan pemuatan.
 - Panen di kedua dashboard dapat dilihat dalam kg atau butir. Butir dan kilogram adalah ukuran terpisah; jangan mengkonversi salah satunya menjadi yang lain. Revenue ditampilkan dalam Rupiah; bila sumbernya belum tersedia tampilkan **Belum tersedia**, bukan nol atau estimasi.
-- Kartu kebun pada Dashboard Petani dan halaman Kebun memakai komponen yang sama dan mempertahankan informasi kartu yang sudah ada, kecuali nomor kebun, luas kebun, dan populasi pohon; seluruh permukaan kartu membuka kebun tanpa tombol terpisah.
+- Kartu kebun pada Dashboard Petani dan halaman Kebun memakai komponen yang sama; kode/nomor kebun, luas, dan populasi pohon tidak ditampilkan pada kartu. Seluruh permukaan kartu membuka kebun tanpa tombol terpisah.
 - Dashboard Kebun Petani memuat Ringkasan & Cuaca, Info Kebun, Pohon, Aktivitas/Perawatan, dan Panen. Ruang kerja Aktivitas/Perawatan memuat Penyiraman, Pemupukan, dan Pruning dengan sasaran per pohon atau per kebun. Penyemprotan, Pembungaan, dan Perkembangan buah yang sudah tersedia tetap dipertahankan. Detail Pohon memuat Pengukuran & riwayat serta QR; Panen memuat Sesi & catatan panen serta Laporan.
 - Catatan perawatan wajib memiliki satu sasaran: satu pohon di dalam kebun yang dipilih, atau satu kebun. Catatan per kebun disimpan satu kali dengan `garden_id`; jangan menduplikasi catatan menjadi satu record untuk setiap pohon.
 - Form perawatan menyesuaikan jenis: Penyiraman menyimpan metode dan volume opsional; Pemupukan memiliki item produk dan dosis; Pruning menyimpan jenis pruning. Histori memperlihatkan tanggal, jenis, sasaran, kebun, pencatat, dan catatan.
-- Filter aktivitas terdiri atas jenis melalui tab, kebun, sasaran, rentang tanggal, dan pencarian nama/kode pohon atau kebun. Hasil tetap dipaginasi dan mengikuti scope akses Petani.
+- Filter aktivitas terdiri atas jenis melalui tab, kebun, sasaran, rentang tanggal, dan pencarian nama pohon/kebun. Hasil tetap dipaginasi dan mengikuti scope akses Petani.
 - Dashboard Pohon merangkum semua pohon dalam scope Petani: jumlah total, aktif, status Sakit/Dipantau, dan pohon yang belum memiliki tanggal maupun umur tanam. Kartu/daftar pohon dapat difilter menurut kebun, varietas, status, dan kelengkapan data tanam; filter tidak mengubah agregat seluruh scope.
 - Pohon Sakit/Dipantau dan data tanam yang belum lengkap ditampilkan pada bagian Perlu diperhatikan dengan identitas pohon serta kebun asal. Pemupukan dan panen adalah riwayat yang berubah, sehingga muncul pada detail sebagai histori, bukan atribut statis.
-- Tambah pohon Petani hanya meminta kebun dan varietas; kode dibuat otomatis. Data penanaman dilengkapi kemudian melalui detail pohon. Aksi Edit/Hapus kebun ditempatkan pada detail kebun untuk mengurangi salah tekan.
+- Tambah pohon Petani hanya meminta kebun dan varietas; ID hash internal dibuat otomatis dan tidak ditampilkan sebagai kode. Data penanaman dilengkapi kemudian melalui detail pohon. Aksi Edit/Hapus kebun ditempatkan pada detail kebun untuk mengurangi salah tekan.
 - Mobile mengambil snapshot sesuai penugasan, menyimpan operasi offline, mengirim batch dengan hasil per item, menarik perubahan/tombstone, dan mempertahankan idempotency.
 - `sync.access` menjadi target permission Petani untuk bootstrap, push, dan pull dalam scope akun/kebunnya. Permission ini tidak memberi akses ke log sinkronisasi global atau data Petani lain. Runtime harus diselaraskan sebelum UI menyatakan sinkronisasi aktif.
 - Cuaca ditampilkan dalam Dashboard Kebun untuk kebun yang sedang dipilih, dengan timestamp yang akurat jika tersedia dari integrasi; UI Petani global tidak menampilkan cuaca kebun campuran.
@@ -87,10 +90,10 @@ Saat Desa dibuat, sistem menyiapkan 30 record Blok awal dengan urutan unik pada 
 - Penghapusan dan pemulihan selalu dicatat di audit. `super_admin` tidak boleh melewati dependency guard atau menghapus jejak audit.
 - Jadwal purge/retensi saat ini (default 30 hari) perlu keputusan ulang sebelum fitur restore menyeluruh dijanjikan; record yang telah dipurge permanen tidak dapat dipulihkan melalui UI.
 
-## 9. Katalog Referensi Wilayah Banyumas
+## 9. Katalog Referensi Wilayah Nasional
 
-- Usulan input: Provinsi → Kabupaten/Kota → Kecamatan → Desa menggunakan katalog referensi terstruktur, bukan enum yang diketik bebas di UI.
-- Katalog wajib menyimpan sumber, versi/tanggal efektif, kode parent, dan proses pembaruan. Daftar dan kode administrasi harus diverifikasi dari sumber resmi sebelum dipakai.
+- Untuk melengkapi lokasi, target menyimpan Provinsi → Kabupaten/Kota → Kecamatan → Desa dari katalog referensi nasional terstruktur. Pengguna dapat mencari nama Desa, dengan konteks parent ditampilkan untuk membedakan nama yang sama.
+- Katalog wajib menyimpan sumber, versi/tanggal efektif, relasi parent, serta proses pembaruan. Sumber dan format kode nasional Desa harus diverifikasi dan disepakati sebelum dipakai.
 - Perubahan batas administrasi tidak boleh diam-diam mengubah histori kebun; pemetaan ulang harus diaudit dan mempertahankan identitas historis.
 - Ketersediaan koordinat Desa/Blok dan cara memilih titik peta belum diverifikasi pada skema saat ini. Jangan menjadikan koordinat wajib sampai keputusan produk dan dampak skema/API disetujui.
 
@@ -104,18 +107,20 @@ Saat Desa dibuat, sistem menyiapkan 30 record Blok awal dengan urutan unik pada 
 6. Scope akses Super Admin terhadap organisasi dan Petani terhadap kebun yang terhubung dengan akunnya.
 7. Apakah operasi QR massal/regenerasi kode hanya tersedia bagi Super Admin atau juga Petani dengan izin tertentu.
 8. Entitas mana yang termasuk target soft delete menyeluruh, yang perlu arsip/nonaktif, masa retensi, dan aturan restore dependency.
-9. Sumber resmi dan jadwal update katalog administrasi Banyumas.
+9. Sumber resmi dan jadwal update katalog administrasi nasional.
 10. Kebutuhan koordinat per Desa/Blok serta provider peta dan kebijakan privasinya.
+11. Algoritma/encoding/panjang ID hash, dukungan pembuatan offline, format kode Desa nasional, dan penyimpanan kebun sebelum Blok dilengkapi.
 
 ## 11. Usulan Struktur Navigasi Web dan Label Kode
 
 > Persyaratan UI terkait usulan ini dirinci pada [`PRD_WEB_SIDEBAR_DASHBOARD_REDESIGN.md`](./PRD_WEB_SIDEBAR_DASHBOARD_REDESIGN.md) §10 dan [`WEB_SIDEBAR_DASHBOARD_DESIGN_SPEC.md`](../design/WEB_SIDEBAR_DASHBOARD_DESIGN_SPEC.md) §12. Bagian ini hanya mencatat dampak pada aturan bisnis, bukan mengubah aturan runtime terverifikasi.
 
 - Aksi tambah/buat berada pada konteks halaman terkait, bukan pada navbar global. Ini mengubah penempatan UI saja, bukan aturan create/permission.
-- Form tambah kebun dimulai dari nama, lalu pemilihan Desa dan Blok. Pemilih Blok hanya menampilkan nama blok tanpa kode; helper text nomor otomatis yang ditentukan produk tidak ditampilkan, sementara mekanisme nomor otomatis tetap berlaku.
+- Form tambah kebun dimulai dari nama Desa dan Kebun. Pemilihan wilayah administratif dan Blok dilengkapi melalui alur dashboard yang sudah ada; tidak ada nomor/kode Kebun pada target.
 - Navigasi **Petani** hanya memuat profil dan cakupan Petani; tidak ada kategori pengguna Tenaga Kerja sebagai role terpisah pada versi ini.
-- Varietas mempunyai `code` unik yang boleh ditampilkan bersama nama. Pohon memiliki `tree_code` dan `tree_identity_number`; label **Kode Pohon** di UI perlu dipetakan secara eksplisit ke field yang dipilih dan tidak mengubah nilai/formatnya.
+- Varietas dapat mempertahankan `code` unik bila diperlukan. Pada target, hanya Desa memiliki kode tampilan; field kode pohon legacy dan kode kebun/blok perlu dipetakan atau dipensiunkan melalui migrasi, bukan dipakai sebagai label baru.
 - **Aktivitas/Perawatan** Petani memuat Penyiraman, Pemupukan, dan Pruning. Sasaran satu catatan dipilih sebagai per pohon atau per kebun; field mengikuti jenisnya. Penyemprotan, Pembungaan, dan Perkembangan Buah yang sudah tersedia tetap dipertahankan.
 - **Panen** menjadi tujuan di Dashboard Kebun dengan bagian **Sesi & catatan panen** dan **Laporan**. Hubungan data sesi, hasil per pohon, kebun, dan periode tetap mengikuti aturan bisnis/API.
 - Perubahan navigasi di atas adalah target UI Petani web. Tidak mengubah UI Super Admin dan tidak dengan sendirinya mengubah permission atau perilaku backend.
+- ID hash target dan penghentian kode tampilan Blok/Kebun/Pohon berdampak pada backend, foreign key, API, QR, laporan, SQLite, dan sync; ikuti [`ID_AND_TERRITORY_CODE_SPEC.md`](../design/ID_AND_TERRITORY_CODE_SPEC.md).
 - Menu Organisasi, Pengguna, dan Role & Permission dapat ditempatkan dalam satu tujuan sidebar Super Admin tanpa menyatukan permission pada masing-masing fungsi.

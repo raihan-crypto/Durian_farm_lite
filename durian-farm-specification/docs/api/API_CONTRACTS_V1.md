@@ -5,6 +5,8 @@
 - **Base Prefix**: `/api/v1` (`bootstrap/app.php:14`, `routes/api.php:37`)
 - **Total Endpoints**: `150` (`3` public/M2M + `147` `auth:sanctum`)
 
+> Dokumen ini mencatat kontrak runtime yang telah diverifikasi (termasuk identifier UUID dan aturan kode saat ini). Rancangan target ID hash, kode Desa saja, serta pembuatan kebun ringan berada pada [`../design/ID_AND_TERRITORY_CODE_SPEC.md`](../design/ID_AND_TERRITORY_CODE_SPEC.md) dan belum mengubah endpoint berjalan.
+
 ---
 
 ## 1. Autentikasi, Header & Format Respons

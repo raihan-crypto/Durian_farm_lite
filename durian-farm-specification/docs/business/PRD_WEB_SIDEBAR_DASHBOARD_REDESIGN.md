@@ -1,12 +1,13 @@
 # PRD Redesign Web — Sidebar dan Dashboard Durian Farm
 
 - **Status**: `DRAFT` — revisi UI Petani disetujui sebagai target dokumentasi; implementasi belum diverifikasi.
-- **Versi**: 0.2
-- **Tanggal**: 2026-11-27
+- **Versi**: 0.3
+- **Tanggal**: 2026-12-05
 - **Cakupan**: informasi arsitektur sidebar web dan dashboard terautentikasi.
 - **PRD induk**: [`PRD_SISTEM_DURIAN_FARM.md`](./PRD_SISTEM_DURIAN_FARM.md)
 - **PRD domain terkait**: [`PRD_KEBUN_DAN_WILAYAH.md`](./PRD_KEBUN_DAN_WILAYAH.md)
 - **Design Spec**: [`WEB_SIDEBAR_DASHBOARD_DESIGN_SPEC.md`](../design/WEB_SIDEBAR_DASHBOARD_DESIGN_SPEC.md)
+- **Target ID/kode wilayah**: [`ID_AND_TERRITORY_CODE_SPEC.md`](../design/ID_AND_TERRITORY_CODE_SPEC.md)
 
 > Cakupan revisi ini hanya UI web role `petani`. UI `super_admin` tidak diubah dan akan dibahas pada tahap berikutnya. Dokumen ini menetapkan target UX Petani; perubahan permission/backend seperti `sync.access` harus diselaraskan dan diverifikasi terpisah.
 
@@ -89,7 +90,7 @@ Dashboard Petani mengutamakan ringkasan usaha tani dan akses ke kebun. Hilangkan
 - Ringkasan menampilkan **Jumlah kebun**, **Luas total area kebun**, **Jumlah pohon**, **Panen**, dan **Revenue** dalam scope Petani.
 - Panen memiliki pilihan tampilan **kg** atau **butir**. Keduanya merupakan jumlah yang dicatat terpisah dan tidak dikonversi satu sama lain.
 - Revenue diformat Rupiah. Jika nilai revenue belum tersedia dari sumber data, tampilkan **Belum tersedia**, bukan Rp0 atau nilai perkiraan.
-- Daftar kebun menggunakan kartu dan mempertahankan informasi kebun yang saat ini relevan untuk dikenali Petani. Hilangkan hanya nomor kebun (contoh **No. 025**), luas kebun (contoh **1.000 m²**), dan populasi pohon (contoh **0 pohon**). Nama kebun, Desa · Blok, serta informasi kartu lain yang sudah ada tetap dipertahankan.
+- Daftar kebun menggunakan kartu dan menampilkan nama kebun, konteks Desa/Blok bila tersedia, serta status lokasi. Jangan tampilkan kode/nomor kebun, luas, atau populasi pohon pada kartu.
 - Seluruh kartu kebun adalah target klik/tap untuk membuka kebun; jangan tambahkan tombol **Buka kebun** terpisah. Beri affordance fokus keyboard dan nama aksesibel.
 - Aksi **Daftarkan kebun** hanya tampil jika diizinkan. Bila belum ada kebun, tampilkan empty state dengan CTA tersebut.
 - **Lanjutkan kebun terakhir** menampilkan paling banyak satu kartu kebun yang terakhir dibuka, menggunakan format kartu kebun yang sama. Sembunyikan bagian ini jika belum ada riwayat.
@@ -106,7 +107,7 @@ Ringkasan memakai format kartu yang sama dengan Dashboard Petani, dengan nilai d
 Urutan konten:
 
 1. **Ringkasan** dalam kartu: jumlah kebun aktif (1), luas kebun, jumlah pohon, panen, dan revenue. Panen dapat ditampilkan dalam kg atau butir; revenue mengikuti aturan **Belum tersedia** jika sumber belum ada.
-2. **Identitas/konteks kebun**: nama kebun, nomor kebun, desa, dan blok; sediakan cara kembali ke **Kebun** atau mengganti kebun.
+2. **Identitas/konteks kebun**: nama kebun, desa, blok, dan status kelengkapan lokasi; sediakan cara kembali ke **Kebun** atau mengganti kebun. Jangan tampilkan nomor/kode kebun.
 3. **Ringkasan & Cuaca**: cuaca untuk kebun yang sedang dibuka, waktu pembaruan dan sumber jika tersedia; sertakan keadaan loading, tidak tersedia, dan gagal dengan retry.
 4. **Info Kebun**: luas m², patokan/deskripsi, serta informasi kebun yang sudah tersedia. Data yang belum diisi dilabeli jelas dan dapat dilengkapi dari sini.
 5. **Pohon**: jumlah pohon serta ringkasan status; tautkan ke Dashboard Pohon dalam scope kebun ini.
@@ -130,10 +131,10 @@ Jangan memilih cuaca berdasarkan kebun lain atau lokasi global. Jika Petani berp
 
 - Dashboard Pohon mencakup seluruh pohon yang dapat dikelola Petani dalam scope akun, bukan hanya satu pohon atau satu kebun.
 - Tampilkan ringkasan **Jumlah pohon**, **Pohon aktif**, **Perlu dipantau** (status Sakit + Dipantau), dan **Data tanam belum lengkap**. Hitungan harus mencerminkan seluruh scope Petani, bukan hanya halaman paginasi yang sedang dibuka.
-- Sediakan bagian **Pohon perlu diperhatikan** yang mengutamakan pohon berstatus Sakit/Dipantau dan pohon dengan data tanam belum dilengkapi. Setiap item menunjukkan kode pohon, kebun asal, status/alasan, dan membuka detail pohon.
-- Sediakan pencarian kode/nama pohon serta filter kebun, varietas, status, dan data tanam belum lengkap. Filter tidak boleh mengubah ringkasan agregat seluruh scope.
+- Sediakan bagian **Pohon perlu diperhatikan** yang mengutamakan pohon berstatus Sakit/Dipantau dan pohon dengan data tanam belum dilengkapi. Setiap item menunjukkan nama pohon bila tersedia, kebun asal, status/alasan, dan membuka detail pohon.
+- Sediakan pencarian nama pohon serta filter kebun, varietas, status, dan data tanam belum lengkap. Filter tidak boleh mengubah ringkasan agregat seluruh scope.
 - Tampilkan daftar pohon dalam kartu yang dapat dibuka.
-- Setiap kartu pohon menampilkan kode pohon, nama kebun asal, varietas, status, serta umur/tanggal tanam hanya jika tersedia. Nama kebun selalu tampak agar Petani mengetahui lokasi pohon.
+- Setiap kartu pohon menampilkan nama pohon bila tersedia, nama kebun asal, varietas, status, serta umur/tanggal tanam hanya jika tersedia. Nama kebun selalu tampak agar Petani mengetahui lokasi pohon; ID hash/kode pohon tidak ditampilkan.
 - Tandai kartu dengan label **Data tanam belum lengkap** bila tanggal tanam dan umur tanam sama-sama tidak tersedia; jangan mengarang umur/tanggal.
 - Detail pohon menampilkan data identitas yang relatif tetap, pengukuran/riwayat, QR sesuai izin, serta riwayat aktivitas/panen yang berkaitan dengan pohon.
 - Pemupukan dan panen adalah catatan historis yang berubah seiring waktu; jangan menyajikannya sebagai atribut statis pohon atau mencampur riwayat pohon lain.
@@ -142,9 +143,9 @@ Jangan memilih cuaca berdasarkan kebun lain atau lokasi global. Jika Petani berp
 ### 6.5 Tambah pohon
 
 - Form awal hanya meminta **Kebun** dan **Varietas**, lalu Petani menyimpan pohon.
-- Sistem membuat kode pohon secara otomatis. Kode tidak diminta sebagai input manual.
+- Sistem membuat ID hash pohon secara otomatis di internal. ID tidak diminta sebagai input dan tidak ditampilkan sebagai kode.
 - Data penanaman dan kelengkapan pohon dipindahkan ke tindakan **Lengkapi data pohon** di detail pohon agar form awal singkat dan mengurangi isian yang tidak selalu diperlukan.
-- Pesan validasi `The tree code field is required.` yang pernah terlihat saat pembuatan pohon merupakan bug implementasi: alur simpan harus berhasil dengan kode yang dibuat sistem, tanpa meminta Petani mengisi kode. Laporan bug menyebut bahwa masalah juga terlihat pada form admin; perbaikannya memerlukan pemeriksaan kedua alur, tetapi revisi UI admin tetap di luar scope dokumen ini.
+- Runtime saat ini masih memvalidasi kode pohon. Saat migrasi ID, field/validasi legacy itu harus ditinjau agar form target tidak mensyaratkan kode tampilan; audit kedua form tetap diperlukan.
 
 ### 6.6 Sinkronisasi Petani
 
@@ -160,7 +161,7 @@ Jangan memilih cuaca berdasarkan kebun lain atau lokasi global. Jika Petani berp
 - Jenis perawatan dipilih melalui tab/segmen yang jelas. Form menampilkan rincian yang sesuai jenis: metode dan volume opsional untuk penyiraman; metode, produk, serta dosis untuk pemupukan; jenis pruning dan catatan untuk pruning.
 - Sebelum mengisi rincian, Petani memilih sasaran **Per pohon** atau **Per kebun**. Sasaran pohon mengharuskan pemilihan kebun dan satu pohon dari kebun tersebut. Sasaran kebun menyimpan satu catatan kebun dan tidak membuat catatan duplikat untuk semua pohon.
 - Histori mencantumkan jenis perawatan, tanggal, sasaran beserta identitas pohon bila berlaku, kebun, petugas, rincian, dan catatan. Catatan per pohon juga tersedia pada histori pohon.
-- Filter dikelompokkan sebagai panel **Filter riwayat**: kebun, sasaran (pohon/kebun), rentang tanggal, serta pencarian kode/nama pohon atau nama kebun. Jenis perawatan ditentukan oleh tab aktif. Sediakan reset filter, urutan tanggal terbaru, empty/error state, dan pagination.
+- Filter dikelompokkan sebagai panel **Filter riwayat**: kebun, sasaran (pohon/kebun), rentang tanggal, serta pencarian nama pohon atau nama kebun. Jenis perawatan ditentukan oleh tab aktif. Sediakan reset filter, urutan tanggal terbaru, empty/error state, dan pagination.
 - Filter, pilihan sasaran, dan daftar aktivitas harus mengikuti izin serta scope kebun akun Petani. Validasi kecocokan pohon dan kebun dilakukan di backend.
 - Jenis penyiraman dan pruning menambah entitas API baru secara aditif. Catatan pemupukan per kebun disimpan sebagai satu aktivitas dengan item produk; endpoint lama untuk aplikasi yang sudah menggunakan catatan per pohon tetap tersedia.
 - Data aktivitas perawatan Web baru belum masuk kontrak sinkronisasi offline Mobile pada perubahan ini.
@@ -186,7 +187,7 @@ Jangan memilih cuaca berdasarkan kebun lain atau lokasi global. Jika Petani berp
 - [ ] Dashboard Pohon memuat semua pohon dalam scope Petani dan setiap kartu menunjukkan kebun asal.
 - [ ] Ringkasan Pohon menampilkan hitungan total, aktif, perlu dipantau, dan data tanam belum lengkap dari seluruh scope Petani, tidak bergantung pada halaman aktif.
 - [ ] Bagian Pohon perlu diperhatikan serta filter data tanam belum lengkap mengarahkan Petani ke pohon yang benar dan tetap menunjukkan kebun asal.
-- [ ] Form tambah pohon hanya meminta kebun dan varietas; kode pohon dibuat otomatis dan data penanaman dilengkapi kemudian.
+- [ ] Form tambah pohon hanya meminta kebun dan varietas; ID hash pohon dibuat secara internal dan data penanaman dilengkapi kemudian.
 - [ ] Data pohon, aktivitas, dan panen hanya berasal dari kebun aktif; pergantian kebun memperbarui seluruh konten dan filter.
 - [ ] Detail Pohon memberi akses ke pengukuran/riwayat dan QR sesuai permission.
 - [ ] Aktivitas/Perawatan Petani menyediakan Penyiraman, Pemupukan, dan Pruning, sasaran per pohon/per kebun, filter terkelompok, histori, dan pagination.
@@ -203,7 +204,7 @@ Jangan memilih cuaca berdasarkan kebun lain atau lokasi global. Jika Petani berp
 2. Periode default laporan panen mengikuti kontrak API atau keputusan produk.
 3. `sync.access` untuk role Petani adalah target produk; backend runtime saat ini perlu diselaraskan sebelum UI mengklaim fitur sinkron aktif.
 4. Route dan payload yang diperlukan untuk Dashboard Kebun harus diperiksa saat implementasi; dokumen ini tidak menganggap endpoint baru sudah tersedia.
-5. Spesifikasi UI Super Admin ditunda ke revisi/dokumen terpisah dan tidak diubah oleh persyaratan Petani di sini. Pesan kode wajib pada form pohon terlihat lintas role dan perlu diperiksa pada implementasi kedua form.
+5. Spesifikasi UI Super Admin ditunda ke revisi/dokumen terpisah dan tidak diubah oleh persyaratan Petani di sini. Penghapusan field kode pohon legacy memerlukan pemeriksaan implementasi kedua form.
 
 ## 10. Cakupan tahap berikutnya
 

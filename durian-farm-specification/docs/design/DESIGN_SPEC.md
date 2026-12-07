@@ -1,10 +1,11 @@
 # Design Specification — Sistem Informasi Manajemen Perkebunan Durian
 
 - **Status**: `DRAFT` (rekomendasi UX/UI; acuan desain web & mobile)
-- **Versi**: 2.0
-- **Tanggal**: 2026-11-26
+- **Versi**: 2.1
+- **Tanggal**: 2026-12-05
 - **Sumber kebutuhan**: [`PRD.md`](../../../durian-farm-api/docs/PRD.md), [`PRD_KEBUN_DAN_WILAYAH.md`](../business/PRD_KEBUN_DAN_WILAYAH.md), [`UI_UX_GUIDELINES.md`](../../../durian-farm-api/docs/UI_UX_GUIDELINES.md)
 - **Sumber domain terverifikasi**: [`BUSINESS_RULES.md`](../business/BUSINESS_RULES.md), [`RBAC_AND_SECURITY_MATRIX.md`](../security/RBAC_AND_SECURITY_MATRIX.md), [`OFFLINE_SYNC_CONTRACT.md`](../api/OFFLINE_SYNC_CONTRACT.md)
+- **Target ID/kode wilayah**: [`ID_AND_TERRITORY_CODE_SPEC.md`](./ID_AND_TERRITORY_CODE_SPEC.md)
 - **Platform utama dokumen ini**: Flutter Android untuk Petani; prinsip adaptif juga berlaku pada web Super Admin, web Petani, dan halaman QR publik.
 
 > Dokumen ini menetapkan rancangan pengalaman dan tampilan, bukan perubahan pada database, API, role, permission, atau protokol sinkronisasi. Fitur yang masih berupa rekomendasi harus divalidasi produk sebelum implementasi.
@@ -51,23 +52,23 @@ Pola Android: app bar dengan judul dan aksi kontekstual, tombol kembali sistem m
 
 PRD fitur [`PRD_KEBUN_DAN_WILAYAH.md`](../business/PRD_KEBUN_DAN_WILAYAH.md) mengubah urutan onboarding. Form registrasi membuat akun tanpa meminta desa atau blok. Pemilihan wilayah dan pendaftaran kebun dilanjutkan dari dashboard setelah akun berhasil dibuat.
 
-`Daftar akun Petani → sukses membuat akun → Dashboard Petani: Daftarkan kebun → pilih desa → pilih blok → nomor kebun → nama kebun → simpan → Lihat kebun → Lengkapi data kebun`.
+`Daftar akun Petani → sukses membuat akun → Dashboard Petani: Daftarkan kebun → masukkan nama Desa dan nama Kebun → simpan → Lihat kebun → Lengkapi data → pilih Provinsi/Kabupaten/Kecamatan/Desa dan Blok`.
 
 - **Form akun** hanya meminta data yang wajib untuk membuat akun sesuai form registrasi. Jangan meminta desa, blok, detail pohon, luas kebun, atau mengulang data owner di tahap ini.
 - **Sukses akun** dan **sukses pendaftaran kebun** adalah keadaan berbeda. Setelah akun sukses, bawa pengguna ke dashboard dengan pesan singkat dan satu CTA **Daftarkan kebun**. Jangan menyebut kebun berhasil dibuat sebelum server mengonfirmasi pembuatan kebun.
-- **Form awal kebun** hanya meminta desa, blok yang tersedia pada desa tersebut, nomor kebun manual/otomatis, dan nama kebun. Field luas, patokan, dan data tambahan ditunda sampai kebun dibuat. Satu layar per tugas atau stepper ringkas.
-- Nomor kebun diketik bila diketahui; jika kosong, gunakan nomor otomatis mulai 100. Tampilkan nomor dengan tiga digit, misalnya `27` menjadi `027`.
+- **Form awal kebun** meminta nama Desa dan nama Kebun. Pengguna dapat mencari Desa yang telah ada; pilihan harus menampilkan konteks administrasi bila tersedia agar nama serupa tidak tertukar. Kode/nomor Blok, Kebun, dan Pohon tidak diminta atau ditampilkan.
+- Gunakan kembali pengingat **Perlu dilengkapi** dan modal **Lengkapi Data Kebun** yang sudah tersedia pada dashboard/detail Petani (yang saat ini melayani pelengkapan luas `m²` dan patokan/deskripsi) untuk menyelesaikan Provinsi, Kabupaten/Kota, Kecamatan, Desa, dan Blok tanpa membuat alur pelengkapan kedua.
 - Luas kebun diinput, disimpan, dan ditampilkan dalam meter persegi (`m²`). Form kebun tidak meminta longitude atau latitude pada versi ini.
 - Beri progres tekstual saat form multi-langkah, misalnya **Langkah 1 dari 2 — Lokasi** dan **Langkah 2 dari 2 — Nama kebun**. Pertahankan isian saat kembali/validasi gagal. Jangan menambah layar tinjau terpisah bila ringkasan dapat ditampilkan pada layar simpan.
-- Jika akun berhasil dibuat tetapi kebun belum dilengkapi, dashboard mempertahankan status **Kebun belum didaftarkan** dan menyediakan CTA yang sama saat pengguna kembali. Pembuatan akun tidak boleh membuat record kebun setengah lengkap yang terlihat seperti sudah aktif.
-- Karena model/API saat ini mengharuskan `block_id` saat menyimpan kebun dan endpoint registrasi owner membuat akun + kebun bersama-sama, alur ini membutuhkan perubahan API/backend agar account-first didukung. Desain tidak meminta kebun disimpan tanpa blok dan tidak menyarankan penyimpanan sementara yang belum ada.
+- Jika akun berhasil dibuat tetapi kebun belum didaftarkan, dashboard mempertahankan status **Kebun belum didaftarkan** dan menyediakan CTA yang sama saat pengguna kembali. Setelah kebun disimpan sebelum wilayah lengkap, tampilkan **Lokasi belum lengkap** sampai pengguna menyelesaikan alur tersebut.
+- Runtime saat ini mewajibkan `block_id` untuk kebun. Skema/API target harus mendukung kebun tersimpan sebelum Blok dilengkapi; bentuk penyimpanan sementara ditentukan pada [`ID_AND_TERRITORY_CODE_SPEC.md`](./ID_AND_TERRITORY_CODE_SPEC.md) sebelum implementasi.
 
 ### 4.2 Daftar “Kebun Saya” dan pencarian
 
 Daftar hanya menampilkan kebun yang boleh diakses oleh pengguna berdasarkan role, permission, organisasi, dan hubungan kepemilikan/penugasan yang aktif. Filter tampilan bukan pengganti pembatasan akses backend.
 
-- **Desktop:** UI Super Admin menampilkan tabel administrasi sesuai permission. UI Petani menampilkan kebun dalam scope dengan nama, desa/blok, luas m², jumlah pohon, status ringkas, dan aksi. Detail umur serta varietas per pohon berada pada halaman detail agar tabel mudah dipindai.
-- **Mobile:** pencarian satu baris lebar penuh di atas daftar kartu. Tiap kartu Petani menampilkan nama kebun, desa/blok, luas m², jumlah pohon aktif/nonaktif, dan tombol **Lihat detail**. Aksi ubah/hapus berada pada menu aksi berlabel, bukan ikon kecil tanpa keterangan.
+- **Desktop:** UI Super Admin menampilkan tabel administrasi sesuai permission. UI Petani menampilkan nama kebun, konteks Desa/Blok bila tersedia, status lokasi, dan aksi. Kode/nomor kebun, luas, serta populasi pohon tidak ditampilkan pada kartu.
+- **Mobile:** pencarian satu baris lebar penuh di atas daftar kartu. Tiap kartu Petani menampilkan nama kebun, Desa/Blok bila tersedia, dan penanda **Lokasi belum lengkap** bila berlaku. Seluruh kartu membuka detail. Aksi ubah/hapus berada pada menu aksi berlabel, bukan ikon kecil tanpa keterangan.
 - Gunakan label **Cari kebun**, placeholder contoh “Nama kebun atau lokasi”, tombol hapus kata kunci yang aksesibel, hasil pencarian setelah jeda input singkat, dan indikator loading ringan. Jangan menghilangkan hasil lama sebelum status loading/hasil baru jelas.
 - Lokasi dapat dipersempit dengan filter desa/blok yang opsional. Pada ponsel letakkan filter sekunder dalam panel **Filter** yang bisa dibuka; jangan menampilkan beberapa dropdown padat di samping kolom pencarian.
 - Hasil kosong membedakan **Belum ada kebun** dari **Tidak ada kebun yang cocok**. Pada hasil kosong karena pencarian/filter, sediakan **Hapus pencarian/filter**. Jangan menyarankan buat kebun jika pengguna tidak berizin.

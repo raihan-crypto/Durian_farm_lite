@@ -4,6 +4,8 @@
 - **Tanggal Sinkronisasi**: `2026-11-25`
 - **Total Tabel**: `45` (`37` domain + `8` framework/Sanctum)
 
+> Kamus ini tetap mencatat skema runtime yang diverifikasi, termasuk UUID dan kolom kode yang saat ini ada. Rancangan target ID/kode ada di [`ID_AND_TERRITORY_CODE_SPEC.md`](../design/ID_AND_TERRITORY_CODE_SPEC.md) dan belum diterapkan ke database.
+
 ---
 
 ## 1. Konvensi Skema
