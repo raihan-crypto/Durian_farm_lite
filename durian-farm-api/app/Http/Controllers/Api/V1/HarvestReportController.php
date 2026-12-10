@@ -249,8 +249,8 @@ class HarvestReportController extends Controller
             ->join('harvest_seasons', 'harvest_sessions.season_id', '=', 'harvest_seasons.id')
             ->join('trees', 'harvest_records.tree_id', '=', 'trees.id')
             ->join('gardens', 'harvest_records.garden_id', '=', 'gardens.id')
-            ->join('blocks', 'gardens.block_id', '=', 'blocks.id')
-            ->join('villages', 'blocks.village_id', '=', 'villages.id')
+            ->leftJoin('blocks', 'gardens.block_id', '=', 'blocks.id')
+            ->leftJoin('villages', 'blocks.village_id', '=', 'villages.id')
             ->leftJoin('durian_varieties', 'trees.variety_id', '=', 'durian_varieties.id');
 
         $accessibleGardenIds = $this->territoryScope->getAccessibleGardenIds($request->user());

@@ -1,8 +1,8 @@
 # Design Spec Teknis — Struktur ID Hash, Kode Desa, dan Alur Lokasi Kebun Ringan
 
 - **Status**: `DRAFT` — rancangan teknis target produk; belum diterapkan pada kode aplikasi, database, maupun kontrak API berjalan
-- **Versi**: 1.1
-- **Tanggal**: 2026-12-05
+- **Versi**: 1.2
+- **Tanggal**: 2026-12-09
 - **Ruang lingkup**: Perubahan struktur ID internal dan kode tampilan untuk Desa, Blok, Kebun, dan Pohon; alur pembuatan kebun ringan bagi Petani beserta pelengkapan lokasi melalui fitur **Lengkapi data**; serta analisis dampak lintas relasi data, tampilan, API, database, QR publik, dan sinkronisasi mobile
 - **PRD & aturan bisnis terkait (`DRAFT`)**:
   - [`PRD_SISTEM_DURIAN_FARM.md`](../business/PRD_SISTEM_DURIAN_FARM.md)
@@ -14,6 +14,7 @@
   - [`DESIGN_SPEC.md`](./DESIGN_SPEC.md)
   - [`WEB_SIDEBAR_DASHBOARD_DESIGN_SPEC.md`](./WEB_SIDEBAR_DASHBOARD_DESIGN_SPEC.md)
   - [`TERRITORY_GARDEN_DARKMODE_DESIGN_SPEC.md`](./TERRITORY_GARDEN_DARKMODE_DESIGN_SPEC.md)
+  - [`FARMER_GARDEN_CREATION_FLOW_SPEC.md`](./FARMER_GARDEN_CREATION_FLOW_SPEC.md)
 - **Catatan kondisi runtime saat ini (`VERIFIED`)**:
   - [`BUSINESS_RULES.md`](../business/BUSINESS_RULES.md)
   - [`DATA_DICTIONARY.md`](../database/DATA_DICTIONARY.md)
@@ -22,7 +23,7 @@
   - [`MOBILE_SQLITE_SCHEMA.md`](../database/MOBILE_SQLITE_SCHEMA.md)
 
 > [!IMPORTANT]
-> **Pemisahan Target Produk dan Kondisi Runtime**: Dokumen ini mendefinisikan arsitektur target berstatus `DRAFT`. Implementasi yang sedang berjalan saat ini tetap memakai primary key `CHAR(36)` UUID, generator kode bertingkat (`TerritoryCodeService` dan `TreeIdentityNumberService`), serta kewajiban `gardens.block_id` pada pembuatan kebun. Dokumen berstatus `VERIFIED` dipertahankan sebagai catatan akurat kondisi runtime saat ini sampai keputusan terbuka disepakati dan migrasi selesai diverifikasi.
+> **Pemisahan Target Produk dan Kondisi Runtime**: Dokumen ini mendefinisikan arsitektur target berstatus `DRAFT`. Implementasi yang sedang berjalan saat ini tetap memakai primary key `CHAR(36)` UUID dan generator kode bertingkat (`TerritoryCodeService` dan `TreeIdentityNumberService`). Alur web saat ini dapat menyimpan kebun Draft dengan nama Desa sementara dan `block_id` kosong; target terbaru mengganti alur itu menjadi kebun langsung tercatat dari Nama Kebun saja. Dokumen berstatus `VERIFIED` dipertahankan sebagai catatan kondisi runtime sampai perubahan produk diterapkan dan diverifikasi.
 
 ---
 
@@ -34,11 +35,11 @@ Tabel berikut memisahkan fakta implementasi yang sudah berjalan pada repository 
 |---|---|---|
 | **ID internal Desa, Blok, Kebun, Pohon** | `CHAR(36)` UUID (`HasUuids` / `Str::uuid()`) pada `villages.id`, `blocks.id`, `gardens.id`, dan `trees.id`, divalidasi dengan aturan `'uuid'` di API. | Hash acak unik yang *opaque* dan stabil seumur hidup record; tidak diturunkan dari nama, parent, kode desa, varietas, atau urutan. Format spesifik menunggu keputusan (`OD-01`). |
 | **Kode Desa (`village_code`)** | `VARCHAR(10) NULL`; dibentuk oleh `TerritoryCodeService::villageCodeFor()` dari referensi lokal `BanyumasRegionData` (`[KodeKecamatan].[UrutDesa]`, mis. `06.05` atau fallback `00.xx`). | Satu-satunya kode tampilan wilayah pada sistem, mengacu kode desa nasional setelah sumber disepakati (`OD-02`). Berdiri sendiri pada entitas Desa, tidak diturunkan ke entitas anak, dan bernilai `NULL` saat lokasi desa belum terverifikasi. |
-| **Kode Blok (`block_code`)** | `VARCHAR(10) NULL`; dibentuk sebagai `[KodeDesa].[UrutBlok]` (mis. `06.05.01`) untuk 30 blok awal (`Blok 01`–`Blok 30`), serta di-*cascade* ulang jika `village_code` berubah. | **Ditiadakan sebagai kode tampilan.** Blok menjadi pengelompokan relasional di bawah Desa menggunakan nama/label (mis. `Blok 01` atau nama blok) tanpa prefix kode desa. Kebijakan 30 blok awal menunggu keputusan (`OD-04`). |
+| **Kode Blok (`block_code`)** | `VARCHAR(10) NULL`; dibentuk sebagai `[KodeDesa].[UrutBlok]` (mis. `06.05.01`) untuk blok awal (`Blok 01`–`Blok 30`), serta di-*cascade* ulang jika `village_code` berubah. | **Ditiadakan sebagai kode tampilan.** Blok menjadi pengelompokan relasional di bawah Desa tanpa prefix kode Desa. Kebijakan nama/jumlah Blok awal masih terbuka (`OD-04`). |
 | **Kode Kebun (`garden_code`)** | `VARCHAR(20) NULL`; nomor 3 digit manual (`001`–`999`) atau otomatis mulai `100` per blok (`TerritoryCodeService::gardenCodeFor()`), diminta pada modal buat kebun dan ditampilkan di UI. | **Ditiadakan sebagai kode tampilan dan input form.** Kebun merupakan pengelompokan/entitas terkait di bawah Blok/Desa yang dikenali lewat nama kebun, konteks wilayah, dan kepemilikan. |
 | **Kode & NIK Pohon (`tree_code`, `tree_identity_number`)** | `trees.tree_code VARCHAR(100) NOT NULL` (`UNIQUE(garden_id, tree_code)`) dan `tree_identity_number VARCHAR(50) NULL` berformat `[KodeBlok].[KodeKebun]-[Varietas]-[Urut 4 digit]` (`TreeIdentityNumberService`), ikut di-*cascade* saat kode wilayah berubah. | **Ditiadakan sebagai kode tampilan.** Pohon merupakan entitas terkait di dalam Kebun tanpa kode turunan wilayah; UI menggunakan nama pohon (jika ada), varietas, kebun asal, status, dan umur/tanggal tanam. |
-| **Pembuatan awal Kebun oleh Petani** | `AddGardenWizardModal` dan `GardenRequest` mewajibkan pemilihan Desa terdaftar dan `block_id` (`required\|uuid\|exists:blocks,id`), ditambah nama kebun dan nomor kebun opsional. | **Pembuatan kebun ringan**: Petani cukup memasukkan **Nama Desa** dan **Nama Kebun** terlebih dahulu. Kebun dapat disimpan dengan status lokasi **Belum lengkap** sebelum Provinsi, Kabupaten/Kota, Kecamatan, Desa kanonik, dan Blok dipilih (`OD-03`). |
-| **Fitur "Lengkapi data" di Dashboard Petani** | Seksi **Perlu dilengkapi** (`PetaniDashboardView`) memeriksa kekosongan `area_m2`/`area_hectares` dan `address`/`description`, lalu mengarahkan ke banner/modal **Lengkapi Data Kebun** (`PetaniGardenDashboard` & `GardenDetailPage`) yang saat ini hanya memuat dropdown `Desa`, `Blok`, `Nama Kebun`, `Luas (m²)`, dan `Patokan/Deskripsi`. | **Digunakan kembali dan diperluas tanpa alur duplikat**: pengingat **Perlu dilengkapi** dan modal **Lengkapi Data Kebun** yang sama menangani pelengkapan wilayah bertingkat (**Provinsi → Kabupaten/Kota → Kecamatan → Desa → Blok**) bersama luas (`m²`) dan patokan/deskripsi. |
+| **Pembuatan awal Kebun oleh Petani** | `AddGardenWizardModal` meminta nama Kebun dan nama Desa; `GardenRequest` menerima `draft_village_name`, dan `GardenController` menyimpan record Draft tanpa `block_id`. | Petani hanya memasukkan **Nama Kebun**. Record kebun langsung dibuat tanpa status Draft dan tanpa teks Desa sementara. Lokasi dilengkapi kemudian melalui fitur yang sudah ada; izin operasi sebelum lengkap masih perlu diputuskan. |
+| **Fitur "Lengkapi data" di Dashboard Petani** | Seksi **Perlu dilengkapi** (`PetaniDashboardView`) memeriksa kekosongan `area_m2`/`area_hectares` dan `address`/`description`, lalu mengarahkan ke banner/modal **Lengkapi Data Kebun** (`PetaniGardenDashboard` & `GardenDetailPage`) yang saat ini hanya memuat dropdown `Desa`, `Blok`, `Nama Kebun`, `Luas (m²)`, dan `Patokan/Deskripsi`. | **Digunakan kembali dan diperluas tanpa alur duplikat**: pengingat **Perlu dilengkapi** dan modal **Lengkapi Data Kebun** menangani **Provinsi → Kabupaten/Kota → Kecamatan → Desa kanonik → Blok**, luas (`m²`), dan patokan/deskripsi. Kebun tercatat segera; pelengkapan memperbarui lokasi. |
 | **Penanganan nama Desa yang sama** | `TerritoryDuplicateGuard` hanya memeriksa keunikan nama desa per `district` string lokal; belum ada alur input nama desa sementara lintas wilayah nasional. | Nama desa yang sama **tidak pernah otomatis digabung** (*no auto-merge*). Pencocokan ke master Desa memerlukan konfirmasi konteks administratif lengkap (`Provinsi`, `Kabupaten/Kota`, `Kecamatan`). |
 | **QR Publik Pohon** | `tree_qr_codes` memakai `public_token` acak 40 karakter alfanumerik (`TreeQrCodeService`) dengan URL `/t/{token}`; `PublicTreePresenter` menyertakan opsi `tree_code` dan membaca lokasi via `garden.block.village`. | Tetap memakai `public_token` acak terpisah (bukan ID hash pohon). ID hash dilarang tampil di publik, `tree_code` dilepas dari tampilan publik target, dan lokasi publik aman terhadap kebun yang lokasinya belum lengkap. |
 
@@ -108,62 +109,59 @@ Pada implementasi web Petani saat ini, sudah tersedia pola pelengkapan bertahap 
 ### 3.2 Tahap 1 — Pembuatan Kebun Ringan dari Dashboard Petani
 
 1. Setelah akun Petani dibuat dan login (alur *account-first* sesuai PRD), Petani menekan **Daftarkan kebun** pada Dashboard Petani.
-2. Form pembuatan awal hanya meminta **dua isian wajib**:
-   - **Nama Desa**
-   - **Nama Kebun**
-3. Form awal **tidak meminta** Provinsi, Kabupaten/Kota, Kecamatan, Blok, nomor urut kebun, luas kebun (`m²`), patokan/deskripsi, maupun koordinat (`latitude`/`longitude`).
-4. Perilaku field **Nama Desa** saat pembuatan awal:
-   - Petani dapat langsung mengetik nama desa (mis. `Kemawi` atau `Sukamaju`) dan menyimpan kebun tanpa harus mencari struktur kecamatan/kabupaten terlebih dahulu.
-   - Apabila UI menawarkan daftar saran (*autocomplete*) dari master Desa yang sudah terverifikasi, setiap baris saran **wajib menampilkan konteks administratif lengkap** (`Nama Desa — Kecamatan, Kabupaten/Kota, Provinsi`).
-   - Jika Petani hanya mengetik teks nama desa tanpa memilih saran wilayah lengkap yang spesifik, sistem menyimpan kebun dengan status lokasi **Belum lengkap** (menyimpan teks nama desa awal sebagai informasi lokasi sementara, tanpa mengaitkan otomatis ke master Desa yang namanya kebetulan sama).
-   - Jika Petani secara eksplisit memilih salah satu saran Desa yang sudah memiliki wilayah administratif lengkap namun belum memilih Blok, wilayah Desa tersebut tercatat sebagai kandidat/pilihan awal dan kebun tetap berstatus **Belum lengkap** sampai **Blok** dipilih pada tahap **Lengkapi data**.
+2. Form pembuatan awal hanya meminta satu isian wajib: **Nama Kebun**.
+3. Form awal tidak meminta Desa, Provinsi, Kabupaten/Kota, Kecamatan, Blok, luas kebun (`m²`), patokan/deskripsi, koordinat, atau kode/nomor. Form ini tidak membuat record Desa/Blok dan tidak menyimpan teks Desa sementara.
+4. Setelah Petani menekan **Buat kebun**, record langsung tercatat pada daftar dan scope kepemilikannya tanpa status Draft. Sistem menampilkan penanda **Lokasi belum lengkap** serta akses ke fitur **Lengkapi data** yang sudah tersedia.
 5. Saat penyimpanan berhasil:
    - Sistem membuat `gardens.id` berupa ID hash acak yang stabil dan langsung mengikat kepemilikan aktif (`garden_owners`) ke profil `Owner` milik akun Petani.
-   - Modal menampilkan pesan sukses singkat (menyatakan kebun berhasil dibuat dan detail lokasi/informasi kebun dapat dilengkapi kemudian) dengan satu tombol utama **Lihat kebun**.
+   - Tampilkan toast singkat: **Kebun berhasil dibuat. Lengkapi lokasi, blok, dan luas kebun melalui Lengkapi data.** Setelah toast, Petani tetap di dashboard; kartu kebun menampilkan status kelengkapan lokasi dan akses **Lengkapi data**. Jangan tampilkan layar sukses terpisah atau tombol **Nanti saja**.
 
 ### 3.3 Tahap 2 — Penyelesaian Lokasi Melalui Fitur "Lengkapi data"
 
 ```mermaid
 flowchart TD
-    A["Dashboard Petani: Daftarkan kebun"] --> B["Isi Nama Desa & Nama Kebun"]
+    A["Dashboard Petani: Daftarkan kebun"] --> B["Isi Nama Kebun"]
     B --> C["Simpan kebun (ID hash dibuat, kepemilikan Petani aktif)"]
     C --> D["Status kebun: Lokasi belum lengkap"]
     D --> E["Tampil di pengingat 'Perlu dilengkapi' Dashboard Petani & banner 'Lengkapi data kebun'"]
     E --> F["Buka modal 'Lengkapi Data Kebun' yang sudah tersedia"]
-    F --> G["Pilih Provinsi -> Kabupaten/Kota -> Kecamatan -> Desa -> Blok (+ luas m² / patokan opsional)"]
+    F --> G["Isi Provinsi -> Kabupaten/Kota -> Kecamatan -> Desa -> Blok -> Luas m² (+ patokan/deskripsi opsional)"]
     G --> H{"Nama Desa cocok beberapa wilayah?"}
     H -->|"Ya"| I["Petani memilih wilayah administratif yang tepat secara eksplisit"]
     H -->|"Satu wilayah terkonfirmasi"| J["Validasi akses Blok & duplikasi nama kebun dalam Blok"]
     I --> J
     J --> K["Simpan relasi Desa kanonik & Blok"]
-    K --> L["Status lokasi kebun menjadi Lengkap (ID hash kebun tetap sama)"]
+    K --> L["Perbarui status kelengkapan lokasi"]
 ```
 
 1. **Penanda pada Dashboard Petani dan Dashboard Kebun**:
-   - Pada seksi **Perlu dilengkapi** di Dashboard Petani, kebun yang belum memiliki wilayah administratif lengkap dan Blok ditampilkan menggunakan komponen pengingat yang sama (contoh ringkasan kekurangan: `Belum diisi: lokasi administratif & blok`, atau digabung dengan `luas kebun (m²)` dan `patokan/deskripsi` bila juga masih kosong).
-   - Pada kartu kebun dan bagian atas Dashboard Kebun, tampilkan badge berlabel jelas **Lokasi belum lengkap** (menggunakan teks + ikon non-warna sesuai pedoman aksesibilitas, serta menampilkan nama desa sementara yang dimasukkan saat pembuatan, mis. `Desa Sukamaju · Lokasi belum lengkap`).
+   - Pada seksi **Perlu dilengkapi**, tampilkan checklist kekurangan aktual: wilayah administratif kanonik, Blok, dan luas m². Patokan/deskripsi opsional dan tidak menahan aktivasi.
+   - Pada kartu kebun tampilkan badge **Lokasi belum lengkap · Lengkapi data**. Jangan tampilkan nama Desa sementara. Kebijakan akses operasional sebelum lengkap masih terbuka.
 2. **Isian pada modal "Lengkapi Data Kebun"**:
    - Membuka modal **Lengkapi Data Kebun** menampilkan seksi lokasi bertingkat dengan label permanen:
      1. **Provinsi**
      2. **Kabupaten/Kota** *(aktif setelah Provinsi dipilih)*
      3. **Kecamatan** *(aktif setelah Kabupaten/Kota dipilih)*
-     4. **Desa** *(aktif setelah Kecamatan dipilih; apabila nama desa awal yang diketik Petani cocok dengan salah satu desa pada Kecamatan terpilih, opsi tersebut disorot/dipilih awal untuk dikonfirmasi)*
+     4. **Desa** *(aktif setelah Kecamatan dipilih; Petani memilih Desa berdasarkan hierarki wilayah yang ditampilkan)*
      5. **Blok** *(aktif setelah Desa dipilih; menampilkan daftar nama Blok yang tersedia pada Desa tersebut tanpa kode tampilan)*
    - Sebagai percepatan opsional di dalam form yang sama, field pencarian Desa boleh disediakan selama setiap hasil pencarian mencantumkan `Desa — Kecamatan, Kabupaten/Kota, Provinsi` secara utuh dan otomatis mengisi keempat tingkat wilayah di atas sebelum Petani memilih **Blok**.
-   - Field **Nama Kebun**, **Luas Kebun (m²)**, dan **Patokan / Deskripsi** tetap berada di dalam modal **Lengkapi Data Kebun** yang sama sehingga Petani tidak perlu berpindah form. Petani diizinkan menyelesaikan lokasi + Blok terlebih dahulu walaupun luas atau patokan masih dikosongkan (selama bagian yang masih kosong tetap dilacak secara akurat oleh pengingat **Perlu dilengkapi**), atau melengkapi seluruhnya sekaligus.
+   - Field **Nama Kebun**, **Luas Kebun (m²)**, dan **Patokan / Deskripsi** tetap berada di modal **Lengkapi Data Kebun** yang sama. Nama kebun, Provinsi/Kabupaten/Kecamatan/Desa kanonik, Blok dalam Desa tersebut, dan luas m² wajib sebelum aktivasi. Patokan/deskripsi opsional.
 3. **Penyelesaian status**:
-   - Setelah Provinsi, Kabupaten/Kota, Kecamatan, Desa, dan Blok valid disimpan, kebun terhubung ke `block_id` pada Desa kanonik tersebut, penanda **Lokasi belum lengkap** dihapus, dan aplikasi tidak lagi meminta ulang data wilayah kecuali pengguna sengaja memilih **Edit Info Kebun**.
+   - Setelah hierarki wilayah lengkap, Blok anak dari Desa terpilih, dan luas m² tersimpan, relasi lokasi kebun diperbarui dan indikator lokasi menjadi **Lengkap**. Kebun tidak menjalani transisi Draft ke Aktif pada rancangan ini.
+4. **Operasi saat lokasi belum lengkap**:
+   - Hak penggunaan pohon, QR, pengukuran, aktivitas/perawatan, panen, laporan, cuaca operasional, dan assignment sebelum lokasi lengkap belum ditentukan.
+   - Jangan menerapkan larangan berbasis status Draft untuk rancangan ini; keputusan izin operasional harus disepakati sebelum perubahan API/database.
 
 ### 3.4 Pencegahan Penggabungan Otomatis Nama Desa yang Sama (*Anti-Auto-Merge*)
 
 1. **Masalah domain**: Banyak desa/kelurahan di Indonesia memiliki nama yang persis sama pada kecamatan, kabupaten/kota, atau provinsi yang berbeda.
 2. **Aturan ketat sistem**:
    - Kesamaan string `Nama Desa` saja (termasuk perbandingan *case-insensitive* atau *trimmed*) **dilarang keras** dipakai untuk menautkan kebun baru secara otomatis ke record `villages` yang sudah ada.
-   - Jika Petani A membuat kebun dengan mengetik nama desa `"Sidomulyo"` dan Petani B di kabupaten berbeda juga mengetik `"Sidomulyo"`, keduanya disimpan sebagai data lokasi sementara yang terpisah pada kebun masing-masing—bukan digabung ke satu Desa bersama.
+   - Karena form pembuatan kebun tidak meminta nama Desa, tidak ada pencocokan atau penggabungan Desa pada tahap tersebut. Saat pelengkapan, Desa dipilih berdasarkan hierarki administratif penuh.
    - Saat Petani membuka **Lengkapi Data Kebun**, sistem boleh menampilkan petunjuk *"Ditemukan beberapa desa bernama Sidomulyo, pilih Provinsi, Kabupaten/Kota, dan Kecamatan yang sesuai"*, tetapi pemilihan wilayah lengkap wajib dikonfirmasi oleh pengguna.
 3. **Kesesuaian dengan batas role (Super Admin vs Petani)**:
    - Sesuai PRD, halaman pengelolaan master Desa dan master Blok tetap khusus untuk **Super Admin**.
-   - Tindakan Petani pada pembuatan kebun ringan dan **Lengkapi data** hanya menetapkan konteks lokasi untuk kebun dalam cakupan kepemilikannya menggunakan referensi wilayah resmi; bagaimana sistem menyiapkan record `villages` dan `blocks` di balik layar ketika suatu desa sah dipilih pertama kali oleh Petani diatur bersama keputusan katalog wilayah dan blok awal (`OD-02`, `OD-03`, `OD-04`).
+   - Pembuatan kebun hanya menyimpan nama kebun dan relasi kepemilikannya. **Lengkapi data** menetapkan konteks lokasi menggunakan referensi Desa/Blok kanonik. Dataset kode Desa tetap menunggu keputusan sumber (`OD-02`); strategi penyimpanan kebun tanpa Blok diputuskan di `OD-03`; kebijakan Blok awal masih terbuka (`OD-04`).
 
 ---
 
@@ -175,12 +173,14 @@ flowchart TD
    - Relasi target saat lokasi lengkap tetap `villages (1) ──< blocks (1) ──< gardens (1) ──< trees`.
    - Relasi **tidak lagi dikodekan** ke dalam string (`block_code`, `garden_code`, `tree_code`, `tree_identity_number`). Integritas hierarki bergantung sepenuhnya pada foreign key ID hash.
 2. **Transisi kebun sebelum Blok dipilih**:
-   - Pada runtime saat ini, `gardens.block_id` bersifat wajib (`NOT NULL`) dan Desa selalu diperoleh secara transitif melalui `gardens -> blocks -> villages`.
-   - Pada rancangan target, kebun yang baru dibuat dari Nama Desa + Nama Kebun belum memiliki `block_id`. Model data harus menyimpan keterkaitan lokasi sementara sampai `block_id` ditetapkan (opsi teknis dirinci pada `OD-03`).
+   - Pada runtime saat ini, kebun Draft dapat memiliki `gardens.block_id = NULL` dan `draft_village_name`; kebun operasional memiliki Blok dan Desa diperoleh melalui `gardens -> blocks -> villages`.
+   - Pada rancangan target, kebun yang baru dibuat dari Nama Kebun saja belum memiliki `block_id`. Model penyimpanan untuk kebun tanpa Blok harus ditentukan pada keputusan target `OD-03`; status Draft tidak digunakan sebagai penanda produk.
 3. **Dampak pada `TerritoryScopeService` dan kepemilikan**:
    - Cakupan akses role `petani` dihitung melalui tabel `garden_owners` (`owner_id` aktif → daftar `garden_id`). Karena `gardens.id` dan baris `garden_owners` langsung dibuat saat pembuatan kebun ringan, kebun berstatus **Lokasi belum lengkap** otomatis tetap berada dalam scope aman milik Petani pembuatnya dan terisolasi dari Petani lain.
    - Query yang menurunkan daftar Desa atau Blok yang dapat diakses pengguna dari daftar kebun (`gardens` join `blocks` join `villages`), serta query daftar kebun (`GardenController@index`, `GardenResource`), harus menggunakan relasi opsional (`LEFT JOIN` / null-safe eager loading `block?.village`) agar kebun dengan `block_id = NULL` tetap termuat utuh dan tidak terbuang oleh `INNER JOIN`.
-   - Kebun yang berstatus **Lokasi belum lengkap** tetap dapat memiliki **Pohon** (`trees.garden_id` langsung mengacu ke `gardens.id` hash), catatan perawatan (`care_activities`), musim/sesi panen (`harvest_seasons`, `harvest_sessions`, `harvest_records`), dan area pantau (`monitoring_areas`), karena seluruh tabel anak tersebut berelasi langsung ke `gardens.id` tanpa bergantung pada `block_id` atau kode wilayah!
+   - Kebun dengan lokasi belum lengkap tetap berada dalam scope pemilik agar dapat dilengkapi. Izin operasi domain selama lokasi belum lengkap menunggu keputusan produk.
+   - Pengelompokan wilayah harus melalui FK: pohon → kebun → blok → Desa kanonik. Tidak ada teks Desa sementara dari form awal yang dapat menjadi key grouping atau dasar auto-merge.
+   - Semua opsi Blok yang diberikan ke kebun harus berasal dari Desa kanonik yang dipilih. Kebijakan membuat Blok awal otomatis masih terbuka (`OD-04`).
 
 ### 4.2 Dampak terhadap ID Entitas
 
@@ -205,13 +205,13 @@ flowchart TD
 |---|---|---|
 | **Desa** | Nama Desa, `village_code` (jika tersedia), serta konteks Kecamatan, Kabupaten/Kota, dan Provinsi (wajib saat pencocokan/disambiguasi). | `villages.id` (hash). |
 | **Blok** | Nama Blok (mis. `Blok 01` atau label pengelompokan) dan Nama Desa induk. | `blocks.id` (hash), `block_code`. |
-| **Kebun** | Nama Kebun, konteks Desa & Blok (atau badge **Lokasi belum lengkap** beserta nama desa awal), status kebun, dan ringkasan metrik sesuai konteks halaman. | `gardens.id` (hash), `garden_code`, nomor urut kebun. |
+| **Kebun** | Nama Kebun, konteks Desa & Blok bila tersedia, indikator **Lokasi belum lengkap**, status kebun, dan ringkasan metrik sesuai konteks halaman. | `gardens.id` (hash), `garden_code`, nomor urut kebun. |
 | **Pohon** | Nama Pohon (jika diisi; jika kosong gunakan label deskriptif berbasis varietas & kebun asal, bukan kode sistem), Varietas, Kebun asal, Status kesehatan/tanaman, dan Tanggal tanam/umur. | `trees.id` (hash), `tree_code`, `tree_identity_number` (NIK). |
 
 Penyesuaian spesifik antarmuka:
-- **Form Daftarkan Kebun**: hanya menampilkan **Nama Desa** dan **Nama Kebun**; field *Nomor kebun* dihapus.
+- **Form Daftarkan Kebun**: hanya menampilkan **Nama Kebun**; field *Nomor kebun* dihapus.
 - **Pengingat "Perlu dilengkapi" (`PetaniDashboardView`)**:
-  - Untuk kebun: mendeteksi status lokasi belum lengkap di samping luas (`m²`) dan patokan/deskripsi, dengan tombol aksi tetap mengarah ke alur **Lengkapi data kebun** yang sama.
+   - Untuk kebun: mendeteksi status lokasi belum lengkap di samping luas (`m²`) dan patokan/deskripsi, dengan tombol aksi tetap mengarah ke alur **Lengkapi data kebun** yang sama.
   - Untuk pohon: mengganti judul pengingat yang saat ini memakai `Pohon ${tree_identity_number || tree_code}` menjadi nama pohon atau nama varietas beserta kebun asal.
 - **Pencarian & Filter**: kotak cari pada Kebun mencari berdasarkan nama kebun, nama desa, kecamatan/kabupaten, atau nama blok; kotak cari pada Pohon mencari berdasarkan nama pohon, nama varietas, atau nama kebun. Kode Desa tetap dapat dicari pada modul pengelolaan Desa milik Super Admin.
 
@@ -222,7 +222,7 @@ Penyesuaian spesifik antarmuka:
    - Selama masa transisi klien (khususnya aplikasi mobile yang belum diperbarui), validator dapat menerima format transisi atau memanfaatkan lapisan kompatibilitas sesuai strategi migrasi.
 2. **Kontrak endpoint Kebun**:
    - `POST /api/v1/gardens`:
-     - Mendukung pembuatan kebun ringan oleh Petani dengan `name` wajib dan informasi desa awal (`village_name` teks atau `village_id` terverifikasi), tanpa mewajibkan `block_id` pada saat pembuatan awal.
+   - Mendukung pembuatan kebun ringan oleh Petani dengan `name` wajib saja, tanpa mewajibkan informasi Desa atau `block_id` pada saat pembuatan awal.
      - Menghapus kewajiban/generasi `garden_code` maupun parameter `garden_number`.
    - `PUT /api/v1/gardens/{id}` (dipakai oleh modal **Lengkapi Data Kebun** dan **Edit Info Kebun**):
      - Menerima penyelesaian data wilayah (`province`, `regency`, `district`, `village_id` / konfirmasi desa, dan `block_id`) bersama `name`, `area_m2`, `address`, dan `description`.
@@ -232,7 +232,7 @@ Penyesuaian spesifik antarmuka:
 4. **Kontrak endpoint Pohon**:
    - `POST /api/v1/trees` dan `PUT /api/v1/trees/{id}` tidak lagi menerima, mewajibkan, atau mengembalikan `tree_code` / `tree_identity_number` sebagai atribut operasional pada skema target.
 5. **Payload Resource JSON**:
-   - `GardenResource` menyertakan indikator kelengkapan lokasi yang eksplisit (mis. `is_location_complete` / `location_status`) serta objek konteks wilayah yang aman terhadap `block = null` (mengembalikan nama desa sementara jika belum lengkap).
+   - `GardenResource` menyertakan indikator kelengkapan lokasi yang eksplisit (mis. `is_location_complete` / `location_status`) serta objek konteks wilayah yang aman terhadap `block = null`; tidak ada nama Desa sementara dari form awal.
 
 ### 4.6 Dampak terhadap Database (MariaDB)
 
@@ -251,7 +251,7 @@ Ketentuan skema dan migrasi database:
 2. **Constraint tabel `trees`**: Kolom `trees.tree_code` saat ini `NOT NULL` dengan `UNIQUE(garden_id, tree_code)`. Pada migrasi skema, kolom ini wajib diubah menjadi `NULL`-able terlebih dahulu (sebelum akhirnya dipensiunkan sesuai `OD-05`) agar penambahan pohon baru tanpa kode tampilan tidak gagal di level database.
 3. **Aturan anti-duplikasi (`TerritoryDuplicateGuard`)**:
    - Keunikan nama Desa yang terverifikasi harus dievaluasi pada lingkup **`province + regency + district + name`** (atau `village_code` nasional), bukan hanya `district + name`, karena nama kecamatan yang sama lazim ditemukan di kabupaten berbeda.
-   - Keunikan nama Kebun tetap diperiksa per `block_id` (termasuk terhadap record di Trash Bin / `withTrashed()`) pada saat `block_id` dipilih atau diperbarui melalui **Lengkapi data**. Untuk kebun yang masih berstatus lokasi belum lengkap (`block_id IS NULL`), cegah duplikasi tidak sengaja hanya dalam lingkup akun `owner` yang sama untuk pasangan `(nama_kebun, nama_desa_sementara)` yang identik.
+   - Keunikan nama Kebun tetap diperiksa per `block_id` (termasuk terhadap record di Trash Bin / `withTrashed()`) saat `block_id` dipilih atau diperbarui melalui **Lengkapi data**. Kebijakan duplikasi nama sebelum lokasi diketahui perlu ditentukan tanpa mengandalkan nama Desa sementara yang tidak dikumpulkan.
 4. **Migrasi data deterministik via tabel pemetaan**:
    - Saat migrasi dijalankan atas database berisi data, sistem membuat satu nilai ID hash acak baru untuk setiap UUID lama pada keempat tabel dan menyimpannya ke tabel pemetaan permanen/transisi (mis. `entity_id_migrations`: `entity_type`, `legacy_id`, `new_id`, `migrated_at`).
    - Pembaruan PK dan seluruh FK (termasuk *composite FK* panen dan `activity_photos` bertipe `tree`) dijalankan secara transaksional/terkendali dalam mode pemeliharaan sehingga tidak ada relasi yatim (*orphan*), *soft delete* (`deleted_at`) tetap utuh, dan riwayat `audit_logs` tetap dapat ditelusuri kembali melalui tabel pemetaan.
@@ -273,7 +273,7 @@ Ketentuan skema dan migrasi database:
 
 1. **Skema dan migrasi SQLite (`durian_farm_offline.db`)**:
    - Kolom `id` dan kolom relasi (`village_id`, `block_id`, `garden_id`, `tree_id`) pada SQLite bertipe `TEXT`, sehingga secara penyimpanan dasar kompatibel dengan string ID hash, tetapi memerlukan kenaikan `currentVersion` (dari versi `2` ke versi berikutnya secara aditif sesuai aturan `MOBILE_SQLITE_SCHEMA.md`) untuk:
-     - Menjadikan atribut lokasi kebun di tabel lokal `gardens` mendukung `block_id = NULL` beserta status/nama desa sementara;
+     - Menjadikan atribut lokasi kebun di tabel lokal `gardens` mendukung kebun yang belum memiliki `block_id` dan menyimpan indikator kelengkapan yang diperlukan;
      - Melepas kewajiban `tree_code` pada tabel lokal `trees` dan model Dart;
      - Memperbarui indeks lokal bila ada perubahan kolom pencarian.
    - Query pembacaan daftar kebun lokal di repository Flutter (`gardens` → `blocks` → `villages`) wajib menggunakan `LEFT JOIN` agar kebun dengan lokasi belum lengkap tetap tampil di perangkat mobile dan tidak dianggap hilang.
@@ -308,16 +308,12 @@ Seluruh poin di bawah ini berstatus **`BELUM DIPUTUSKAN`** dan tidak boleh diasu
   3. Kebijakan apabila desa tempat kebun berada merupakan desa pemekaran baru yang belum masuk ke rilis dataset nasional yang dimuat sistem (apakah Super Admin dapat menambahkan desa terverifikasi sementara dengan penanda khusus tanpa mengarang kode nasional).
 
 ### OD-03 — Mekanisme Penyimpanan Kebun Sebelum Blok Dipilih
-- **Hal yang perlu diputuskan**:
-  Bagaimana database menyimpan kebun berstatus **Lokasi belum lengkap** (ketika baru memiliki Nama Desa + Nama Kebun):
-  - *Opsi A (Atribut lokasi sementara pada `gardens`)*: Ubah `gardens.block_id` menjadi `NULL`-able dan simpan input lokasi awal pada kolom khusus di `gardens` (mis. `draft_village_name`, opsional wilayah kandidat, dan `location_status`). Tabel master `villages` dan `blocks` tetap bersih dari input teks bebas yang belum terverifikasi.
-  - *Opsi B (Relasi langsung ke Desa belum terverifikasi)*: Ubah `gardens.block_id` menjadi `NULL`-able dan tambahkan `gardens.village_id` `NULL`-able yang menunjuk ke record `villages` berstatus `unverified`, lalu direkonsiliasi/dipindahkan ke Desa kanonik + `block_id` saat **Lengkapi data** selesai (berisiko membuat banyak baris `villages` sementara bila tidak dibersihkan saat rekonsiliasi).
-  - *Opsi C (Tabel staging lokasi kebun terpisah)*: Menyimpan detail lokasi sementara pada tabel pendamping `garden_pending_locations` (`1:1` dengan `gardens`) sampai `gardens.block_id` terisi.
+**Keputusan produk terbaru:** Petani membuat kebun hanya dengan Nama Kebun; record langsung tercatat tanpa status Draft dan tanpa `draft_village_name`. Runtime sekarang sudah memiliki pola Draft dengan `block_id` nullable, tetapi keputusan target perlu memastikan penyimpanan kebun tanpa Desa/Blok tidak lagi bergantung pada status Draft. Tentukan apakah pola nullable yang ada dapat dipakai dengan indikator kelengkapan terpisah atau perlu model lain. Jangan membuat record `villages`/`blocks` pada tahap awal. Saat lokasi dilengkapi, gunakan ID Desa/Blok kanonik dan pertahankan ID kebun yang sama.
 
-### OD-04 — Kebijakan 30 Blok Awal Otomatis per Desa
-- **Hal yang perlu diputuskan**:
-  1. Apakah perilaku saat ini—membuat otomatis 30 record Blok awal (`Blok 01` sampai `Blok 30`) untuk setiap Desa—tetap dipertahankan sebagai label pengelompokan standar (tanpa `block_code`), diubah menjadi pembuatan *on-demand* (hanya blok yang dipakai atau jumlah awal lebih kecil), atau dikelola sepenuhnya oleh Super Admin.
-  2. Jika dataset Desa berskala nasional (~83.000+ desa/kelurahan di Indonesia) dimuat ke sistem, 30 blok **tidak boleh** digenerate di muka untuk seluruh desa Indonesia (~2,5 juta baris blok kosong), melainkan hanya disiapkan secara *lazy/idempotent* ketika suatu Desa benar-benar diaktifkan/dipilih untuk kebun atau dikelola oleh Super Admin. Konfirmasi mekanisme pemicu ini diperlukan sebelum implementasi.
+Dashboard menandai kelengkapan lokasi secara terpisah dari status siklus hidup kebun. Apakah operasi domain diperbolehkan sebelum lokasi lengkap masih menjadi keputusan produk. Migrasi dari schema runtime `block_id NOT NULL` harus additive/terencana, mempertahankan kebun lama, dan tidak menghapus atau memindahkan data historis.
+
+### OD-04 — Kebijakan Blok Awal Otomatis per Desa
+**Belum diputuskan.** Tentukan apakah Desa perlu memperoleh 30 Blok awal (`Blok 01`–`Blok 30`) secara otomatis, Blok dibuat saat dibutuhkan, atau Petani/admin membuat label Blok sendiri. Pembuatan kebun yang hanya berisi Nama Kebun tidak boleh membuat Desa atau Blok secara otomatis. Jika Blok awal otomatis dipilih, tentukan cakupan pemicu dan syarat idempotensi sebelum implementasi.
 
 ### OD-05 — Penanganan Kode Lama (`village_code` lokal, `block_code`, `garden_code`, `tree_code`, `tree_identity_number`)
 - **Hal yang perlu diputuskan**:
@@ -339,7 +335,8 @@ Seluruh poin di bawah ini berstatus **`BELUM DIPUTUSKAN`** dan tidak boleh diasu
 - [ ] `villages.id`, `blocks.id`, `gardens.id`, dan `trees.id` menggunakan ID hash acak yang unik, *opaque*, dan tidak pernah berubah saat nama, parent, varietas, atau status lokasi berubah.
 - [ ] Hanya Desa yang menampilkan kode tampilan (`village_code`); Blok, Kebun, dan Pohon tidak menampilkan kode tampilan maupun ID hash di UI.
 - [ ] Kode Desa tidak disisipkan ke dalam ID maupun atribut Blok, Kebun, atau Pohon, dan perubahan kode Desa tidak memicu *cascade* ke entitas turunan.
-- [ ] Petani dapat membuat kebun baru dengan hanya mengisi **Nama Desa** dan **Nama Kebun**, menghasilkan kebun dalam scope kepemilikannya dengan status **Lokasi belum lengkap**.
+- [ ] Petani dapat membuat kebun baru dengan hanya mengisi **Nama Kebun**; record langsung tercatat tanpa status Draft dan tanpa nama Desa sementara.
+- [ ] Dashboard menampilkan kebun dengan penanda **Lokasi belum lengkap** sampai data lokasi wajib diisi melalui fitur **Lengkapi data** yang sudah tersedia.
 - [ ] Penyelesaian Provinsi, Kabupaten/Kota, Kecamatan, Desa, dan Blok memakai kembali pengingat **Perlu dilengkapi** dan fitur **Lengkapi data** yang sudah tersedia di dashboard/detail kebun Petani tanpa alur pelengkapan duplikat.
 - [ ] Nama Desa yang sama tanpa konfirmasi wilayah administratif lengkap tidak pernah otomatis digabung atau ditautkan ke Desa di wilayah lain.
 - [ ] Seluruh foreign key, endpoint `/api/v1`, log audit, dan *soft delete* tetap konsisten tanpa memutus histori perawatan maupun panen.

@@ -74,14 +74,14 @@ Dashboard Kebun mengikuti kebun aktif yang dipilih dari kartu kebun. Dashboard P
 - Menampilkan ringkasan **Jumlah kebun**, **Luas total area kebun**, **Jumlah pohon**, **Panen**, dan **Revenue** sesuai scope Petani.
 - Pilihan unit Panen **kg/butir** berlaku pada Dashboard Petani dan Dashboard Kebun; kedua nilai panen tersimpan/dihitung terpisah dan tidak dikonversi.
 - Revenue menggunakan format Rupiah. Jika sumber nilainya belum tersedia, tampilkan **Belum tersedia**, bukan Rp0 atau estimasi.
-- Daftar kebun menggunakan kartu dengan komponen visual yang sama seperti bagian Kebun. Tampilkan nama, konteks Desa/Blok bila tersedia, serta status lokasi; jangan tampilkan nomor/kode Kebun, luas, atau populasi pohon pada kartu.
+- Daftar kebun menggunakan kartu dengan komponen visual yang sama seperti bagian Kebun. Tampilkan nama, konteks Desa/Blok bila tersedia, serta status kelengkapan lokasi; jangan tampilkan nomor/kode Kebun, luas, atau populasi pohon pada kartu. Kebun yang belum lengkap menonjolkan **Lokasi belum lengkap · Lengkapi data**.
 - Seluruh kartu kebun dapat ditekan untuk membuka kebun. Kartu menjadi satu target interaksi; jangan menambahkan tombol buka terpisah.
 - Tampilkan aksi **Daftarkan kebun** hanya jika diizinkan.
 - **Lanjutkan kebun terakhir** menampilkan maksimal satu kartu untuk kebun yang terakhir dibuka, dengan pola kartu kebun yang sama; sembunyikan bila belum ada riwayat.
 - **Aktivitas terbaru** menampilkan beberapa catatan lintas kebun. Setiap item menyebut tanggal, jenis, dan nama kebun asal serta membuka detail dengan konteks yang tepat.
 - **Perlu dilengkapi** hanya muncul jika sistem mengetahui data kebun/pohon belum lengkap dan ada tindakan langsung. Beri penekanan visual berupa ikon peringatan, label **Perlu tindakan**, dan jumlah item belum lengkap bila tersedia. Gunakan warna warning berkontras dan teks/ikon; status tidak bergantung pada warna saja. Jangan membuat alarm generik atau menyimpulkan data hilang dari kegagalan API.
 - Jangan tampilkan cuaca, angka administrasi Desa/Blok, atau ringkasan kebun lain di luar scope akun.
-- Bila tidak ada kebun, tampilkan empty state yang menjelaskan keadaan dan CTA **Daftarkan kebun**.
+- Form **Daftarkan kebun** hanya meminta nama kebun. Bila tidak ada kebun, tampilkan empty state yang menjelaskan keadaan dan CTA tersebut.
 - Bagian aktivitas/pengingat dapat disembunyikan bila kosong. Bedakan empty state dari error; kegagalan memuat bagian tersebut tidak boleh menyembunyikan metrik atau daftar kebun yang berhasil dimuat.
 
 ### 3.2 Dashboard Kebun
@@ -175,6 +175,7 @@ Gunakan ringkasan yang mudah dipindai. Hindari pengulangan angka, kartu bersaran
 | Error | Pesan ringkas dan **Coba muat ulang**; pertahankan nilai lama jika masih valid, dengan waktu data yang jelas. |
 | Scope terbatas | Hanya tampilkan metrik yang diizinkan; jangan mengungkapkan data di luar scope. |
 | Petani tanpa kebun | Satu empty state dan CTA **Daftarkan kebun**, tanpa menyatakan kebun sudah dibuat. |
+| Kebun dengan lokasi belum lengkap | Tampilkan badge **Lokasi belum lengkap** dan aksi **Lengkapi data**. Akses operasional mengikuti keputusan produk yang masih terbuka. |
 | Dark mode/teks besar | Kontras, hierarki, dan angka tetap terbaca tanpa kehilangan informasi. |
 
 ## 7. Visual dan Komponen
@@ -215,7 +216,11 @@ Gunakan ringkasan yang mudah dipindai. Hindari pengulangan angka, kartu bersaran
 
 - Dashboard Petani berisi ringkasan agregat dan kartu kebun; cuaca tidak tampil di sini.
 - Dashboard Petani memuat lima metrik; panen berganti unit kg/butir dan revenue tanpa data tampil **Belum tersedia**.
-- Kartu kebun di Dashboard Petani dan Kebun memakai tampilan yang sama; tidak menampilkan kode/nomor kebun, luas, atau populasi pohon. Seluruh kartu dapat ditekan tanpa tombol terpisah.
+- Kartu kebun di Dashboard Petani dan Kebun memakai tampilan yang sama; tidak menampilkan kode/nomor kebun, luas, atau populasi pohon. Kebun dengan lokasi belum lengkap menonjolkan **Lokasi belum lengkap · Lengkapi data** dan membuka form pelengkapan.
+- Form awal **Daftarkan kebun** hanya meminta nama kebun; record langsung dibuat tanpa status Draft. **Lengkapi data** memuat lokasi administratif, Desa kanonik, Blok, dan luas m²; patokan/deskripsi opsional.
+- Kebijakan tampilan/akses fitur operasional saat lokasi kebun belum lengkap perlu mengikuti keputusan produk yang masih terbuka.
+- Desa kanonik dan Blok dikelompokkan melalui relasi ID. Nama Desa tidak diminta pada pembuatan awal dan tidak boleh dipakai untuk menggabungkan atau mengelompokkan kebun.
+- Hanya kebun Aktif yang dapat dipilih pada Pohon, Aktivitas/Perawatan, Panen, QR, dan fitur operasional lainnya.
 - Dashboard menyediakan maksimal satu kebun terakhir, aktivitas terbaru dengan nama kebun asal, dan pengingat hanya untuk data belum lengkap yang terverifikasi.
 - Bagian Perlu dilengkapi memiliki penanda perhatian berupa ikon, label, dan jumlah jika tersedia; status jelas tanpa warna.
 - Memilih kebun membuka Dashboard Kebun dan identitas kebun aktif selalu terlihat.
@@ -246,7 +251,7 @@ Gunakan ringkasan yang mudah dipindai. Hindari pengulangan angka, kartu bersaran
 
 - Jangan tempatkan tombol **Tambah/Buat** di navbar/topbar global.
 - Letakkan aksi di header konten halaman terkait, berdekatan dengan judul dan pencarian/filter. Pada mobile, letakkan di area konten setelah judul dan gunakan lebar penuh bila perlu.
-- Setelah create, pertahankan konteks modul yang sama; tampilkan konfirmasi dan record baru atau detail hasil pembuatan.
+- Setelah kebun berhasil dibuat, pertahankan konteks Dashboard Petani; tampilkan toast singkat dan record baru pada daftar kebun. Detail UX pembuatan kebun mengikuti [`FARMER_GARDEN_CREATION_FLOW_SPEC.md`](./FARMER_GARDEN_CREATION_FLOW_SPEC.md). Untuk entitas lain, tampilkan konfirmasi dan record baru atau detail hasil pembuatan sesuai alurnya.
 - Tombol dalam halaman tidak berfungsi sebagai menu sekunder lintas modul. Sidebar menjadi navigasi lintas halaman.
 
 ### 12.2 Sidebar tetap dan posisi scroll

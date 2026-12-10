@@ -98,6 +98,14 @@ Route domain berikut adalah rancangan kontrak, bukan daftar endpoint yang sudah 
 - `POST /gardens/{id}/farmers`
 - `POST /blocks/{id}/farmers`
 
+### Lifecycle kebun Petani (kontrak target)
+- **Target yang belum diterapkan:** `POST /gardens` menerima `name` saja untuk membuat record kebun tanpa status Draft atau teks Desa sementara. Bentuk payload/respons dan penyimpanan sebelum `block_id` tersedia harus dirancang; keputusan izin operasi selama lokasi belum lengkap juga masih terbuka. Lihat [`FARMER_GARDEN_CREATION_FLOW_SPEC.md`](../../durian-farm-specification/docs/design/FARMER_GARDEN_CREATION_FLOW_SPEC.md).
+- `PUT /gardens/{id}` untuk **Lengkapi data** menerima `name`, `province`, `regency`, `district`, `village_id`, `block_id`, `area_m2`, serta `address`/`description` opsional.
+- **Target pelengkapan:** `PUT /gardens/{id}` mengaitkan wilayah kanonik dan Blok serta menyimpan luas; respons perlu memuat indikator kelengkapan lokasi yang disepakati. Tidak ada transisi status Draft→Aktif pada rancangan terbaru.
+- Kebijakan menerima/menolak endpoint operasional untuk kebun dengan lokasi belum lengkap belum diputuskan.
+- Siapkan 30 Blok `Blok 01`–`Blok 30` secara lazy/idempoten hanya untuk Desa yang dipakai. Query/kartu/grouping menggunakan FK; jangan mencocokkan nama Desa.
+- Migrasi runtime harus mempertahankan kebun existing sebagai Aktif. Perubahan lifecycle memerlukan migrasi schema yang additive/aman; kontrak ini rancangan target sampai implementasi runtime diverifikasi.
+
 ### Pohon dan pengukuran
 - `GET|POST /durian-varieties`
 - `GET|POST /trees`

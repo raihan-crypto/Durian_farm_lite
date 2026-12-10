@@ -70,12 +70,12 @@ Pada versi ini hanya ada dua role aplikasi: **Super Admin** dan **Petani**. Pemi
 - Desa, Blok, Kebun, dan Pohon memiliki ID internal acak berbentuk hash yang stabil; algoritma dan bentuk teknisnya mengikuti keputusan spesifikasi target sebelum migrasi.
 - Hanya Desa memiliki kode tampilan khusus. Blok, Kebun, dan Pohon adalah pengelompokan/entitas relasional tanpa kode tampilan; kode Desa tidak digabung ke identitas anak.
 - Master Desa menyimpan nama serta konteks administratif nasional setelah dilengkapi. Record Desa dapat dimulai dengan nama saja dan dilengkapi dari dashboard Petani melalui alur **Lengkapi data** yang sudah ada.
-- Apakah setiap Desa tetap memiliki 30 record Blok awal masih perlu dikonfirmasi. Pengelolaan master Desa dan Blok hanya tersedia untuk Super Admin.
+- Setiap Desa kanonik yang dipakai memiliki 30 record Blok awal (`Blok 01`–`Blok 30`) yang disiapkan secara lazy/idempoten; tidak dibuat untuk seluruh katalog wilayah. Pengelolaan master Desa dan Blok hanya tersedia untuk Super Admin.
 - Mengelola kebun dalam blok.
 - Mengelola pemilik kebun dengan relasi banyak-ke-banyak.
 - Mengelola profil petani dan cakupan kebun/blok yang relevan; penugasan adalah hubungan bisnis, bukan role tambahan.
 - Memastikan satu kebun dapat memiliki lebih dari satu pemilik dan satu pemilik dapat memiliki lebih dari satu kebun.
-- Petani dapat memulai pembuatan Kebun dengan nama Kebun dan nama Desa; data Provinsi/Kabupaten/Kota/Kecamatan/Desa/Blok dilengkapi kemudian pada alur dashboard yang sudah ada. Kebun sementara ditandai lokasi belum lengkap. Nomor/kode kebun tidak dibuat atau ditampilkan.
+- Target alur Petani: tahap awal hanya meminta nama Kebun dan langsung mencatat kebun tanpa status Draft atau nama Desa sementara. **Lengkapi data** yang sudah tersedia meminta Provinsi, Kabupaten/Kota, Kecamatan, Desa kanonik, Blok, dan luas m² (patokan/deskripsi opsional). Dashboard menandai lokasi belum lengkap. Izin operasi selama lokasi belum lengkap dan model penyimpanan sebelum `block_id` tersedia perlu diputuskan sebelum implementasi. Nomor/kode kebun tidak dibuat atau ditampilkan. Detail rancangan: [`FARMER_GARDEN_CREATION_FLOW_SPEC.md`](../../durian-farm-specification/docs/design/FARMER_GARDEN_CREATION_FLOW_SPEC.md).
 - Luas kebun diisi pada langkah pelengkapan setelah kebun dibuat dan menggunakan m² untuk penyimpanan, API, serta tampilan. Migrasi nilai lama hektare mengalikan nilainya dengan 10.000. Patokan/deskripsi lokasi juga dilengkapi setelah pembuatan. Form Petani tidak meminta longitude/latitude.
 
 ### 6.3 Pohon durian

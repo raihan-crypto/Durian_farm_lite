@@ -103,7 +103,7 @@ flowchart TD
     F -->|Tidak tersedia| H[Pesan netral dan opsi periksa ulang]
 ```
 
-Alur **Daftar akun** membuat akun Petani terlebih dahulu. Pendaftaran kebun dilakukan sebagai langkah berikutnya setelah login melalui dashboard sesuai PRD (dimulai dengan nama desa dan nama kebun, kemudian kelengkapan wilayah administratif dan blok diselesaikan melalui alur pelengkapan data). Jangan menyatakan kebun berhasil dibuat saat akun saja yang berhasil dibuat.
+Alur **Daftar akun** membuat akun Petani terlebih dahulu. Pendaftaran kebun dilakukan setelah login melalui dashboard: Petani memasukkan nama kebun saja, lalu melengkapi wilayah administratif dan Blok melalui fitur **Lengkapi data** yang sudah tersedia. Jangan menyatakan kebun berhasil dibuat saat akun saja yang berhasil dibuat.
 
 ## 5. Copywriting dan gaya bahasa
 

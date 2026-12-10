@@ -231,7 +231,7 @@ class TerritoryScopeService
             $gardenIds = $this->getAccessibleGardenIds($user) ?? [];
             $parentBlockIds = empty($gardenIds)
                 ? []
-                : Garden::query()->whereIn('id', $gardenIds)->pluck('block_id')->all();
+                : Garden::query()->whereIn('id', $gardenIds)->whereNotNull('block_id')->pluck('block_id')->all();
 
             $farmer = $user->farmerProfile ?? Farmer::query()->where('user_id', $user->id)->first();
             $assignedBlockIds = $farmer ? $this->getActiveBlockIdsForFarmer($farmer) : [];
@@ -250,7 +250,7 @@ class TerritoryScopeService
 
         $parentBlockIds = empty($directGardenIds)
             ? []
-            : Garden::query()->whereIn('id', $directGardenIds)->pluck('block_id')->all();
+            : Garden::query()->whereIn('id', $directGardenIds)->whereNotNull('block_id')->pluck('block_id')->all();
 
         return $this->memoizedBlockIds[$user->id] = array_values(array_unique(array_merge($assignedBlockIds, $parentBlockIds)));
     }

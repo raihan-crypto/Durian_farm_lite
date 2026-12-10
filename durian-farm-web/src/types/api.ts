@@ -81,6 +81,43 @@ export interface RegistrationOptionsPayload {
   roles: RegistrationRoleOption[];
 }
 
+export interface TerritoryCompletionVillage {
+  id: string | null;
+  name: string;
+  village_code?: string | null;
+}
+
+export interface TerritoryCompletionDistrict {
+  name: string;
+  villages: TerritoryCompletionVillage[];
+}
+
+export interface TerritoryCompletionRegency {
+  name: string;
+  districts: TerritoryCompletionDistrict[];
+}
+
+export interface TerritoryCompletionProvince {
+  name: string;
+  regencies: TerritoryCompletionRegency[];
+}
+
+export interface TerritoryCompletionOptionsPayload {
+  provinces: TerritoryCompletionProvince[];
+}
+
+export interface ResolveVillageBlocksPayload {
+  village: {
+    id: string;
+    name: string;
+    village_code?: string | null;
+    district: string;
+    regency: string;
+    province: string;
+  };
+  blocks: RegistrationBlockOption[];
+}
+
 export interface RegisterRequestPayload {
   name: string;
   email: string;
@@ -238,10 +275,11 @@ export interface GardenTreeItem {
 
 export interface GardenItem {
   id: string;
-  block_id: string;
+  block_id: string | null;
   name: string;
   garden_code?: string | null;
   status: string;
+  is_location_complete?: boolean;
   area_m2?: number | null;
   area_hectares?: number | null;
   address?: string | null;

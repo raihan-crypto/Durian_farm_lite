@@ -29,9 +29,16 @@ class GardenRequest extends FormRequest
      */
     public function rules(): array
     {
+        $isPost = $this->isMethod('post');
+
         $rules = [
-            'block_id' => ['required', 'uuid', 'exists:blocks,id'],
-            'name' => ['required', 'string', 'max:150'],
+            'block_id' => ['nullable', 'uuid', 'exists:blocks,id'],
+            'village_id' => ['nullable', 'uuid', 'exists:villages,id'],
+            'province' => ['nullable', 'string', 'max:150'],
+            'regency' => ['nullable', 'string', 'max:150'],
+            'district' => ['nullable', 'string', 'max:150'],
+            'village_name' => ['nullable', 'string', 'max:150'],
+            'name' => $isPost ? ['required', 'string', 'max:150'] : ['sometimes', 'required', 'string', 'max:150'],
             'garden_code' => ['nullable', 'regex:/^\d{1,3}$/', 'not_in:0,00,000'],
             'area_m2' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
             'area_hectares' => ['nullable', 'numeric', 'min:0', 'max:99999999.9999'],
@@ -63,6 +70,7 @@ class GardenRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'name.required' => 'Nama kebun wajib diisi.',
             'garden_code.regex' => 'Nomor kebun harus berupa angka 1 sampai 999 (maksimal 3 digit).',
             'garden_code.not_in' => 'Nomor kebun minimal 1 (misalnya 27 atau 027).',
             'area_m2.numeric' => 'Luas kebun (m²) harus berupa angka.',

@@ -477,7 +477,7 @@ function SuperAdminGardenDetailView({ gardenId, onNavigate }: GardenDetailPagePr
     const currentAreaM2 = resolveAreaM2(garden.area_m2, garden.area_hectares);
     setEditModeLabel(mode);
     setEditVillageId(parentVillageId);
-    setBlockId(garden.block_id);
+    setBlockId(garden.block_id ?? '');
     setEditResetNotice(null);
     setName(garden.name);
     setGardenNumber(garden.garden_code ? formatGardenNumber(garden.garden_code) : '');
@@ -665,13 +665,13 @@ function SuperAdminGardenDetailView({ gardenId, onNavigate }: GardenDetailPagePr
                       </button>
                     </>
                   )}
-                  {garden.block && (
+                  {garden.block && garden.block_id && (
                     <>
                       <span aria-hidden="true">→</span>
                       <button
                         type="button"
                         className="breadcrumb-link"
-                        onClick={() => onNavigate(ROUTES.blockDetail(garden.block_id))}
+                        onClick={() => onNavigate(ROUTES.blockDetail(garden.block_id!))}
                       >
                         {garden.block.name}
                       </button>
@@ -782,13 +782,13 @@ function SuperAdminGardenDetailView({ gardenId, onNavigate }: GardenDetailPagePr
             <div className="meta-grid" style={{ marginTop: 20 }}>
               <div className="meta-tile">
                 <span className="meta-tile-label">Desa &amp; Blok</span>
-                {garden.block ? (
+                {garden.block && garden.block_id ? (
                   isSuperAdmin ? (
                     <button
                       type="button"
                       className="table-primary-link"
                       style={{ textAlign: 'left', justifySelf: 'start' }}
-                      onClick={() => onNavigate(ROUTES.blockDetail(garden.block_id))}
+                      onClick={() => onNavigate(ROUTES.blockDetail(garden.block_id!))}
                     >
                       {garden.block.name}
                     </button>
@@ -1573,7 +1573,7 @@ function SuperAdminGardenDetailView({ gardenId, onNavigate }: GardenDetailPagePr
                 <option value="">
                   {!editVillageId ? 'Pilih desa terlebih dahulu' : '-- Pilih blok --'}
                 </option>
-                {blocks.length === 0 && garden?.block && (
+                {blocks.length === 0 && garden?.block && garden.block_id && (
                   <option value={garden.block_id}>{garden.block.name}</option>
                 )}
                 {editBlocksForVillage.map((b) => (

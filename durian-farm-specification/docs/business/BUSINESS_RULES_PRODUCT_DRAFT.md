@@ -26,7 +26,7 @@
 - Desa, Blok, Kebun, dan Pohon memiliki ID hash acak internal yang stabil, tidak berasal dari nama atau data parent. Algoritma/encoding/panjang ID masih harus diputuskan.
 - Hanya Desa memiliki kode tampilan. Blok, Kebun, dan Pohon tidak memakai kode tampilan; gunakan nama dan konteks relasi.
 - Desa dan Blok adalah pengelompokan relasional; kode Desa tidak disisipkan ke ID atau kode entitas anak. Perubahan parent tidak mengubah ID anak atau memicu cascade kode.
-- Aturan 30 record Blok awal (`01`–`30`) belum diputuskan untuk target; jika dipertahankan, angka merupakan nama/label pengelompokan dan bukan kode terpisah.
+- Setiap Desa kanonik yang dipakai memiliki 30 record Blok awal (`Blok 01`–`Blok 30`), disiapkan secara lazy dan idempoten; tidak digenerate untuk seluruh katalog nasional.
 - Luas kebun menggunakan meter persegi (`m²`) untuk input, penyimpanan, API, dan tampilan. Migrasi nilai runtime hektare mengalikan nilai lama dengan 10.000 sebelum menyimpan nilai kanonik m².
 - Total persentase kepemilikan aktif pada satu kebun maksimal 100% bila persentase kepemilikan digunakan.
 - Cakupan kerja Petani dapat berlaku pada kebun atau blok; cakupan blok mengikuti kebun di dalam blok.
@@ -36,7 +36,10 @@
 
 ## 3. Pengelolaan Blok versi produk
 
-Super Admin mengelola master Desa dan Blok. Blok hanya mengelompokkan Kebun di bawah Desa dan tidak mempunyai kode tampilan terpisah. Petani melengkapi pemilihan Blok melalui alur **Lengkapi data** yang tersedia setelah kebun dapat dibuat dengan lokasi belum lengkap. Apakah 30 record Blok awal tetap dibuat per Desa masih perlu keputusan. Perubahan/pengarsipan Blok harus mempertahankan relasi dan histori, bukan kode turunan.
+Super Admin mengelola master Desa dan Blok. Blok mengelompokkan Kebun melalui relasi ID di bawah satu Desa dan tidak mempunyai kode tampilan terpisah. Kebijakan jumlah Blok awal mengikuti keputusan produk yang masih perlu disepakati. Petani memilih Blok pada alur **Lengkapi data** setelah kebun tercatat.
+- Form awal kebun hanya meminta **Nama Kebun**. Record kebun langsung dibuat tanpa status Draft dan tanpa Desa sementara.
+- Pada **Lengkapi data**, Petani melengkapi Provinsi, Kabupaten/Kota, Kecamatan, Desa kanonik, Blok yang merupakan anak dari Desa tersebut, dan luas m². Patokan/deskripsi opsional.
+- Dashboard menandai kebun dengan lokasi belum lengkap sampai pelengkapan selesai. Kebijakan operasi domain sebelum lokasi lengkap belum diputuskan.
 
 ## 4. Pohon, aktivitas, dan panen
 
@@ -116,7 +119,7 @@ Super Admin mengelola master Desa dan Blok. Blok hanya mengelompokkan Kebun di b
 > Persyaratan UI terkait usulan ini dirinci pada [`PRD_WEB_SIDEBAR_DASHBOARD_REDESIGN.md`](./PRD_WEB_SIDEBAR_DASHBOARD_REDESIGN.md) §10 dan [`WEB_SIDEBAR_DASHBOARD_DESIGN_SPEC.md`](../design/WEB_SIDEBAR_DASHBOARD_DESIGN_SPEC.md) §12. Bagian ini hanya mencatat dampak pada aturan bisnis, bukan mengubah aturan runtime terverifikasi.
 
 - Aksi tambah/buat berada pada konteks halaman terkait, bukan pada navbar global. Ini mengubah penempatan UI saja, bukan aturan create/permission.
-- Form tambah kebun dimulai dari nama Desa dan Kebun. Pemilihan wilayah administratif dan Blok dilengkapi melalui alur dashboard yang sudah ada; tidak ada nomor/kode Kebun pada target.
+- Form awal kebun hanya meminta nama Kebun dan langsung mencatat record tanpa status Draft atau teks nama Desa sementara. Wilayah kanonik, Blok, dan luas m² dilengkapi melalui alur **Lengkapi data**; patokan opsional. Dashboard menandai lokasi belum lengkap. Izin operasi sebelum data lengkap belum diputuskan; tidak ada nomor/kode Kebun pada target.
 - Navigasi **Petani** hanya memuat profil dan cakupan Petani; tidak ada kategori pengguna Tenaga Kerja sebagai role terpisah pada versi ini.
 - Varietas dapat mempertahankan `code` unik bila diperlukan. Pada target, hanya Desa memiliki kode tampilan; field kode pohon legacy dan kode kebun/blok perlu dipetakan atau dipensiunkan melalui migrasi, bukan dipakai sebagai label baru.
 - **Aktivitas/Perawatan** Petani memuat Penyiraman, Pemupukan, dan Pruning. Sasaran satu catatan dipilih sebagai per pohon atau per kebun; field mengikuti jenisnya. Penyemprotan, Pembungaan, dan Perkembangan Buah yang sudah tersedia tetap dipertahankan.

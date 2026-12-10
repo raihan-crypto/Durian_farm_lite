@@ -52,15 +52,15 @@ Pola Android: app bar dengan judul dan aksi kontekstual, tombol kembali sistem m
 
 PRD fitur [`PRD_KEBUN_DAN_WILAYAH.md`](../business/PRD_KEBUN_DAN_WILAYAH.md) mengubah urutan onboarding. Form registrasi membuat akun tanpa meminta desa atau blok. Pemilihan wilayah dan pendaftaran kebun dilanjutkan dari dashboard setelah akun berhasil dibuat.
 
-`Daftar akun Petani → sukses membuat akun → Dashboard Petani: Daftarkan kebun → masukkan nama Desa dan nama Kebun → simpan → Lihat kebun → Lengkapi data → pilih Provinsi/Kabupaten/Kecamatan/Desa dan Blok`.
+`Daftar akun Petani → sukses membuat akun → Dashboard Petani: Daftarkan kebun → masukkan Nama Kebun saja → Buat kebun → Lokasi belum lengkap → Lengkapi data → pilih wilayah kanonik, Blok, isi luas m² → simpan`.
 
 - **Form akun** hanya meminta data yang wajib untuk membuat akun sesuai form registrasi. Jangan meminta desa, blok, detail pohon, luas kebun, atau mengulang data owner di tahap ini.
 - **Sukses akun** dan **sukses pendaftaran kebun** adalah keadaan berbeda. Setelah akun sukses, bawa pengguna ke dashboard dengan pesan singkat dan satu CTA **Daftarkan kebun**. Jangan menyebut kebun berhasil dibuat sebelum server mengonfirmasi pembuatan kebun.
-- **Form awal kebun** meminta nama Desa dan nama Kebun. Pengguna dapat mencari Desa yang telah ada; pilihan harus menampilkan konteks administrasi bila tersedia agar nama serupa tidak tertukar. Kode/nomor Blok, Kebun, dan Pohon tidak diminta atau ditampilkan.
+- **Form awal kebun** hanya meminta Nama Kebun dan langsung mencatat kebun tanpa status Draft atau teks nama Desa sementara. **Lengkapi data** menetapkan wilayah kanonik, Blok, dan luas m². Dashboard menandai lokasi belum lengkap; kebijakan penggunaan fitur operasional sebelum lengkap masih perlu diputuskan. Kode/nomor Blok, Kebun, dan Pohon tidak diminta atau ditampilkan.
 - Gunakan kembali pengingat **Perlu dilengkapi** dan modal **Lengkapi Data Kebun** yang sudah tersedia pada dashboard/detail Petani (yang saat ini melayani pelengkapan luas `m²` dan patokan/deskripsi) untuk menyelesaikan Provinsi, Kabupaten/Kota, Kecamatan, Desa, dan Blok tanpa membuat alur pelengkapan kedua.
 - Luas kebun diinput, disimpan, dan ditampilkan dalam meter persegi (`m²`). Form kebun tidak meminta longitude atau latitude pada versi ini.
 - Beri progres tekstual saat form multi-langkah, misalnya **Langkah 1 dari 2 — Lokasi** dan **Langkah 2 dari 2 — Nama kebun**. Pertahankan isian saat kembali/validasi gagal. Jangan menambah layar tinjau terpisah bila ringkasan dapat ditampilkan pada layar simpan.
-- Jika akun berhasil dibuat tetapi kebun belum didaftarkan, dashboard mempertahankan status **Kebun belum didaftarkan** dan menyediakan CTA yang sama saat pengguna kembali. Setelah kebun disimpan sebelum wilayah lengkap, tampilkan **Lokasi belum lengkap** sampai pengguna menyelesaikan alur tersebut.
+- Jika akun berhasil dibuat tetapi kebun belum didaftarkan, dashboard mempertahankan status **Kebun belum didaftarkan** dan menyediakan CTA yang sama saat pengguna kembali. Kebun yang sudah dibuat sebelum wilayah lengkap ditampilkan sebagai **Lokasi belum lengkap**.
 - Runtime saat ini mewajibkan `block_id` untuk kebun. Skema/API target harus mendukung kebun tersimpan sebelum Blok dilengkapi; bentuk penyimpanan sementara ditentukan pada [`ID_AND_TERRITORY_CODE_SPEC.md`](./ID_AND_TERRITORY_CODE_SPEC.md) sebelum implementasi.
 
 ### 4.2 Daftar “Kebun Saya” dan pencarian
@@ -251,7 +251,7 @@ Halaman QR publik sederhana, ramah ponsel, tanpa menu admin, data kontak pribadi
 - Kebun baru tidak tersimpan sebelum desa dan blok valid dipilih pada dashboard; blok mengikuti desa yang dipilih.
 - Status selesai registrasi akun dibedakan dari status selesai mendaftarkan kebun.
 - Indikator progres pendaftaran kebun menyebut tahap dan jumlah langkah; tahap tidak ditandai selesai sebelum validasi berhasil.
-- Setelah simpan kebun dikonfirmasi server, pengguna melihat pesan sukses yang ringkas dan satu tombol **Lihat kebun**. Jangan tampilkan tombol aksi kedua pada layar sukses.
+- Setelah pembuatan kebun dikonfirmasi server, tampilkan notifikasi singkat dan tetap di dashboard. Jangan tampilkan layar sukses terpisah atau tombol **Nanti saja**; kartu kebun menjadi akses untuk membuka **Lengkapi data**.
 - Daftar “Kebun Saya” hanya berisi kebun sesuai scope akun; search/filter tidak dapat memperluas akses.
 - Daftar desktop tetap dapat dipindai; pada mobile pencarian lebar penuh dan kartu kebun menampilkan ringkasan inti.
 - Detail kebun menampilkan luas m², patokan/deskripsi lokasi, owner aktif, jumlah pohon, status, umur, dan varietas sesuai data yang tersedia.

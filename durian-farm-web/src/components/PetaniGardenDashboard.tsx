@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { apiClient, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { ROUTES } from '../router';
@@ -12,8 +12,6 @@ import type {
   HarvestSeasonItem,
   HarvestSessionItem,
   HarvestSummaryPayload,
-  RegistrationBlockOption,
-  RegistrationVillageOption,
   WeatherRecordItem,
 } from '../types/api';
 import {
@@ -25,6 +23,7 @@ import {
   resolveAreaM2,
 } from '../utils/format';
 import { AdminLayout, type AdminNavKey } from './AdminLayout';
+import { CompleteGardenModal } from './CompleteGardenModal';
 import { CloudSunIcon, RefreshIcon } from './Icons';
 import { ModalDialog } from './ModalDialog';
 import { PetaniSummaryCards, saveLastOpenedGarden } from './PetaniSharedCards';
@@ -178,9 +177,6 @@ export function PetaniGardenDashboard({
     permissions.includes('harvest.record') || permissions.includes('harvest.manage');
   const canExportHarvest = permissions.includes('reports.export');
 
-  const areaRef = useRef<HTMLInputElement>(null);
-  const nameRef = useRef<HTMLInputElement>(null);
-
   const [tab, setTab] = useState<PetaniGardenTab>(() => parseTabFromQuery(searchQuery));
   useEffect(() => {
     setTab(parseTabFromQuery(searchQuery));
@@ -201,17 +197,6 @@ export function PetaniGardenDashboard({
   // Edit / Lengkapi Info Kebun state
   const [showEdit, setShowEdit] = useState(false);
   const [editMode, setEditMode] = useState<'edit' | 'complete'>('edit');
-  const [villages, setVillages] = useState<RegistrationVillageOption[]>([]);
-  const [blocks, setBlocks] = useState<RegistrationBlockOption[]>([]);
-  const [editVillageId, setEditVillageId] = useState('');
-  const [editBlockId, setEditBlockId] = useState('');
-  const [editName, setEditName] = useState('');
-  const [editNumber, setEditNumber] = useState('');
-  const [editAreaM2, setEditAreaM2] = useState('');
-  const [editAddress, setEditAddress] = useState('');
-  const [editDescription, setEditDescription] = useState('');
-  const [savingEdit, setSavingEdit] = useState(false);
-  const [editError, setEditError] = useState<string | null>(null);
 
   // Delete garden state
   const [showDelete, setShowDelete] = useState(false);
@@ -513,22 +498,6 @@ export function PetaniGardenDashboard({
     return () => controller.abort();
   }, [showAddNote, products.length]);
 
-  // Load Desa/Blok options when editing garden info
-  useEffect(() => {
-    if (!showEdit || (villages.length > 0 && blocks.length > 0)) return;
-    const controller = new AbortController();
-    apiClient
-      .registrationOptions(controller.signal)
-      .then((res) => {
-        if (!controller.signal.aborted) {
-          setVillages(res?.villages ?? []);
-          setBlocks(res?.blocks ?? []);
-        }
-      })
-      .catch(() => undefined);
-    return () => controller.abort();
-  }, [showEdit, villages.length, blocks.length]);
-
   const trees = garden?.trees ?? [];
   const filteredTrees = useMemo(() => {
     const q = treeSearch.trim().toLowerCase();
@@ -548,15 +517,24 @@ export function PetaniGardenDashboard({
     [notes, noteFilter],
   );
 
-  const editBlocksForVillage = useMemo(
-    () => (editVillageId ? blocks.filter((b) => b.village_id === editVillageId) : []),
-    [blocks, editVillageId],
-  );
+  const isIncompleteLocation = Boolean(garden && !garden.block_id);
+
+  // Auto-open Lengkapi Data modal when navigated with ?complete=1
+  useEffect(() => {
+    if (!garden || !canManageGarden) return;
+    const params = new URLSearchParams(searchQuery ?? '');
+    if (params.get('complete') === '1') {
+      setEditMode('complete');
+      setShowEdit(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [garden?.id, searchQuery]);
 
   const needsCompletion =
     Boolean(garden) &&
     canManageGarden &&
-    (resolveAreaM2(garden?.area_m2, garden?.area_hectares) == null ||
+    (isIncompleteLocation ||
+      resolveAreaM2(garden?.area_m2, garden?.area_hectares) == null ||
       (!garden?.address && !garden?.description));
 
   const activeGardenContext = useMemo(
@@ -566,74 +544,20 @@ export function PetaniGardenDashboard({
             id: garden.id,
             name: garden.name,
             gardenCode: garden.garden_code,
-            locationLabel: [garden.block?.village?.name, garden.block?.name]
-              .filter(Boolean)
-              .join(' → '),
+            locationLabel: isIncompleteLocation
+              ? 'Lokasi belum lengkap'
+              : [garden.block?.village?.name, garden.block?.name]
+                  .filter(Boolean)
+                  .join(' → '),
           }
         : undefined,
-    [garden],
+    [garden, isIncompleteLocation],
   );
 
   function openEditModal(mode: 'edit' | 'complete') {
     if (!garden) return;
-    const vId =
-      garden.block?.village_id ??
-      garden.block?.village?.id ??
-      blocks.find((b) => b.id === garden.block_id)?.village_id ??
-      '';
-    const currentArea = resolveAreaM2(garden.area_m2, garden.area_hectares);
     setEditMode(mode);
-    setEditVillageId(vId);
-    setEditBlockId(garden.block_id);
-    setEditName(garden.name);
-    setEditNumber(garden.garden_code ? formatGardenNumber(garden.garden_code) : '');
-    setEditAreaM2(currentArea != null ? String(currentArea) : '');
-    setEditAddress(garden.address ?? '');
-    setEditDescription(garden.description ?? '');
-    setEditError(null);
     setShowEdit(true);
-    setTimeout(() => {
-      if (mode === 'complete') areaRef.current?.focus();
-      else nameRef.current?.focus();
-    }, 0);
-  }
-
-  async function handleSaveEdit(e: FormEvent) {
-    e.preventDefault();
-    if (!garden) return;
-    if (!editName.trim()) {
-      setEditError('Nama kebun wajib diisi.');
-      nameRef.current?.focus();
-      return;
-    }
-    const trimmedNum = editNumber.trim();
-    if (trimmedNum && (!/^\d{1,3}$/.test(trimmedNum) || Number.parseInt(trimmedNum, 10) < 1)) {
-      setEditError('Nomor kebun harus berupa angka 1 sampai 999.');
-      return;
-    }
-    if (editAreaM2.trim() && (Number.isNaN(Number(editAreaM2)) || Number(editAreaM2) < 0)) {
-      setEditError('Luas kebun (m²) harus berupa angka nol atau lebih.');
-      return;
-    }
-    setSavingEdit(true);
-    setEditError(null);
-    try {
-      await apiClient.updateGarden(garden.id, {
-        block_id: editBlockId || garden.block_id,
-        name: editName.trim(),
-        garden_code: trimmedNum ? formatGardenNumber(trimmedNum) : null,
-        area_m2: editAreaM2.trim() ? Number(editAreaM2) : null,
-        address: editAddress.trim() || undefined,
-        description: editDescription.trim() || undefined,
-      });
-      setShowEdit(false);
-      setFeedback('Informasi kebun berhasil diperbarui.');
-      void loadDetail();
-    } catch (err) {
-      setEditError(err instanceof ApiError ? err.message : 'Gagal menyimpan perubahan kebun.');
-    } finally {
-      setSavingEdit(false);
-    }
   }
 
   async function handleDeleteGarden() {
@@ -964,26 +888,42 @@ export function PetaniGardenDashboard({
                   <h1 id="petani-garden-title" className="page-title" style={{ margin: 0 }}>
                     {garden.name}
                   </h1>
-                  {garden.garden_code && (
-                    <span className="status-badge">
-                      <span>No. {formatGardenNumber(garden.garden_code)}</span>
-                    </span>
-                  )}
                   <span
                     className={
-                      garden.status === 'active'
-                        ? 'status-badge status-badge--success'
-                        : 'status-badge'
+                      isIncompleteLocation
+                        ? 'status-badge status-badge--warning'
+                        : garden.status === 'active'
+                          ? 'status-badge status-badge--success'
+                          : 'status-badge'
                     }
                   >
-                    <span>{garden.status === 'active' ? 'Aktif' : garden.status}</span>
+                    <span>
+                      {isIncompleteLocation
+                        ? 'Lokasi belum lengkap'
+                        : garden.status === 'active'
+                          ? 'Aktif'
+                          : garden.status}
+                    </span>
                   </span>
                 </div>
 
                 <p className="text-sm text-secondary" style={{ marginTop: 4 }}>
-                  {garden.block?.village?.name ?? 'Desa belum tercatat'} →{' '}
-                  {garden.block?.name ?? 'Blok belum tercatat'} • Luas:{' '}
-                  <strong>{formatAreaM2(garden.area_m2, garden.area_hectares, 'Belum tercatat')}</strong>
+                  {isIncompleteLocation ? (
+                    <>
+                      Lokasi belum lengkap • Luas:{' '}
+                      <strong>
+                        {formatAreaM2(garden.area_m2, garden.area_hectares, 'Belum tercatat')}
+                      </strong>
+                    </>
+                  ) : (
+                    <>
+                      {garden.block?.village?.name ?? 'Desa belum tercatat'} →{' '}
+                      {garden.block?.name ?? 'Blok belum tercatat'} • Luas:{' '}
+                      <strong>
+                        {formatAreaM2(garden.area_m2, garden.area_hectares, 'Belum tercatat')}
+                      </strong>
+                    </>
+                  )}
                 </p>
               </div>
 
@@ -998,10 +938,10 @@ export function PetaniGardenDashboard({
                 {canManageGarden && (
                   <button
                     type="button"
-                    className="btn btn-outline btn-compact"
-                    onClick={() => openEditModal('edit')}
+                    className={isIncompleteLocation ? 'btn btn-primary btn-compact' : 'btn btn-outline btn-compact'}
+                    onClick={() => openEditModal(isIncompleteLocation ? 'complete' : 'edit')}
                   >
-                    Edit
+                    {isIncompleteLocation ? 'Lengkapi data' : 'Edit'}
                   </button>
                 )}
               </div>
@@ -1855,166 +1795,21 @@ export function PetaniGardenDashboard({
         </>
       ) : null}
 
-      {/* Modal Edit / Lengkapi Info Kebun (tanpa longitude/latitude) */}
-      <ModalDialog
+      {/* Modal Lengkapi Data / Edit Info Kebun terpadu */}
+      <CompleteGardenModal
         open={showEdit && Boolean(garden)}
-        titleId="pgd-edit-title"
+        garden={garden}
+        mode={editMode}
         onClose={() => setShowEdit(false)}
-        busy={savingEdit}
-        wide
-      >
-        <h2 id="pgd-edit-title">
-          {editMode === 'complete' ? 'Lengkapi Data Kebun' : 'Edit Info Kebun'}
-        </h2>
-        {editError && (
-          <div className="alert-box alert-box--error" role="alert">
-            <span>{editError}</span>
-          </div>
-        )}
-        <form onSubmit={handleSaveEdit} className="auth-form" noValidate>
-          <div className="form-grid-2">
-            <div className="field">
-              <label htmlFor="pgd-village" className="field-label">
-                Desa
-              </label>
-              <select
-                id="pgd-village"
-                className="field-input"
-                value={editVillageId}
-                disabled={savingEdit}
-                onChange={(e) => {
-                  const nextV = e.target.value;
-                  setEditVillageId(nextV);
-                  const nextBlocks = blocks.filter((b) => b.village_id === nextV);
-                  setEditBlockId(nextBlocks[0]?.id ?? '');
-                }}
-              >
-                <option value="">-- Pilih desa --</option>
-                {villages.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="pgd-block" className="field-label">
-                Blok
-              </label>
-              <select
-                id="pgd-block"
-                className="field-input"
-                value={editBlockId}
-                disabled={!editVillageId || savingEdit}
-                onChange={(e) => setEditBlockId(e.target.value)}
-              >
-                <option value="">-- Pilih blok --</option>
-                {editBlocksForVillage.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="form-grid-2">
-            <div className="field">
-              <label htmlFor="pgd-name" className="field-label">
-                Nama Kebun
-              </label>
-              <input
-                ref={nameRef}
-                id="pgd-name"
-                type="text"
-                className="field-input"
-                value={editName}
-                disabled={savingEdit}
-                onChange={(e) => setEditName(e.target.value)}
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="pgd-number" className="field-label">
-                Nomor Kebun (3 Digit)
-              </label>
-              <input
-                id="pgd-number"
-                type="text"
-                inputMode="numeric"
-                maxLength={3}
-                className="field-input"
-                value={editNumber}
-                disabled={savingEdit}
-                onChange={(e) => setEditNumber(e.target.value.replace(/\D/g, '').slice(0, 3))}
-                placeholder="Contoh: 027"
-              />
-            </div>
-          </div>
-
-          <div className="form-grid-2">
-            <div className="field">
-              <label htmlFor="pgd-area" className="field-label">
-                Luas Kebun (m²)
-              </label>
-              <input
-                ref={areaRef}
-                id="pgd-area"
-                type="number"
-                inputMode="decimal"
-                min="0"
-                step="1"
-                className="field-input"
-                value={editAreaM2}
-                disabled={savingEdit}
-                onChange={(e) => setEditAreaM2(e.target.value)}
-                placeholder="Contoh: 2500"
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="pgd-address" className="field-label">
-                Patokan / Alamat
-              </label>
-              <input
-                id="pgd-address"
-                type="text"
-                className="field-input"
-                value={editAddress}
-                disabled={savingEdit}
-                onChange={(e) => setEditAddress(e.target.value)}
-                placeholder="Contoh: Dekat jembatan timur"
-              />
-            </div>
-          </div>
-
-          <div className="field">
-            <label htmlFor="pgd-desc" className="field-label">
-              Deskripsi / Keterangan
-            </label>
-            <input
-              id="pgd-desc"
-              type="text"
-              className="field-input"
-              value={editDescription}
-              disabled={savingEdit}
-              onChange={(e) => setEditDescription(e.target.value)}
-            />
-          </div>
-
-          <div className="modal-actions">
-            <button
-              type="button"
-              className="btn btn-secondary"
-              disabled={savingEdit}
-              onClick={() => setShowEdit(false)}
-            >
-              Batal
-            </button>
-            <button type="submit" className="btn btn-primary" disabled={savingEdit}>
-              {savingEdit ? 'Menyimpan…' : 'Simpan perubahan'}
-            </button>
-          </div>
-        </form>
-      </ModalDialog>
+        onSaved={(_updated, wasIncomplete) => {
+          setFeedback(
+            wasIncomplete
+              ? 'Data lokasi dan luas kebun berhasil dilengkapi.'
+              : 'Informasi kebun berhasil diperbarui.',
+          );
+          void loadDetail();
+        }}
+      />
 
       {/* Modal Hapus Kebun */}
       <ModalDialog

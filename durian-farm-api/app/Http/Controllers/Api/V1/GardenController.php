@@ -14,6 +14,8 @@ use App\Models\Garden;
 use App\Models\GardenFarmer;
 use App\Models\GardenOwner;
 use App\Models\Owner;
+use App\Models\Village;
+use App\Services\TerritoryCodeService;
 use App\Services\TerritoryScopeService;
 use App\Traits\ApiResponse;
 use Illuminate\Database\Eloquent\Builder;
@@ -107,16 +109,19 @@ class GardenController extends Controller
         $data = $request->validated();
         $user = $request->user();
         $isOwnerRole = $user && ($user->hasRole('petani') || $user->hasRole('owner'));
+        $hasBlock = ! empty($data['block_id']);
 
-        if ($isOwnerRole) {
-            // Account-first Owner onboarding (PRD_KEBUN_DAN_WILAYAH §4.2):
-            // Owners with `gardens.manage` may register a new garden inside any approved block.
-            $block = Block::find($data['block_id']);
-            if (! $block || ($block->approval_status !== null && $block->approval_status !== 'approved')) {
-                return $this->errorResponse('Blok yang dipilih belum tersedia atau belum disetujui', 422);
+        if ($hasBlock) {
+            if ($isOwnerRole) {
+                // Account-first Owner onboarding (PRD_KEBUN_DAN_WILAYAH §4.2):
+                // Owners with `gardens.manage` may register a new garden inside any approved block.
+                $block = Block::find($data['block_id']);
+                if (! $block || ($block->approval_status !== null && $block->approval_status !== 'approved')) {
+                    return $this->errorResponse('Blok yang dipilih belum tersedia atau belum disetujui', 422);
+                }
+            } elseif (! $this->territoryScope->canAccessBlock($user, $data['block_id'])) {
+                return $this->errorResponse('Anda tidak memiliki akses ke blok ini', 403);
             }
-        } elseif (! $this->territoryScope->canAccessBlock($user, $data['block_id'])) {
-            return $this->errorResponse('Anda tidak memiliki akses ke blok ini', 403);
         }
 
         $owners = $data['owners'] ?? [];
@@ -124,9 +129,16 @@ class GardenController extends Controller
         $today = Carbon::today();
 
         // Automatically attach the authenticated Owner (petani/owner) when creating a garden without explicit owners
-        $user = $request->user();
         if (empty($owners) && $user && ($user->hasRole('petani') || $user->hasRole('owner'))) {
             $ownerProfile = $user->ownerProfile ?? Owner::query()->where('user_id', $user->id)->first();
+            if (! $ownerProfile && ! $hasBlock) {
+                $ownerProfile = Owner::create([
+                    'user_id' => $user->id,
+                    'owner_type' => 'individual',
+                    'name' => $user->name,
+                    'phone' => $user->phone,
+                ]);
+            }
             if ($ownerProfile) {
                 $owners = [[
                     'owner_id' => $ownerProfile->id,
@@ -169,7 +181,7 @@ class GardenController extends Controller
             $farmerPeriodKeys[] = $key;
         }
 
-        $garden = DB::transaction(function () use ($data, $owners, $farmers, $today) {
+        $garden = DB::transaction(function () use ($data, $owners, $farmers, $today, $hasBlock) {
             $gardenData = collect($data)->only([
                 'block_id',
                 'name',
@@ -181,6 +193,11 @@ class GardenController extends Controller
                 'longitude',
                 'description',
             ])->all();
+
+            if (! $hasBlock) {
+                $gardenData['block_id'] = null;
+                $gardenData['status'] = 'active';
+            }
 
             if (array_key_exists('area_m2', $gardenData)) {
                 unset($gardenData['area_hectares']);
@@ -213,7 +230,9 @@ class GardenController extends Controller
 
         return $this->successResponse(
             new GardenResource($garden),
-            'Kebun berhasil dibuat',
+            $hasBlock
+                ? 'Kebun berhasil dibuat'
+                : 'Kebun berhasil dibuat. Anda dapat melengkapi lokasi dan luas kebun melalui Lengkapi data.',
             201
         );
     }
@@ -265,7 +284,8 @@ class GardenController extends Controller
             return $this->errorResponse('Anda tidak memiliki akses untuk mengubah kebun ini', 403);
         }
 
-        $gardenData = collect($request->validated())->only([
+        $validated = $request->validated();
+        $gardenData = collect($validated)->only([
             'block_id',
             'name',
             'garden_code',
@@ -281,15 +301,86 @@ class GardenController extends Controller
             unset($gardenData['area_hectares']);
         }
 
-        if (isset($gardenData['block_id']) && $gardenData['block_id'] !== $garden->block_id) {
+        $wasIncompleteLocation = $garden->block_id === null;
+
+        // Resolve canonical Village when village_id or full administrative hierarchy is provided
+        $canonicalVillage = null;
+        if (! empty($validated['village_id'])) {
+            $canonicalVillage = Village::find($validated['village_id']);
+            if ($canonicalVillage) {
+                foreach (['province', 'regency', 'district'] as $level) {
+                    if (! empty($validated[$level]) && mb_strtolower(trim((string) $validated[$level])) !== mb_strtolower(trim((string) $canonicalVillage->{$level}))) {
+                        return $this->errorResponse('Konteks wilayah administratif tidak sesuai dengan Desa kanonik yang dipilih.', 422);
+                    }
+                }
+                app(TerritoryCodeService::class)->ensureDefaultBlocksForVillage($canonicalVillage);
+            }
+        } elseif (! empty($validated['province']) && ! empty($validated['regency']) && ! empty($validated['district']) && ! empty($validated['village_name'])) {
+            $canonicalVillage = app(TerritoryCodeService::class)->resolveOrCreateCanonicalVillage(
+                (string) $validated['province'],
+                (string) $validated['regency'],
+                (string) $validated['district'],
+                (string) $validated['village_name']
+            );
+            if (! $canonicalVillage) {
+                return $this->errorResponse('Desa kanonik tidak ditemukan untuk wilayah administratif yang dipilih.', 422);
+            }
+        }
+
+        $effectiveBlockId = array_key_exists('block_id', $gardenData) ? $gardenData['block_id'] : $garden->block_id;
+        $effectiveName = array_key_exists('name', $gardenData) ? trim((string) $gardenData['name']) : trim((string) $garden->name);
+        $effectiveAreaM2 = array_key_exists('area_m2', $gardenData)
+            ? ($gardenData['area_m2'] !== null ? (float) $gardenData['area_m2'] : null)
+            : (array_key_exists('area_hectares', $gardenData)
+                ? ($gardenData['area_hectares'] !== null ? round((float) $gardenData['area_hectares'] * 10000, 2) : null)
+                : ($garden->area_m2 !== null ? (float) $garden->area_m2 : ($garden->area_hectares !== null ? round((float) $garden->area_hectares * 10000, 2) : null)));
+
+        if ($wasIncompleteLocation) {
+            $errors = [];
+            if ($effectiveName === '') {
+                $errors['name'] = ['Nama kebun wajib diisi.'];
+            }
+            if (! $canonicalVillage) {
+                if (empty($validated['province'])) {
+                    $errors['province'] = ['Provinsi wajib dipilih.'];
+                }
+                if (empty($validated['regency'])) {
+                    $errors['regency'] = ['Kabupaten/Kota wajib dipilih.'];
+                }
+                if (empty($validated['district'])) {
+                    $errors['district'] = ['Kecamatan wajib dipilih.'];
+                }
+                if (empty($validated['village_id']) && empty($validated['village_name'])) {
+                    $errors['village_id'] = ['Desa kanonik wajib dipilih.'];
+                }
+            }
+            if (empty($effectiveBlockId)) {
+                $errors['block_id'] = ['Blok wajib dipilih.'];
+            }
+            if ($effectiveAreaM2 === null || $effectiveAreaM2 <= 0) {
+                $errors['area_m2'] = ['Luas kebun (m²) wajib diisi dan lebih dari 0.'];
+            }
+
+            if (! empty($errors)) {
+                return $this->errorResponse('Data wajib belum lengkap untuk melengkapi lokasi kebun.', 422, $errors);
+            }
+        } elseif (array_key_exists('block_id', $gardenData) && empty($gardenData['block_id'])) {
+            return $this->errorResponse('Kebun yang sudah memiliki lokasi harus tetap terhubung ke Blok yang valid.', 422);
+        }
+
+        if (! empty($effectiveBlockId) && ($wasIncompleteLocation || ($gardenData['block_id'] ?? $garden->block_id) !== $garden->block_id || $canonicalVillage !== null)) {
+            $targetBlock = Block::find($effectiveBlockId);
+            if (! $targetBlock || ($targetBlock->approval_status !== null && $targetBlock->approval_status !== 'approved')) {
+                return $this->errorResponse('Blok tujuan belum tersedia atau belum disetujui', 422);
+            }
+
+            if ($canonicalVillage && $targetBlock->village_id !== $canonicalVillage->id) {
+                return $this->errorResponse('Blok yang dipilih tidak berada di bawah Desa kanonik yang dipilih.', 422);
+            }
+
             $user = $request->user();
             $isOwnerRole = $user && ($user->hasRole('petani') || $user->hasRole('owner')) && ! $user->hasRole('super_admin');
-            if ($isOwnerRole) {
-                $targetBlock = Block::find($gardenData['block_id']);
-                if (! $targetBlock || ($targetBlock->approval_status !== null && $targetBlock->approval_status !== 'approved')) {
-                    return $this->errorResponse('Blok tujuan belum tersedia atau belum disetujui', 422);
-                }
-            } elseif (! $this->territoryScope->canAccessBlock($user, $gardenData['block_id'])) {
+            if (! $isOwnerRole && ! $this->territoryScope->canAccessBlock($user, $targetBlock->id)) {
                 return $this->errorResponse('Anda tidak memiliki akses ke blok tujuan', 403);
             }
         }
@@ -298,7 +389,10 @@ class GardenController extends Controller
         $garden->load(['block.village', 'gardenOwners.owner', 'gardenFarmers.farmer'])
             ->loadCount('trees');
 
-        return $this->successResponse(new GardenResource($garden), 'Kebun berhasil diperbarui');
+        return $this->successResponse(
+            new GardenResource($garden),
+            $wasIncompleteLocation ? 'Data lokasi dan luas kebun berhasil dilengkapi' : 'Kebun berhasil diperbarui'
+        );
     }
 
     /**

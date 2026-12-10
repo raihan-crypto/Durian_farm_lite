@@ -90,13 +90,15 @@ Dashboard Petani mengutamakan ringkasan usaha tani dan akses ke kebun. Hilangkan
 - Ringkasan menampilkan **Jumlah kebun**, **Luas total area kebun**, **Jumlah pohon**, **Panen**, dan **Revenue** dalam scope Petani.
 - Panen memiliki pilihan tampilan **kg** atau **butir**. Keduanya merupakan jumlah yang dicatat terpisah dan tidak dikonversi satu sama lain.
 - Revenue diformat Rupiah. Jika nilai revenue belum tersedia dari sumber data, tampilkan **Belum tersedia**, bukan Rp0 atau nilai perkiraan.
-- Daftar kebun menggunakan kartu dan menampilkan nama kebun, konteks Desa/Blok bila tersedia, serta status lokasi. Jangan tampilkan kode/nomor kebun, luas, atau populasi pohon pada kartu.
-- Seluruh kartu kebun adalah target klik/tap untuk membuka kebun; jangan tambahkan tombol **Buka kebun** terpisah. Beri affordance fokus keyboard dan nama aksesibel.
-- Aksi **Daftarkan kebun** hanya tampil jika diizinkan. Bila belum ada kebun, tampilkan empty state dengan CTA tersebut.
+- Daftar kebun menggunakan kartu dan menampilkan nama kebun, konteks Desa/Blok bila tersedia, serta status kelengkapan lokasi. Jangan tampilkan kode/nomor kebun, luas, atau populasi pohon pada kartu.
+- Kebun yang belum lengkap tetap tampil dan memberi akses ke **Lengkapi data**. Beri affordance fokus keyboard dan nama aksesibel. Kebijakan akses fungsi operasional sebelum lokasi lengkap belum diputuskan.
+- Aksi **Daftarkan kebun** hanya meminta nama kebun; data lokasi/detail lain dikumpulkan pada **Lengkapi data**. Bila belum ada kebun, tampilkan empty state dengan CTA tersebut.
 - **Lanjutkan kebun terakhir** menampilkan paling banyak satu kartu kebun yang terakhir dibuka, menggunakan format kartu kebun yang sama. Sembunyikan bagian ini jika belum ada riwayat.
 - **Aktivitas terbaru** menampilkan beberapa catatan terbaru lintas kebun dengan tanggal, jenis aktivitas, dan nama kebun asal. Tautan membuka aktivitas pada konteks kebun yang benar.
 - **Perlu dilengkapi** hanya tampil jika ada data kebun/pohon yang diketahui belum lengkap dan tersedia tindakan lanjut. Beri penanda perhatian yang mudah terlihat berupa ikon peringatan, label **Perlu tindakan**, dan jumlah item yang perlu dilengkapi bila tersedia. Gunakan warna aksen peringatan dengan kontras cukup serta teks/ikon agar status tidak bergantung pada warna saja. Jangan membuat pengingat dari kegagalan API atau menampilkan alarm generik.
 - Dashboard Petani global tidak menampilkan panel cuaca. Cuaca hanya muncul setelah kebun dipilih.
+
+Kebun langsung dibuat dari Nama Kebun saja dan tidak berstatus Draft. Petani melengkapi hierarki Provinsi → Kabupaten/Kota → Kecamatan → Desa kanonik → Blok serta luas m² melalui **Lengkapi data**. Patokan/deskripsi opsional. Dashboard menandai kebun **Lokasi belum lengkap**. Izin operasi sebelum lokasi lengkap belum ditentukan. Pengelompokan kebun menggunakan relasi ID Blok yang mengacu ke Desa tersebut.
 
 ### 6.2 Dashboard Kebun
 
@@ -182,6 +184,8 @@ Jangan memilih cuaca berdasarkan kebun lain atau lokasi global. Jika Petani berp
 - [ ] Dashboard menampilkan maksimal satu kebun terakhir, aktivitas terbaru yang menyebut kebun asal, dan pengingat hanya untuk data belum lengkap yang terverifikasi serta dapat dilengkapi.
 - [ ] Bagian Perlu dilengkapi terlihat melalui ikon, label, dan jumlah item bila tersedia; indikator terbaca tanpa warna dan membuka tindakan perbaikan yang sesuai.
 - [ ] Setelah memilih kebun, Petani masuk ke Dashboard Kebun dengan identitas kebun yang selalu terlihat.
+- [ ] Kebun dibuat dengan Nama Kebun saja, langsung tampil tanpa status Draft, serta menampilkan **Lokasi belum lengkap** sampai data administratif, Blok, dan luas m² dilengkapi.
+- [ ] Relasi kelompok menggunakan ID Desa/Blok. Form pembuatan awal tidak meminta nama Desa; pilihan Desa saat pelengkapan menggunakan konteks administratif lengkap.
 - [ ] Dashboard Kebun menggunakan kartu ringkasan dengan data kebun aktif dan memuat Cuaca, Info Kebun, Pohon, Catatan Kebun, serta Panen.
 - [ ] Pilihan kg/butir berlaku pada ringkasan panen Dashboard Petani dan Dashboard Kebun; nilai tidak saling dikonversi.
 - [ ] Dashboard Pohon memuat semua pohon dalam scope Petani dan setiap kartu menunjukkan kebun asal.

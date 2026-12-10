@@ -55,9 +55,11 @@ class Garden extends Model
         static::saving(function (Garden $garden) {
             $codeService = app(TerritoryCodeService::class);
 
-            if ($garden->garden_code !== null && trim((string) $garden->garden_code) !== '') {
+            if ($garden->block_id === null) {
+                $garden->garden_code = null;
+            } elseif ($garden->garden_code !== null && trim((string) $garden->garden_code) !== '') {
                 $garden->garden_code = $codeService->normalizeGardenCode($garden->garden_code);
-            } elseif ($garden->block_id) {
+            } else {
                 $garden->garden_code = $codeService->gardenCodeFor($garden);
             }
 

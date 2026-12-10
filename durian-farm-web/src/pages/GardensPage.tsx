@@ -231,7 +231,7 @@ export function GardensPage({ onNavigate }: GardensPageProps) {
     const currentAreaM2 = resolveAreaM2(item.area_m2, item.area_hectares);
     setEditing(item);
     setEditVillageId(parentVillageId);
-    setBlockId(item.block_id);
+    setBlockId(item.block_id ?? '');
     setEditResetNotice(null);
     setName(item.name);
     setGardenNumber(item.garden_code ? formatGardenNumber(item.garden_code) : '');
@@ -615,12 +615,12 @@ export function GardensPage({ onNavigate }: GardensPageProps) {
                         </td>
                         <td>
                           <div>
-                            {item.block ? (
+                            {item.block && item.block_id ? (
                               isSuperAdmin ? (
                                 <button
                                   type="button"
                                   className="breadcrumb-link"
-                                  onClick={() => onNavigate(ROUTES.blockDetail(item.block_id))}
+                                  onClick={() => onNavigate(ROUTES.blockDetail(item.block_id!))}
                                 >
                                   {item.block.name}
                                 </button>
@@ -781,11 +781,11 @@ export function GardensPage({ onNavigate }: GardensPageProps) {
 
       <AddGardenWizardModal
         open={showCreateWizard}
-        initialVillageId={filterVillageId}
-        initialBlockId={filterBlockId}
         onClose={() => setShowCreateWizard(false)}
-        onCreated={() => void loadGardens()}
-        onViewGarden={(gardenId) => onNavigate(ROUTES.gardenDetail(gardenId))}
+        onCreated={() => {
+          setFeedback('Kebun berhasil dibuat. Lengkapi lokasi, blok, dan luas kebun melalui Lengkapi data.');
+          void loadGardens();
+        }}
       />
 
       <ModalDialog

@@ -1133,7 +1133,6 @@ function SuperAdminDashboardView({ onNavigate }: DashboardPageProps) {
           void loadSummary(true);
           void initWeatherPanel();
         }}
-        onViewGarden={(gardenId) => onNavigate(ROUTES.gardenDetail(gardenId))}
       />
     </AdminLayout>
   );

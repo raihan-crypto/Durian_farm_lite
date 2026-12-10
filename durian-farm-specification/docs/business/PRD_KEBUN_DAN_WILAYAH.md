@@ -63,17 +63,21 @@ Form registrasi akun tidak meminta desa atau blok. Registrasi akun berhasil seca
 
 ### 4.2 Daftarkan kebun melalui dashboard
 
-`Dashboard → Daftarkan kebun → isi nama Desa dan nama Kebun → simpan → kebun tampil dengan status lokasi belum lengkap → Lengkapi data → pilih wilayah administratif dan Blok → simpan`.
+`Dashboard → Daftarkan kebun → isi Nama Kebun → Buat kebun → kebun tercatat dengan lokasi belum lengkap → Lengkapi data → tetapkan wilayah kanonik, Blok, dan luas m²`.
 
-Pada tahap awal Petani cukup memasukkan nama Desa baru dan nama Kebun. Desa yang sudah ada dapat dicari; hasil harus menunjukkan konteks administrasi lengkap bila tersedia agar nama sama tidak tertukar. Tahap ini tidak meminta kode Desa/Blok/Kebun/Pohon dan tidak menampilkan nomor kebun otomatis.
+Pada tahap awal, satu-satunya isian wajib adalah **Nama Kebun**. Kebun langsung dibuat dan tercatat dalam scope Petani, tanpa status Draft. Form awal tidak meminta Nama Desa, Provinsi, Kabupaten/Kota, Kecamatan, Desa kanonik, Blok, luas, patokan/deskripsi, koordinat, atau kode/nomor. Tidak ada record Desa atau Blok yang dibuat dari tahap ini.
 
-Setelah kebun berhasil dibuat, tampilkan pesan sukses dengan satu tindakan utama **Lihat kebun**. Gunakan kembali tindakan **Lengkapi data** pada dashboard/detail Petani untuk mengisi Provinsi, Kabupaten/Kota, Kecamatan, Desa, dan Blok serta detail kebun lain yang masih kosong. Jangan membuat alur pelengkapan kedua. Pada implementasi web saat ini, alur **Lengkapi data** baru memeriksa luas (`m²`) dan patokan/deskripsi dengan pilihan dasar Desa/Blok; perluasan ke wilayah administratif bertingkat dan penyimpanan kebun sebelum Blok dipilih merupakan target produk sesuai [`ID_AND_TERRITORY_CODE_SPEC.md`](../design/ID_AND_TERRITORY_CODE_SPEC.md). Longitude dan latitude tidak diminta atau ditampilkan pada alur Petani versi ini.
+Setelah tersimpan, kebun tetap merupakan kebun dan ditandai **Lokasi belum lengkap** sampai data wajib dilengkapi. Tampilkan notifikasi singkat bahwa kebun berhasil dibuat dan arahkan Petani ke **Lengkapi data**; Petani tetap berada di dashboard tanpa layar sukses terpisah atau pilihan **Nanti saja**. Kartu kebun menyediakan akses untuk melengkapi data sekarang atau nanti. Gunakan kembali satu alur **Lengkapi data** untuk menetapkan Provinsi, Kabupaten/Kota, Kecamatan, Desa kanonik, Blok, luas (`m²`), serta patokan/deskripsi. Longitude/latitude tidak diminta pada versi ini. Kebijakan akses ke operasi kebun sebelum lokasi lengkap belum ditetapkan; lihat [`FARMER_GARDEN_CREATION_FLOW_SPEC.md`](../design/FARMER_GARDEN_CREATION_FLOW_SPEC.md).
+
+Kebun hanya dapat dikelompokkan pada Blok yang memiliki `village_id` sama dengan Desa kanonik terpilih. Kebijakan membuat 30 Blok awal otomatis per Desa masih terbuka dan tidak menjadi efek samping pembuatan kebun.
+
+Kebun dengan lokasi belum lengkap harus tetap terlihat dan dapat dibuka untuk melanjutkan pelengkapan. Izin terhadap pembuatan pohon, QR, pengukuran, aktivitas/perawatan, panen, laporan, dan operasi lain sebelum lokasi lengkap merupakan keputusan terbuka dan tidak boleh diasumsikan mengikuti aturan Draft runtime.
 
 ### 4.3 Cari dan lihat daftar/detail
 
 `Kebun → cari/filter → pilih kartu → Dashboard Kebun`.
 
-Dashboard Petani dan halaman Kebun menampilkan daftar kebun dalam kartu dengan komponen yang sama. Kartu menampilkan nama kebun, konteks Desa/Blok bila tersedia, dan status lokasi belum lengkap; jangan menampilkan kode/nomor kebun. Seluruh kartu menjadi satu tombol penuh untuk membuka kebun tanpa tombol terpisah. Memilih kartu membuka **Dashboard Kebun**, bukan langsung mencampurkan data berbagai kebun. Dashboard Kebun memuat ringkasan sesuai kebun aktif, **Ringkasan & Cuaca**, **Info Kebun**, **Pohon**, **Catatan Kebun**, dan **Panen**. Detail kebun menampilkan informasi lengkap serta ringkasan pohon menurut umur, status, dan varietas. Informasi yang tidak tersedia atau belum tercatat ditampilkan sebagai **Belum tersedia**, bukan ditebak.
+Dashboard Petani dan halaman Kebun menampilkan daftar kebun dalam kartu dengan komponen yang sama. Kartu menampilkan nama kebun, konteks Desa/Blok bila tersedia, dan status kelengkapan lokasi. Kebun dengan lokasi belum lengkap memiliki badge **Lokasi belum lengkap · Lengkapi data**. Jangan tampilkan kode/nomor kebun. Dashboard menampilkan informasi kebun sesuai izin dan keputusan akses operasional yang disepakati. Informasi yang belum tersedia ditampilkan sebagai **Belum tersedia**, bukan ditebak.
 
 Semua pohon, pengukuran, QR, catatan, dan panen pada layar ini menggunakan kebun aktif sebagai konteks. Detail Pohon memuat identitas pohon, **Pengukuran & riwayat**, dan QR sesuai izin. Aktivitas/Perawatan Petani menyediakan **Penyiraman**, **Pemupukan**, dan **Pruning** dengan sasaran per pohon/per kebun dan filter yang terkelompok. **Penyemprotan**, **Pembungaan**, dan **Perkembangan buah** yang telah ada tetap tersedia. Panen memuat **Sesi & catatan panen** dan **Laporan**.
 
@@ -94,7 +98,7 @@ Cuaca hanya ditampilkan di Dashboard Kebun berdasarkan kebun yang sedang dibuka;
 |---|---|
 | `FR-GW-01` | Form registrasi owner tidak meminta input desa atau blok. Akun owner dibuat tanpa mencatat kebun sampai lokasi kebun dilengkapi melalui dashboard. |
 | `FR-GW-02` | Dashboard menampilkan keadaan kosong dan CTA **Daftarkan kebun** jika owner belum memiliki kebun yang dapat diakses. |
-| `FR-GW-03` | Tahap awal pembuatan kebun meminta nama Desa dan nama Kebun; lokasi dapat berstatus belum lengkap sampai data administrasi dan Blok diisi dari alur **Lengkapi data** yang sudah tersedia. |
+| `FR-GW-03` | Tahap awal hanya meminta nama Kebun; record kebun langsung dibuat tanpa status Draft dan tanpa membuat/menyimpan nama Desa sementara. Semua data lokasi/detail lain diisi pada satu alur **Lengkapi data**. |
 | `FR-GW-04` | Nama Desa tidak dipakai sendirian untuk menggabungkan record; nama sama harus dapat dibedakan lewat konteks Provinsi, Kabupaten/Kota, Kecamatan, dan kode resmi bila tersedia. |
 | `FR-GW-05` | Pembuatan kebun tidak meminta longitude atau latitude pada versi ini. |
 | `FR-GW-06` | Kartu daftar menampilkan nama kebun dan konteks Desa · Blok bila tersedia; detail kebun memuat luas dalam meter persegi, desa, blok, status kelengkapan lokasi, owner aktif, dan ringkasan data pohon. Kode Kebun tidak ditampilkan. |
@@ -105,7 +109,7 @@ Cuaca hanya ditampilkan di Dashboard Kebun berdasarkan kebun yang sedang dibuka;
 | `FR-GW-11` | Owner bersama hanya dapat melihat kebun yang memiliki relasi kepemilikan aktif dan sesuai scope akun. |
 | `FR-GW-12` | Pencarian kebun mendukung nama dan hasil yang dapat dipahami; pencarian tidak memperluas scope akses. |
 | `FR-GW-13` | Daftar kebun mendukung pagination/daftar bertahap. Pencarian/filter mengembalikan pengguna ke halaman hasil pertama. |
-| `FR-GW-14` | Setelah pembuatan berhasil, layar sukses menyediakan tindakan **Lihat kebun**; data tambahan dilengkapi dari detail kebun. |
+| `FR-GW-14` | Setelah kebun dibuat, tampilkan notifikasi singkat dan tetap di dashboard; kartu kebun menunjukkan lokasi belum lengkap serta menyediakan akses **Lengkapi data**. Jangan tampilkan layar sukses terpisah. Kebijakan akses operasional sebelum lengkap masih perlu diputuskan. |
 | `FR-GW-15` | Luas disimpan/ditampilkan dengan satuan kanonik m²; migrasi nilai lama hektare menggunakan konversi 1 ha = 10.000 m². |
 | `FR-GW-16` | Penghapusan, perubahan, dan tindakan pohon tetap mengikuti permission serta dependency guard; kegagalan menjelaskan langkah lanjut tanpa membocorkan data. |
 | `FR-GW-17` | Memilih kebun membuka Dashboard Kebun yang menampilkan Ringkasan & Cuaca, Info Kebun, Pohon, Catatan Kebun, dan Panen dalam konteks kebun aktif. |
@@ -114,10 +118,12 @@ Cuaca hanya ditampilkan di Dashboard Kebun berdasarkan kebun yang sedang dibuka;
 | `FR-GW-20` | Aktivitas/Perawatan Petani menyediakan Penyiraman, Pemupukan, dan Pruning dengan field sesuai jenis serta sasaran satu pohon atau satu kebun; jenis Penyemprotan, Pembungaan, dan Perkembangan buah yang sudah tersedia tetap dipertahankan. |
 | `FR-GW-21` | Panen dalam Dashboard Kebun menyediakan Sesi & catatan panen dan Laporan untuk kebun aktif. |
 | `FR-GW-22` | `sync.access` adalah permission target bagi Petani untuk sinkronisasi dalam scope akun/kebun; UI tidak mengklaim aktif sebelum backend memberikan izin dan kontrak sync tersedia. |
-| `FR-GW-23` | Form tambah kebun menerima nama Desa dan nama Kebun untuk membuat record dengan status lokasi belum lengkap; tahap **Lengkapi data** memakai kembali fitur dashboard Petani yang tersedia. |
-| `FR-GW-24` | Tahap pelengkapan lokasi dapat memilih Provinsi, Kabupaten/Kota, Kecamatan, Desa, dan Blok, atau mencari Desa dengan hasil yang menampilkan konteks wilayah lengkap. |
+| `FR-GW-23` | Form tambah kebun hanya meminta nama Kebun; kebun langsung tercatat tanpa status Draft. Dashboard menunjukkan lokasi belum lengkap dan menyediakan **Lengkapi data**. Izin operasi sebelum lokasi lengkap perlu diputuskan. |
+| `FR-GW-24` | **Lengkapi data** menetapkan Provinsi, Kabupaten/Kota, Kecamatan, Desa kanonik, Blok anak dari Desa tersebut, dan luas m². Patokan/deskripsi opsional. Penyimpanan memperbarui relasi dan indikator kelengkapan lokasi. |
 | `FR-GW-25` | Kartu kebun pada Dashboard Petani dan halaman Kebun memakai komponen yang sama; tampilkan nama dan konteks wilayah/status lokasi, tanpa kode/nomor kebun. Seluruh kartu menjadi target buka kebun. |
 | `FR-GW-26` | Aksi Edit dan Hapus kebun berada pada detail kebun, bukan kartu daftar; penghapusan tetap tunduk pada izin, konfirmasi, dan dependency guard. |
+| `FR-GW-27` | Izin operasi pohon, QR, pengukuran, aktivitas, panen, laporan, dan operasi domain lain untuk kebun dengan lokasi belum lengkap ditentukan sebelum implementasi. |
+| `FR-GW-28` | Kebun dikelompokkan melalui FK Blok→Desa, bukan teks nama. Kebijakan jumlah dan pembuatan Blok awal per Desa masih perlu disepakati. |
 
 ## 6. Kebutuhan Data untuk Tampilan
 
@@ -146,7 +152,7 @@ Kartu kebun di Dashboard Petani, Dashboard Kebun/daftar Kebun memakai satu pola 
 
 ## 8. Dampak dan Ketergantungan Implementasi
 
-Kondisi implementasi terverifikasi: skema saat ini mewajibkan `gardens.block_id`, sedangkan pengingat **Perlu dilengkapi** dan modal **Lengkapi Data Kebun** pada web Petani saat ini baru memeriksa luas (`m²`) serta patokan/deskripsi (dengan dropdown dasar Desa dan Blok). Karena itu backend/API, model data, dan form **Lengkapi data** existing harus diperluas tanpa membuat alur kedua agar mendukung status lokasi sementara, disambiguasi Desa lintas wilayah, serta pemilihan Provinsi, Kabupaten/Kota, Kecamatan, Desa, dan Blok; pilihan strategi skema (`block_id` nullable dengan atribut sementara atau relasi Desa belum terverifikasi) dan migrasi ID hash dirinci pada [`ID_AND_TERRITORY_CODE_SPEC.md`](../design/ID_AND_TERRITORY_CODE_SPEC.md).
+Kondisi implementasi saat ini mendukung kebun Draft dengan `block_id` kosong dan nama Desa sementara. Target produk terbaru membuat kebun hanya dengan Nama Kebun, tanpa status Draft dan tanpa nama Desa sementara. Model penyimpanan backend/database untuk kebun sebelum Blok dipilih serta izin operasional selama lokasi belum lengkap masih perlu dirancang. Perluas backend/API dan satu form **Lengkapi data** yang sama untuk wilayah bertingkat, Desa kanonik, Blok, dan luas. Migrasi harus mempertahankan kebun runtime yang sudah ada. Detail teknis ada di [`ID_AND_TERRITORY_CODE_SPEC.md`](../design/ID_AND_TERRITORY_CODE_SPEC.md) dan [`FARMER_GARDEN_CREATION_FLOW_SPEC.md`](../design/FARMER_GARDEN_CREATION_FLOW_SPEC.md).
 
 Data luas, umur, status, varietas, relasi owner, serta garden list/detail telah memiliki dasar pada schema/model/resource, tetapi format agregasi yang diminta belum seluruhnya disediakan pada resource garden. Implementasi list/detail memerlukan kontrak agregasi yang backward-compatible atau endpoint detail yang sesuai. Perubahan permission/scope atau bentuk payload harus melalui Impact Analysis, security review, dan persetujuan sebelum implementasi sesuai governance.
 
@@ -154,11 +160,12 @@ Data luas, umur, status, varietas, relasi owner, serta garden list/detail telah 
 
 - [ ] Registrasi owner dapat diselesaikan tanpa memilih desa atau blok.
 - [ ] Setelah login, owner tanpa kebun melihat CTA untuk mendaftarkan kebun melalui dashboard.
-- [ ] Tahap awal meminta nama Desa dan nama Kebun saja; Desa baru dapat disimpan sebagai belum lengkap.
+- [ ] Tahap awal meminta Nama Kebun saja; kebun langsung tercatat tanpa status Draft dan tanpa Desa sementara.
+- [ ] Dashboard menandai lokasi belum lengkap sampai wilayah kanonik, Blok yang benar, dan luas m² tersimpan. Kebijakan akses operasi sebelum lengkap sudah disepakati.
 - [ ] Petani dapat menyelesaikan data administrasi dan Blok melalui alur **Lengkapi data** yang sudah tersedia.
 - [ ] Kode tampilan hanya tersedia untuk Desa; kode/nomor Blok, Kebun, dan Pohon tidak ditampilkan.
 - [ ] Form pembuatan kebun Petani tidak menampilkan longitude/latitude.
-- [ ] Setelah sukses, layar menampilkan **Lihat kebun**; luas dan patokan diisi dari alur pelengkapan data.
+- [ ] Setelah kebun berhasil dibuat, notifikasi singkat muncul dan Petani tetap di dashboard; kartu kebun memberi akses **Lengkapi data**.
 - [ ] Luas kebun memakai satuan meter persegi sesuai keputusan penyimpanan yang disepakati.
 - [ ] Blok yang tersedia sesuai dengan Desa setelah lokasi dilengkapi.
 - [ ] Daftar menampilkan nama kebun, luas, desa, blok, owner, jumlah pohon dan ringkasan aktif/nonaktif.
@@ -177,5 +184,5 @@ Data luas, umur, status, varietas, relasi owner, serta garden list/detail telah 
 3. Apakah pencarian lintas nama kebun, desa, blok, dan owner akan didukung oleh endpoint yang sama?
 4. Apakah semua kategori status pohon yang terverifikasi tetap dipakai, dan apakah pengelompokan nonaktif = semua status selain `active` disetujui?
 5. Ketika owner menghapus kebun tanpa pohon, apakah soft delete yang ada sudah sesuai kebijakan produk?
-6. Apakah 30 Blok awal otomatis per Desa tetap dibutuhkan sebagai pengelompokan?
+6. Sumber nasional dan format kanonik kode/referensi Desa mana yang akan digunakan (lihat OD-02 pada ID spec)?
 7. Apa algoritma/format ID hash, sumber resmi kode Desa nasional, dan model data kebun saat Blok belum dipilih?

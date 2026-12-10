@@ -102,6 +102,7 @@ export function PetaniDashboardView({ onNavigate }: PetaniDashboardViewProps) {
   const [error, setError] = useState<string | null>(null);
   const [showAddGarden, setShowAddGarden] = useState(false);
   const [accountCreatedNotice, setAccountCreatedNotice] = useState(false);
+  const [gardenCreatedNotice, setGardenCreatedNotice] = useState(false);
 
   // Scoped trees for verified "Perlu dilengkapi" tree reminders (independent of primary metrics)
   const [scopedTrees, setScopedTrees] = useState<TreeItem[]>([]);
@@ -351,19 +352,29 @@ export function PetaniDashboardView({ onNavigate }: PetaniDashboardViewProps) {
 
     if (gardensLoaded && !error && canManageGardens) {
       for (const g of gardens) {
-        const missingArea = resolveAreaM2(g.area_m2, g.area_hectares) == null;
-        const missingLocation = !g.address?.trim() && !g.description?.trim();
-        if (missingArea || missingLocation) {
-          const parts: string[] = [];
-          if (missingArea) parts.push('luas kebun (m²)');
-          if (missingLocation) parts.push('patokan/deskripsi');
+        if (!g.block_id) {
           list.push({
             key: `garden-${g.id}`,
             title: g.name,
-            detail: `Belum diisi: ${parts.join(' & ')}`,
-            actionLabel: 'Lengkapi info kebun',
-            targetPath: `${ROUTES.gardenDetail(g.id)}?tab=info`,
+            detail: 'Lokasi belum lengkap (Provinsi, Kabupaten/Kota, Kecamatan, Desa, Blok & luas m²)',
+            actionLabel: 'Lengkapi data',
+            targetPath: `${ROUTES.gardenDetail(g.id)}?complete=1`,
           });
+        } else {
+          const missingArea = resolveAreaM2(g.area_m2, g.area_hectares) == null;
+          const missingLocation = !g.address?.trim() && !g.description?.trim();
+          if (missingArea || missingLocation) {
+            const parts: string[] = [];
+            if (missingArea) parts.push('luas kebun (m²)');
+            if (missingLocation) parts.push('patokan/deskripsi');
+            list.push({
+              key: `garden-${g.id}`,
+              title: g.name,
+              detail: `Belum diisi: ${parts.join(' & ')}`,
+              actionLabel: 'Lengkapi info kebun',
+              targetPath: `${ROUTES.gardenDetail(g.id)}?tab=info`,
+            });
+          }
         }
         if (list.length >= 3) break;
       }
@@ -463,6 +474,14 @@ export function PetaniDashboardView({ onNavigate }: PetaniDashboardViewProps) {
         </div>
       )}
 
+      {gardenCreatedNotice && (
+        <div className="alert-box alert-box--success" role="status">
+          <span>
+            Kebun berhasil dibuat. Lengkapi lokasi, blok, dan luas kebun melalui Lengkapi data.
+          </span>
+        </div>
+      )}
+
       <h1 className="sr-only">Dashboard Petani</h1>
 
       {error && (
@@ -548,7 +567,7 @@ export function PetaniDashboardView({ onNavigate }: PetaniDashboardViewProps) {
         ) : gardens.length === 0 ? (
           <div className="empty-state" style={{ marginTop: 18 }}>
             <strong>Belum ada kebun terdaftar</strong>
-            <p>Daftarkan kebun pertama Anda dengan mengisi nama kebun, desa, dan blok.</p>
+            <p>Daftarkan kebun pertama Anda dengan mengisi nama kebun.</p>
             {canManageGardens && (
               <div style={{ marginTop: 14 }}>
                 <button
@@ -763,9 +782,9 @@ export function PetaniDashboardView({ onNavigate }: PetaniDashboardViewProps) {
         onClose={() => setShowAddGarden(false)}
         onCreated={() => {
           setAccountCreatedNotice(false);
+          setGardenCreatedNotice(true);
           void loadDashboard(true);
         }}
-        onViewGarden={(gardenId) => onNavigate(ROUTES.gardenDetail(gardenId))}
       />
     </AdminLayout>
   );

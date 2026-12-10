@@ -93,9 +93,8 @@ Form akun menampilkan hanya data yang wajib sesuai role yang tersedia. Untuk own
 - Jangan meminta desa, blok, atau data kebun saat membuat akun.
 - Sukses akun menggunakan copy **Akun berhasil dibuat**. Jangan menyebut kebun tersimpan pada saat ini.
 - Dashboard tanpa kebun menampilkan satu CTA **Daftarkan kebun** dan penjelasan singkat.
-- Form kebun di dashboard meminta desa, blok yang berada pada desa tersebut, lalu nama kebun dan field wajib sesuai PRD. Tidak boleh menyimpan kebun tanpa blok valid.
-- Progres ditampilkan sebagai **Langkah 1 dari 2 — Lokasi** dan **Langkah 2 dari 2 — Informasi kebun** jika dipisah menjadi dua layar. Kembali mempertahankan input. Hindari halaman tutorial atau review tersendiri.
-- Sesudah server mengonfirmasi, tampilkan **Kebun berhasil ditambahkan** dan tombol **Lihat kebun**.
+- Form awal kebun hanya meminta nama kebun; record langsung tercatat tanpa status Draft. Lokasi, Desa, Blok, dan luas dilengkapi kemudian melalui fitur **Lengkapi data** yang sudah ada.
+- Setelah server mengonfirmasi pembuatan, tampilkan toast singkat dan tetap di dashboard. Kartu kebun baru muncul dengan penanda **Lokasi belum lengkap** dan akses **Lengkapi data**. Jangan tampilkan layar sukses atau tombol **Lihat kebun** yang terpisah.
 
 Role tenaga kerja dan pemerintah desa hanya melihat field/opsi yang memang dibutuhkan registrasinya. Form tidak boleh membolehkan pengguna memilih role admin/super admin. Rincian alur pemulihan password atau verifikasi email hanya dimasukkan jika fitur tersedia dan ditetapkan PRD.
 

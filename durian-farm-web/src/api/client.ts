@@ -123,10 +123,18 @@ export interface ApiClient {
   removeBlockFarmer(blockId: string, assignmentId: string): Promise<void>;
 
   // Gardens, Ownerships & Farmer Assignments
+  territoryCompletionOptions(signal?: AbortSignal): Promise<import('../types/api').TerritoryCompletionOptionsPayload>;
+  resolveVillageBlocks(payload: {
+    village_id?: string | null;
+    province?: string;
+    regency?: string;
+    district?: string;
+    village_name?: string;
+  }): Promise<import('../types/api').ResolveVillageBlocksPayload>;
   gardens(params?: ListQueryParams, signal?: AbortSignal): Promise<PaginatedResponse<GardenItem>>;
   gardenDetail(id: string, signal?: AbortSignal): Promise<GardenItem>;
   createGarden(payload: {
-    block_id: string;
+    block_id?: string | null;
     name: string;
     garden_code?: string | null;
     area_m2?: number | null;
@@ -139,8 +147,13 @@ export interface ApiClient {
   updateGarden(
     id: string,
     payload: {
-      block_id: string;
-      name: string;
+      block_id?: string | null;
+      village_id?: string | null;
+      province?: string;
+      regency?: string;
+      district?: string;
+      village_name?: string;
+      name?: string;
       garden_code?: string | null;
       area_m2?: number | null;
       area_hectares?: number | null;
@@ -468,7 +481,21 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       return request<void>(`/api/v1/blocks/${encodeURIComponent(blockId)}/farmers/${encodeURIComponent(assignmentId)}`, { method: 'DELETE' }, true);
     },
 
-    // Gardens
+    // Gardens & Territory Completion
+    territoryCompletionOptions(signal?: AbortSignal) {
+      return request<import('../types/api').TerritoryCompletionOptionsPayload>(
+        '/api/v1/territory/completion-options',
+        { method: 'GET', signal },
+        true,
+      );
+    },
+    resolveVillageBlocks(payload) {
+      return request<import('../types/api').ResolveVillageBlocksPayload>(
+        '/api/v1/territory/resolve-village-blocks',
+        { method: 'POST', body: JSON.stringify(payload) },
+        true,
+      );
+    },
     gardens(params?: ListQueryParams, signal?: AbortSignal) {
       return request<PaginatedResponse<GardenItem>>(`/api/v1/gardens${toQueryString(params)}`, { method: 'GET', signal }, true);
     },

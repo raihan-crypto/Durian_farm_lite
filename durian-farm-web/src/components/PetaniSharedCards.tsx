@@ -159,17 +159,26 @@ export interface PetaniGardenCardProps {
  * - Entire card is a single accessible button target; no separate "Buka kebun" or Edit/Hapus buttons.
  */
 export function PetaniGardenCard({ garden, onOpen }: PetaniGardenCardProps) {
-  const villageName = garden.block?.village?.name ?? 'Desa belum tercatat';
-  const blockName = garden.block?.name ?? 'Blok belum tercatat';
-  const locationLabel = `${villageName} · ${blockName}`;
+  const isLocationIncomplete = !garden.block_id;
+  const locationLabel = isLocationIncomplete
+    ? 'Lokasi belum lengkap'
+    : `${garden.block?.village?.name ?? 'Desa belum tercatat'} · ${garden.block?.name ?? 'Blok belum tercatat'}`;
   const detailText = garden.address?.trim() || garden.description?.trim();
-  const statusLabel = garden.status === 'active' ? 'Aktif' : garden.status;
+  const statusLabel = isLocationIncomplete
+    ? 'Lokasi belum lengkap · Lengkapi data'
+    : garden.status === 'active'
+      ? 'Aktif'
+      : garden.status;
 
   return (
     <button
       type="button"
       className="petani-garden-card-btn"
-      aria-label={`Buka kebun ${garden.name}, ${locationLabel}, status ${statusLabel}${detailText ? `, ${detailText}` : ''}`}
+      aria-label={
+        isLocationIncomplete
+          ? `Buka kebun ${garden.name}, lokasi belum lengkap, lengkapi data`
+          : `Buka kebun ${garden.name}, ${locationLabel}, status ${statusLabel}${detailText ? `, ${detailText}` : ''}`
+      }
       onClick={() => onOpen(garden.id)}
     >
       <span className="petani-garden-card-title">{garden.name}</span>
@@ -177,9 +186,11 @@ export function PetaniGardenCard({ garden, onOpen }: PetaniGardenCardProps) {
       {detailText && <span className="petani-garden-card-detail">{detailText}</span>}
       <span
         className={
-          garden.status === 'active'
-            ? 'status-badge status-badge--success petani-garden-status'
-            : 'status-badge petani-garden-status'
+          isLocationIncomplete
+            ? 'status-badge status-badge--warning petani-garden-status'
+            : garden.status === 'active'
+              ? 'status-badge status-badge--success petani-garden-status'
+              : 'status-badge petani-garden-status'
         }
       >
         {statusLabel}

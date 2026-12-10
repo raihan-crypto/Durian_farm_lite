@@ -5,9 +5,11 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\VillageRequest;
 use App\Http\Resources\Api\V1\VillageResource;
+use App\Models\Block;
 use App\Models\Tree;
 use App\Models\User;
 use App\Models\Village;
+use App\Services\TerritoryCodeService;
 use App\Services\TerritoryScopeService;
 use App\Support\BanyumasRegionData;
 use App\Traits\ApiResponse;
@@ -73,6 +75,71 @@ class VillageController extends Controller
                 ],
             ],
         ], 'Katalog referensi wilayah Kabupaten Banyumas berhasil dimuat');
+    }
+
+    /**
+     * Hierarchical canonical territory options for Petani "Lengkapi data" flow
+     * (Provinsi -> Kabupaten/Kota -> Kecamatan -> Desa).
+     */
+    public function completionOptions(TerritoryCodeService $codeService): JsonResponse
+    {
+        return $this->successResponse([
+            'provinces' => $codeService->mergedCompletionCatalog(),
+        ], 'Opsi wilayah kanonik berhasil dimuat');
+    }
+
+    /**
+     * Resolve a canonical village by ID or full administrative hierarchy (never by name alone),
+     * lazily & idempotently ensure its 30 default blocks (Blok 01-30), and return approved blocks.
+     */
+    public function resolveVillageBlocks(Request $request, TerritoryCodeService $codeService): JsonResponse
+    {
+        $validated = $request->validate([
+            'village_id' => ['nullable', 'uuid', 'exists:villages,id'],
+            'province' => ['required_without:village_id', 'nullable', 'string', 'max:150'],
+            'regency' => ['required_without:village_id', 'nullable', 'string', 'max:150'],
+            'district' => ['required_without:village_id', 'nullable', 'string', 'max:150'],
+            'village_name' => ['required_without:village_id', 'nullable', 'string', 'max:150'],
+        ]);
+
+        if (! empty($validated['village_id'])) {
+            $village = Village::find($validated['village_id']);
+            if ($village) {
+                $codeService->ensureDefaultBlocksForVillage($village);
+            }
+        } else {
+            $village = $codeService->resolveOrCreateCanonicalVillage(
+                (string) $validated['province'],
+                (string) $validated['regency'],
+                (string) $validated['district'],
+                (string) $validated['village_name']
+            );
+        }
+
+        if (! $village) {
+            return $this->errorResponse('Desa kanonik tidak ditemukan untuk wilayah administratif yang dipilih.', 422);
+        }
+
+        $blocks = Block::query()
+            ->where('village_id', $village->id)
+            ->where(function (Builder $q) {
+                $q->whereNull('approval_status')->orWhere('approval_status', 'approved');
+            })
+            ->orderBy('block_code')
+            ->orderBy('name')
+            ->get(['id', 'village_id', 'name', 'block_code']);
+
+        return $this->successResponse([
+            'village' => [
+                'id' => $village->id,
+                'name' => $village->name,
+                'village_code' => $village->village_code,
+                'district' => $village->district,
+                'regency' => $village->regency,
+                'province' => $village->province,
+            ],
+            'blocks' => $blocks,
+        ], 'Daftar blok desa berhasil dimuat');
     }
 
     /**

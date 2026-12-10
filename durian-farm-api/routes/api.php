@@ -80,7 +80,11 @@ Route::prefix('v1')->group(function () {
         // Authenticated farmer assignments
         Route::get('/my-assignments', [FarmerController::class, 'myAssignments']);
 
-        // Villages management
+        // Villages management & canonical territory completion options
+        Route::get('/territory/completion-options', [VillageController::class, 'completionOptions'])
+            ->middleware('permission:gardens.manage,territory.view');
+        Route::post('/territory/resolve-village-blocks', [VillageController::class, 'resolveVillageBlocks'])
+            ->middleware('permission:gardens.manage,territory.manage');
         Route::get('/villages/reference-catalog', [VillageController::class, 'referenceCatalog'])->middleware('permission:territory.view');
         Route::get('/villages', [VillageController::class, 'index'])->middleware('permission:territory.view');
         Route::post('/villages', [VillageController::class, 'store'])->middleware('permission:territory.manage');

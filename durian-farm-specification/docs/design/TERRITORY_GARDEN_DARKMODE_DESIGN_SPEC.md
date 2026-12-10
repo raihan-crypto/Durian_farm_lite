@@ -70,7 +70,7 @@ Desktop dapat menggunakan tab bagian jika struktur halaman existing memang sudah
 
 ### Pelengkapan lokasi administratif Desa
 
-- Form **Lengkapi data** menggunakan field berlabel tetap: **Provinsi**, **Kabupaten/Kota**, **Kecamatan**, **Desa**, lalu **Blok**. Tahap ini dipakai setelah Kebun dapat dibuat dengan nama Desa/Kebun saja.
+- Form **Lengkapi data** menggunakan field berlabel tetap: **Provinsi**, **Kabupaten/Kota**, **Kecamatan**, **Desa**, lalu **Blok**. Tahap ini dipakai setelah Kebun dibuat dengan Nama Kebun saja.
 - Urutan pilihan mengikuti hirarki. Field berikutnya disabled sampai nilai parent terpilih dan opsi tersedia.
 - Ketika parent berubah, nilai anak yang tidak lagi cocok dihapus dan pengguna diberi pesan singkat bahwa pilihan lanjutan perlu dipilih ulang.
 - Dataset panjang memakai pencarian dalam pilihan, bukan dropdown sangat panjang yang perlu digulir terus.
@@ -80,12 +80,14 @@ Desktop dapat menggunakan tab bagian jika struktur halaman existing memang sudah
 
 ### Form Kebun
 
-- Alur awal Petani meminta nama Desa dan nama Kebun agar record dapat dibuat tanpa memaksa pengisian empat tingkat wilayah.
-- Setelah Kebun tersimpan, gunakan kembali **Lengkapi data** pada dashboard/detail untuk mengisi Provinsi, Kabupaten/Kota, Kecamatan, Desa, dan Blok. Tandai kebun dengan **Lokasi belum lengkap** sampai tersimpan.
+- Alur awal Petani hanya meminta nama Kebun dan langsung mencatat kebun tanpa status Draft atau teks Desa sementara.
+- Gunakan satu alur **Lengkapi data** untuk Provinsi, Kabupaten/Kota, Kecamatan, Desa kanonik, Blok, dan luas m². Tandai kebun dengan lokasi belum lengkap sampai data tersimpan; patokan/deskripsi opsional.
+- Kebijakan akses fitur operasional sebelum lokasi lengkap belum diputuskan dan perlu ditetapkan sebelum implementasi.
+- Relasi Desa/Blok harus memakai ID. Tidak ada nama Desa bebas untuk dihubungkan otomatis atau dipakai sebagai grouping. Kebijakan Blok awal mengikuti keputusan target yang disepakati.
 - Blok dipilih sebagai pengelompokan setelah konteks Desa lengkap. Mengganti Desa membersihkan pilihan Blok yang tidak cocok dan memberi penjelasan.
 - Jangan meminta atau menampilkan nomor/kode Kebun.
 - Longitude/latitude tidak ditampilkan pada alur Petani versi ini.
-- Setelah pembuatan terkonfirmasi, tampilkan pesan sukses dan tombol utama **Lihat kebun**. Detail kebun menyediakan langkah **Lengkapi data kebun** untuk luas (m²) dan patokan/deskripsi.
+- Setelah kebun dibuat, tampilkan toast singkat dan tetap di dashboard. Kartu kebun menampilkan status lokasi serta akses **Lengkapi data**; jangan tampilkan layar sukses terpisah.
 - Jangan meminta luas atau patokan pada form awal. Data opsional yang belum tersedia ditandai secara eksplisit.
 
 ## 4. Peta dan Kejujuran Lokasi
@@ -182,9 +184,10 @@ Jangan mengklaim keberhasilan sebelum server mengonfirmasi. Pertahankan input pa
 - [ ] Agregat dan detail menggunakan scope yang sama dengan server.
 - [ ] Peta menandai akurasi lokasi dan memiliki fallback tekstual.
 - [ ] Form hirarki Desa mencegah kombinasi wilayah yang salah.
-- [ ] Kebun dapat dibuat dengan nama Desa dan Kebun sebelum lokasi lengkap, lalu dilengkapi di dashboard yang sudah ada.
+- [ ] Kebun dapat dibuat langsung dengan Nama Kebun saja tanpa status Draft; dashboard menandai lokasi belum lengkap.
+- [ ] Lengkapi data memuat wilayah kanonik, Blok yang benar, dan luas m²; penyimpanan memperbarui indikator kelengkapan.
 - [ ] Hanya kode Desa yang tampil; ID hash dan kode Blok/Kebun/Pohon tidak tampil.
-- [ ] Layar sukses kebun memiliki tindakan **Lihat kebun**; luas dan patokan dilengkapi setelahnya.
+- [ ] Setelah kebun dibuat, toast singkat tampil dan Petani tetap di dashboard; kartu kebun membuka alur **Lengkapi data**.
 - [ ] Detail Kebun menyediakan akses ke daftar Pohon, Aktivitas, dan Hasil Panen.
 - [ ] Hapus dan restore memiliki state konfirmasi, sukses, dependency error, dan konflik.
 - [ ] Restore tidak terlihat/terakses oleh role selain `super_admin`.

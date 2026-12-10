@@ -12,7 +12,7 @@
 
 > Dokumen ini menambahkan kebutuhan di atas PRD Kebun dan Wilayah yang sudah ada. Jika ada perbedaan, aturan runtime terverifikasi tetap menjadi baseline sampai perubahan bisnis dan teknis disetujui. Status `DRAFT` menandakan bahwa data referensi wilayah, koordinat Desa/Blok, dan kebijakan pemulihan/purge masih perlu dipastikan.
 
-> Revisi scope terbaru: alur pembuatan kebun dengan lokasi belum lengkap, ID hash, dan hanya kode tampilan Desa dijabarkan pada [`ID_AND_TERRITORY_CODE_SPEC.md`](../design/ID_AND_TERRITORY_CODE_SPEC.md) dan PRD terkait. Detail master Blok awal masih perlu keputusan. Ketentuan lama di dokumen ini tidak boleh menampilkan longitude/latitude pada form kebun Petani.
+> Revisi scope terbaru: Petani membuat kebun hanya dengan nama Kebun. Record langsung tercatat tanpa status Draft; lokasi dan Blok dilengkapi melalui fitur **Lengkapi data** yang sudah ada. Kebijakan operasi sebelum lokasi lengkap masih perlu diputuskan. Rincian target ID/kode ada pada [`ID_AND_TERRITORY_CODE_SPEC.md`](../design/ID_AND_TERRITORY_CODE_SPEC.md) dan alur onboarding pada [`FARMER_GARDEN_CREATION_FLOW_SPEC.md`](../design/FARMER_GARDEN_CREATION_FLOW_SPEC.md). Ketentuan lama di dokumen ini tidak boleh menampilkan longitude/latitude pada form kebun Petani.
 
 ## 1. Latar Belakang
 
@@ -60,7 +60,7 @@ Role aplikasi pada versi ini hanya `super_admin` dan `petani`.
 
 ### 4.1 Input Desa dan pelengkapan pilihan wilayah
 
-`Buat record awal Desa dengan nama → buat Kebun → dashboard menandai lokasi belum lengkap → Lengkapi data → pilih Provinsi → Kabupaten/Kota → Kecamatan → Desa → Blok → simpan`.
+`Daftarkan kebun → isi Nama Kebun → Buat kebun → dashboard menandai Lokasi belum lengkap → Lengkapi data → pilih Provinsi → Kabupaten/Kota → Kecamatan → Desa → Blok → simpan`.
 
 - Setiap pilihan membatasi pilihan berikutnya. Kabupaten, kecamatan, dan desa bukan input bebas jika datanya tersedia di katalog referensi.
 - Super Admin tetap dapat memakai form administrasi bertingkat saat katalog tersedia. Petani tidak diwajibkan mengisi seluruh tingkatan sebelum membuat Kebun.
@@ -82,7 +82,7 @@ Detail menampilkan nama Blok, Desa induk, jumlah Kebun di dalam Blok, total Poho
 
 ### 4.4 Tambah dan detail Kebun
 
-`Tambah Kebun → isi nama Desa dan Kebun → simpan dengan lokasi belum lengkap bila diperlukan → Lihat kebun → gunakan Lengkapi data yang sudah ada → pilih wilayah administratif dan Blok`.
+`Tambah Kebun → isi nama Kebun saja → Buat kebun → Lokasi belum lengkap → Lengkapi data → pilih wilayah kanonik dan Blok, isi luas m² → simpan`.
 
 Detail Kebun memuat:
 
@@ -98,7 +98,7 @@ Detail Kebun memuat:
 
 Tombol **Edit** membuka form perubahan kebun. Menu tambah/edit data terkait hanya muncul jika permission dan fungsi yang sesuai tersedia. Satu form kebun tidak mencampur form pohon, aktivitas, atau panen.
 
-Pembuatan awal meminta nama Desa dan Kebun. Gunakan kembali alur **Lengkapi data** di dashboard untuk melengkapi wilayah administratif dan Blok; jangan membuat flow duplikat. Luas dan patokan juga dapat dilengkapi setelah pembuatan agar form awal tidak padat. Apakah 30 blok dibuat otomatis pada setiap Desa masih perlu keputusan; master wilayah hanya dikelola Super Admin.
+Pembuatan awal hanya meminta nama Kebun dan langsung membuat record kebun tanpa status Draft atau nama Desa sementara. Gunakan kembali alur **Lengkapi data** di dashboard untuk melengkapi hierarki wilayah kanonik, Blok, dan luas m²; patokan/deskripsi opsional. Dashboard menandai lokasi belum lengkap. Izin operasi sebelum lokasi lengkap belum diputuskan. Kebijakan Blok awal dijabarkan pada dokumen target terkait; master wilayah tetap dikelola sesuai permission.
 
 ### 4.5 Hapus dan pulihkan
 
