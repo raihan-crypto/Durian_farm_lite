@@ -292,23 +292,24 @@ class RoleRedesignAndNewFeaturesTest extends TestCase
         $nikOriginal = $tree->tree_identity_number;
         $this->assertNotEmpty($nikOriginal);
 
-        // NIK format: [KodeBlok].[KodeKebun]-[KodeVarietas]-[Urut 4-digit]
-        // E.g. 06.05.01.01-BWR-0001
+        // NIK format: [KODE_DESA]-[NO_KEBUN_DI_DESA]-[NO_POHON]-[KODE_VARIETAS]
+        // E.g. 06.05-01-001-BWR
+        $villageCode = $this->block1->village->village_code;
         $parts = explode('-', $nikOriginal);
-        $this->assertCount(3, $parts);
-        $expectedLocationPrefix = sprintf('%s.%s', $this->block1->block_code, $this->garden1->garden_code);
-        $this->assertSame($expectedLocationPrefix, $parts[0]);
-        $this->assertSame('BWR', $parts[1]);
-        $this->assertSame('0001', $parts[2]);
+        $this->assertCount(4, $parts);
+        $this->assertSame($villageCode, $parts[0]);
+        $this->assertSame('01', $parts[1]);
+        $this->assertSame('001', $parts[2]);
+        $this->assertSame('BWR', $parts[3]);
 
-        // Change tree variety to Musang King (MK) -> NIK dynamically updates!
+        // Change tree variety to Musang King (MK) -> NIK dynamically updates last segment only!
         $tree->update([
             'variety_id' => $this->varietyMusangKing->id,
         ]);
 
         $tree->refresh();
         $this->assertNotSame($nikOriginal, $tree->tree_identity_number);
-        $this->assertStringContainsString('-MK-', $tree->tree_identity_number);
+        $this->assertSame("{$villageCode}-01-001-MK", $tree->tree_identity_number);
     }
 
     /**

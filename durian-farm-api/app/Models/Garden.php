@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Services\TerritoryCodeService;
 use App\Services\TerritoryDuplicateGuard;
+use App\Services\TreeIdentityNumberService;
 use App\Traits\Auditable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -31,6 +32,7 @@ class Garden extends Model
         'name',
         'ownership_type',
         'garden_code',
+        'village_garden_number',
         'area_m2',
         'area_hectares',
         'address',
@@ -43,6 +45,7 @@ class Garden extends Model
     protected function casts(): array
     {
         return [
+            'village_garden_number' => 'integer',
             'area_m2' => 'decimal:2',
             'area_hectares' => 'decimal:4',
             'latitude' => 'decimal:7',
@@ -57,10 +60,23 @@ class Garden extends Model
 
             if ($garden->block_id === null) {
                 $garden->garden_code = null;
-            } elseif ($garden->garden_code !== null && trim((string) $garden->garden_code) !== '') {
-                $garden->garden_code = $codeService->normalizeGardenCode($garden->garden_code);
+                $garden->village_garden_number = null;
             } else {
-                $garden->garden_code = $codeService->gardenCodeFor($garden);
+                if ($garden->garden_code !== null && trim((string) $garden->garden_code) !== '') {
+                    $garden->garden_code = $codeService->normalizeGardenCode($garden->garden_code);
+                } else {
+                    $garden->garden_code = $codeService->gardenCodeFor($garden);
+                }
+
+                $newVillageId = Block::withTrashed()->whereKey($garden->block_id)->value('village_id');
+                $oldVillageId = $garden->getOriginal('block_id')
+                    ? Block::withTrashed()->whereKey($garden->getOriginal('block_id'))->value('village_id')
+                    : null;
+
+                if ($newVillageId && (empty($garden->village_garden_number) || ($garden->isDirty('block_id') && $oldVillageId !== $newVillageId))) {
+                    $garden->village_garden_number = app(TreeIdentityNumberService::class)
+                        ->nextGardenNumberInVillage((string) $newVillageId);
+                }
             }
 
             if ($garden->isDirty('area_m2')) {
@@ -81,7 +97,7 @@ class Garden extends Model
         });
 
         static::saved(function (Garden $garden) {
-            if ($garden->wasChanged('garden_code')) {
+            if ($garden->wasChanged(['garden_code', 'village_garden_number', 'block_id'])) {
                 app(TerritoryCodeService::class)->refreshTreesOfGarden($garden->id);
             }
         });

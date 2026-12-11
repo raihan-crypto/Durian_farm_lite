@@ -5,82 +5,144 @@ namespace App\Services;
 use App\Models\DurianVariety;
 use App\Models\Garden;
 use App\Models\Tree;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class TreeIdentityNumberService
 {
     /**
-     * Generate or recalculate a standardized NIK for a tree.
-     * Format: [KodeDesa 2-digit]-[KodeBlok 2-digit]-[KodeKebun 2-digit]-[KodeVarietas]-[NomorUrut 4-digit]
+     * Atomically allocate the next monotonic integer in a sequence scope.
+     * Numbers are never reused even after soft-delete or hard-delete.
      */
-    public function generateForTree(Tree $tree): string
+    public function nextSequence(string $scopeKey, int $minFloor = 0): int
     {
+        return DB::transaction(function () use ($scopeKey, $minFloor): int {
+            $row = DB::table('code_sequences')
+                ->where('scope_key', $scopeKey)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $row) {
+                DB::table('code_sequences')->insertOrIgnore([
+                    'scope_key' => $scopeKey,
+                    'last_number' => max(0, $minFloor),
+                    'updated_at' => now(),
+                ]);
+
+                $row = DB::table('code_sequences')
+                    ->where('scope_key', $scopeKey)
+                    ->lockForUpdate()
+                    ->first();
+            }
+
+            $next = max((int) ($row?->last_number ?? 0), $minFloor) + 1;
+
+            DB::table('code_sequences')
+                ->where('scope_key', $scopeKey)
+                ->update([
+                    'last_number' => $next,
+                    'updated_at' => now(),
+                ]);
+
+            return $next;
+        });
+    }
+
+    /**
+     * Allocate the next permanent sequential number for a garden within a village.
+     */
+    public function nextGardenNumberInVillage(string $villageId): int
+    {
+        $currentMax = (int) DB::table('gardens')
+            ->join('blocks', 'gardens.block_id', '=', 'blocks.id')
+            ->where('blocks.village_id', $villageId)
+            ->max('gardens.village_garden_number');
+
+        return $this->nextSequence('garden_in_village:'.$villageId, $currentMax);
+    }
+
+    /**
+     * Allocate the next permanent monotonic tree number (NO_POHON).
+     */
+    public function nextTreeNumber(): int
+    {
+        $currentMax = (int) DB::table('trees')->max('tree_number');
+
+        return $this->nextSequence('tree_number', $currentMax);
+    }
+
+    /**
+     * Generate or recalculate the tree identification code:
+     * [KODE_DESA]-[NO_KEBUN_DI_DESA]-[NO_POHON]-[KODE_VARIETAS]
+     * e.g. D02-07-012-BW
+     *
+     * Returns null when village code, garden sequence, or variety is incomplete
+     * (never fabricates temporary placeholder codes).
+     */
+    public function generateForTree(Tree $tree): ?string
+    {
+        if (empty($tree->tree_number)) {
+            $tree->tree_number = $this->nextTreeNumber();
+        }
+
         $garden = ($tree->isDirty('garden_id') || ! $tree->relationLoaded('garden'))
-            ? Garden::with(['block.village'])->find($tree->garden_id)
-            : ($tree->garden ?? Garden::with(['block.village'])->find($tree->garden_id));
+            ? Garden::withTrashed()->with(['block.village'])->find($tree->garden_id)
+            : ($tree->garden ?? Garden::withTrashed()->with(['block.village'])->find($tree->garden_id));
 
         $variety = ($tree->isDirty('variety_id') || ! $tree->relationLoaded('variety'))
-            ? DurianVariety::find($tree->variety_id)
-            : ($tree->variety ?? DurianVariety::find($tree->variety_id));
+            ? DurianVariety::withTrashed()->find($tree->variety_id)
+            : ($tree->variety ?? DurianVariety::withTrashed()->find($tree->variety_id));
 
         $block = $garden?->block;
         $village = $block?->village;
 
-        // 1. Block Code (e.g. 06.05.01)
-        $blockCode = $block?->block_code;
-        if (empty($blockCode) && $block !== null) {
-            $blockCode = app(TerritoryCodeService::class)->blockCodeFor($block);
-        }
-        if (empty($blockCode)) {
-            $villageCode = $village?->village_code ?: '00.00';
-            $blockCode = $villageCode.'.01';
+        // 1. KODE_DESA (verified village_code only; never fabricate)
+        $villageCode = trim((string) ($village?->village_code ?? ''));
+        if ($villageCode === '' || $garden === null || $village === null) {
+            return null;
         }
 
-        // 2. Garden Code (2 digits, e.g. 02)
-        $gardenCodeRaw = $garden?->garden_code;
-        if (empty($gardenCodeRaw) && $garden !== null) {
-            $gardenCodeRaw = app(TerritoryCodeService::class)->gardenCodeFor($garden);
+        // 2. NO_KEBUN_DI_DESA (2+ digit zero-padded garden order in village)
+        $gardenNumber = $garden->village_garden_number;
+        if (empty($gardenNumber)) {
+            $gardenNumber = $this->nextGardenNumberInVillage($village->id);
+            $garden->forceFill(['village_garden_number' => $gardenNumber])->saveQuietly();
         }
-        $gardenDigits = preg_replace('/\D/', '', (string) $gardenCodeRaw);
-        $gardenCode = sprintf('%02d', ! empty($gardenDigits) ? (int) $gardenDigits : 1);
+        $gardenSegment = sprintf('%02d', (int) $gardenNumber);
 
-        // 3. Variety Code
-        $varietyCode = 'DUR';
-        if ($variety !== null) {
-            $codeCandidate = strtoupper(trim((string) ($variety->code ?: $variety->name)));
-            $cleaned = preg_replace('/[^A-Z0-9]/', '', $codeCandidate);
-            if (! empty($cleaned)) {
-                $varietyCode = substr($cleaned, 0, 4);
-            }
+        // 3. NO_POHON (3+ digit zero-padded permanent tree number)
+        $treeNumberSegment = sprintf('%03d', (int) $tree->tree_number);
+
+        // 4. KODE_VARIETAS
+        if ($variety === null) {
+            return null;
+        }
+        $codeCandidate = strtoupper(trim((string) ($variety->code ?: $variety->name)));
+        $varietyCode = substr((string) preg_replace('/[^A-Z0-9]/', '', $codeCandidate), 0, 4);
+        if ($varietyCode === '') {
+            return null;
         }
 
-        $prefix = sprintf('%s.%s-%s-', $blockCode, $gardenCode, $varietyCode);
+        $candidate = sprintf('%s-%s-%s-%s', $villageCode, $gardenSegment, $treeNumberSegment, $varietyCode);
 
-        // 5. Sequence Number (4 digits)
-        $existingCount = Tree::withTrashed()
-            ->where('tree_identity_number', 'like', $prefix.'%')
+        // Check for collision at destination garden or global NIK without changing trees.id
+        $collision = Tree::withTrashed()
+            ->where(function ($q) use ($candidate, $tree) {
+                $q->where('tree_identity_number', $candidate)
+                    ->orWhere(function ($sub) use ($candidate, $tree) {
+                        $sub->where('garden_id', $tree->garden_id)
+                            ->where('tree_code', $candidate);
+                    });
+            })
             ->when($tree->id, fn ($q) => $q->where('id', '!=', $tree->id))
-            ->count();
+            ->exists();
 
-        $sequence = $existingCount + 1;
+        if ($collision) {
+            throw ValidationException::withMessages([
+                'garden_id' => 'Terjadi benturan kode pohon di kebun tujuan. Periksa nomor pohon sebelum memindahkan.',
+            ]);
+        }
 
-        // Ensure uniqueness if collision occurs (check both NIK and garden-scoped tree_code)
-        do {
-            $nik = sprintf('%s%04d', $prefix, $sequence);
-            $collision = Tree::withTrashed()
-                ->where(function ($q) use ($nik, $tree) {
-                    $q->where('tree_identity_number', $nik)
-                        ->orWhere(function ($sub) use ($nik, $tree) {
-                            $sub->where('garden_id', $tree->garden_id)
-                                ->where('tree_code', $nik);
-                        });
-                })
-                ->when($tree->id, fn ($q) => $q->where('id', '!=', $tree->id))
-                ->exists();
-            if ($collision) {
-                $sequence++;
-            }
-        } while ($collision);
-
-        return $nik;
+        return $candidate;
     }
 }

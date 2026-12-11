@@ -327,6 +327,6 @@ class TerritoryRevisionAndDetailFeaturesTest extends TestCase
 
         $this->assertSame('06.01', $this->villageKemranjen->fresh()->village_code);
         $this->assertSame('06.01.31', $this->blockKemranjen->fresh()->block_code);
-        $this->assertStringStartsWith('06.01.31.100-BWR-', $tree->fresh()->tree_identity_number);
+        $this->assertSame('06.01-01-001-BWR', $tree->fresh()->tree_identity_number);
     }
 }

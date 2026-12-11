@@ -581,7 +581,8 @@ export function PetaniTreesDashboard({ onNavigate }: PetaniTreesDashboardProps) 
                     )}
                     {!tree.planted_at && tree.planting_age_months == null && (
                       <span className="status-badge status-badge--warning petani-tree-missing-data-badge">
-                        Data tanam belum lengkap
+                        <span aria-hidden="true">⚠</span>
+                        <span>Data tanam belum lengkap</span>
                       </span>
                     )}
                     <div className="petani-tree-card-meta">

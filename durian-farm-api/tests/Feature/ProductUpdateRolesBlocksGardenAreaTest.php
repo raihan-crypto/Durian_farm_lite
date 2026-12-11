@@ -194,7 +194,7 @@ class ProductUpdateRolesBlocksGardenAreaTest extends TestCase
         ]);
         $this->assertEquals(15000.0, (float) $legacyGarden->area_m2);
 
-        // 6. Tree code format remains [block_code].[garden_code]-[VARIETY]-[0001]
+        // 6. Tree code format is [KODE_DESA]-[NO_KEBUN_DI_DESA]-[NO_POHON]-[KODE_VARIETAS]
         $variety = DurianVariety::create(['code' => 'BW', 'name' => 'Bawor', 'is_active' => true]);
         $tree = Tree::create([
             'garden_id' => $manualGardenId,
@@ -202,7 +202,7 @@ class ProductUpdateRolesBlocksGardenAreaTest extends TestCase
             'tree_code' => 'BW-001',
             'status' => 'active',
         ]);
-        $this->assertSame("{$block->block_code}.27-BW-0001", $tree->tree_identity_number);
+        $this->assertSame("{$village->village_code}-01-001-BW", $tree->tree_identity_number);
     }
 
     public function test_backend_enforces_super_admin_only_on_master_endpoints_while_allowing_petani_scoped_workflows(): void

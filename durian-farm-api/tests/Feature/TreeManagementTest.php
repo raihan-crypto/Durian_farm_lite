@@ -462,4 +462,134 @@ class TreeManagementTest extends TestCase
             ->assertJsonPath('data.tree_code', $petaniTreeCode)
             ->assertJsonPath('data.tree_name', 'Musang King Pintu Timur');
     }
+
+    public function test_tree_code_updates_on_variety_and_move_without_reusing_sequence_or_changing_qr_token(): void
+    {
+        $secondVariety = DurianVariety::create([
+            'code' => 'BW',
+            'name' => 'Bawor',
+            'is_active' => true,
+        ]);
+        $secondVillage = Village::create([
+            'name' => 'Alasmalang',
+            'district' => 'Kemranjen',
+            'village_code' => '06.02',
+        ]);
+        $secondBlock = Block::create([
+            'village_id' => $secondVillage->id,
+            'name' => 'Blok Selatan',
+            'block_code' => '06.02.01',
+        ]);
+        $destGarden = Garden::create([
+            'block_id' => $secondBlock->id,
+            'name' => 'Kebun Tujuan',
+            'status' => 'active',
+        ]);
+
+        // 1. Create tree A without tree_code
+        $resA = $this->withHeader('Authorization', 'Bearer '.$this->adminToken)
+            ->postJson('/api/v1/trees', [
+                'garden_id' => $this->gardenA->id,
+                'variety_id' => $this->variety->id,
+            ]);
+        $resA->assertStatus(201);
+        $treeAId = $resA->json('data.id');
+        $qrTokenA = $resA->json('data.qr_code.public_token');
+        $this->assertNotEmpty($qrTokenA);
+        $this->assertMatchesRegularExpression('/^.+-01-001-MK$/', $resA->json('data.tree_code'));
+
+        // 2. Soft-delete tree A and create tree B -> NO_POHON must NOT reuse 001 (must be 002)
+        $this->withHeader('Authorization', 'Bearer '.$this->adminToken)
+            ->deleteJson("/api/v1/trees/{$treeAId}")
+            ->assertStatus(200);
+
+        $resB = $this->withHeader('Authorization', 'Bearer '.$this->adminToken)
+            ->postJson('/api/v1/trees', [
+                'garden_id' => $this->gardenA->id,
+                'variety_id' => $this->variety->id,
+            ]);
+        $resB->assertStatus(201);
+        $treeBId = $resB->json('data.id');
+        $qrTokenB = $resB->json('data.qr_code.public_token');
+        $this->assertMatchesRegularExpression('/^.+-01-002-MK$/', $resB->json('data.tree_code'));
+
+        // 3. Change variety -> updates only last segment; ID & QR token unchanged
+        $varRes = $this->withHeader('Authorization', 'Bearer '.$this->adminToken)
+            ->putJson("/api/v1/trees/{$treeBId}", [
+                'garden_id' => $this->gardenA->id,
+                'variety_id' => $secondVariety->id,
+            ]);
+        $varRes->assertStatus(200)
+            ->assertJsonPath('data.id', $treeBId)
+            ->assertJsonPath('data.qr_code.public_token', $qrTokenB);
+        $this->assertMatchesRegularExpression('/^.+-01-002-BW$/', $varRes->json('data.tree_code'));
+
+        // 4. Move tree B to destGarden in secondVillage -> updates village & garden number, preserves NO_POHON (002), ID, and QR token
+        $moveRes = $this->withHeader('Authorization', 'Bearer '.$this->adminToken)
+            ->putJson("/api/v1/trees/{$treeBId}", [
+                'garden_id' => $destGarden->id,
+                'variety_id' => $secondVariety->id,
+            ]);
+        $moveRes->assertStatus(200)
+            ->assertJsonPath('data.id', $treeBId)
+            ->assertJsonPath('data.tree_code', "{$secondVillage->fresh()->village_code}-01-002-BW")
+            ->assertJsonPath('data.qr_code.public_token', $qrTokenB);
+    }
+
+    public function test_petani_can_print_qr_sheet_for_scoped_garden_only(): void
+    {
+        $petaniRole = Role::where('name', 'petani')->firstOrFail();
+        $petaniUser = User::create([
+            'name' => 'Petani QR',
+            'email' => 'petani.qr@durianfarm.test',
+            'password' => Hash::make('password123'),
+            'is_active' => true,
+        ]);
+        $petaniUser->roles()->attach($petaniRole->id);
+        $farmer = \App\Models\Farmer::create([
+            'organization_id' => $this->adminUser->organization_id,
+            'user_id' => $petaniUser->id,
+            'name' => 'Petani QR',
+            'is_active' => true,
+        ]);
+        \App\Models\GardenFarmer::create([
+            'garden_id' => $this->gardenA->id,
+            'farmer_id' => $farmer->id,
+            'is_active' => true,
+        ]);
+        $petaniToken = $petaniUser->createToken('petani-qr')->plainTextToken;
+
+        Tree::create([
+            'garden_id' => $this->gardenA->id,
+            'variety_id' => $this->variety->id,
+            'status' => 'active',
+        ]);
+
+        // Allowed for scoped gardenA with mode=ensure
+        $this->withHeader('Authorization', 'Bearer '.$petaniToken)
+            ->postJson('/api/v1/trees/qr-codes/batch', [
+                'mode' => 'ensure',
+                'garden_id' => $this->gardenA->id,
+                'include_svg' => true,
+            ])
+            ->assertStatus(200)
+            ->assertJsonCount(1, 'data.items');
+
+        // Forbidden for unscoped gardenB
+        $this->withHeader('Authorization', 'Bearer '.$petaniToken)
+            ->postJson('/api/v1/trees/qr-codes/batch', [
+                'mode' => 'ensure',
+                'garden_id' => $this->gardenB->id,
+                'include_svg' => true,
+            ])
+            ->assertStatus(403);
+
+        // Forbidden for regenerate mode
+        $this->withHeader('Authorization', 'Bearer '.$petaniToken)
+            ->postJson('/api/v1/trees/qr-codes/batch', [
+                'mode' => 'regenerate',
+                'garden_id' => $this->gardenA->id,
+            ])
+            ->assertStatus(403);
+    }
 }

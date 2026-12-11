@@ -49,6 +49,7 @@ class Tree extends Model
         'variety_id',
         'tree_code',
         'tree_identity_number',
+        'tree_number',
         'tree_name',
         'planted_at',
         'planting_age_months',
@@ -82,15 +83,18 @@ class Tree extends Model
     protected static function booted(): void
     {
         static::saving(function (Tree $tree) {
-            // Auto generate or recalculate NIK if missing or if garden/variety changed
-            if (empty($tree->tree_identity_number) || $tree->isDirty(['garden_id', 'variety_id'])) {
-                $service = app(TreeIdentityNumberService::class);
-                $tree->tree_identity_number = $service->generateForTree($tree);
-            }
+            $wasSystemCode = blank($tree->tree_code)
+                || ($tree->exists && $tree->tree_code === $tree->getOriginal('tree_identity_number'));
 
-            // Auto-populate tree_code from system-generated NIK when omitted/blank
-            if (blank($tree->tree_code)) {
-                $tree->tree_code = $tree->tree_identity_number;
+            // Auto generate or recalculate code if missing, tree_number missing, or garden/variety changed
+            if (empty($tree->tree_number) || empty($tree->tree_identity_number) || $tree->isDirty(['garden_id', 'variety_id'])) {
+                $service = app(TreeIdentityNumberService::class);
+                $generated = $service->generateForTree($tree);
+                $tree->tree_identity_number = $generated;
+
+                if ($wasSystemCode) {
+                    $tree->tree_code = $generated;
+                }
             }
         });
     }
@@ -98,6 +102,7 @@ class Tree extends Model
     protected function casts(): array
     {
         return [
+            'tree_number' => 'integer',
             'planted_at' => 'date',
             'planting_age_months' => 'integer',
             'initial_diameter_cm' => 'decimal:2',

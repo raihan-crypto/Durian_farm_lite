@@ -218,7 +218,12 @@ class TerritoryCodeService
         $service = app(TreeIdentityNumberService::class);
 
         Tree::withTrashed()->where('garden_id', $gardenId)->orderBy('created_at')->get()->each(function (Tree $tree) use ($service) {
-            $tree->tree_identity_number = $service->generateForTree($tree);
+            $wasSystemCode = blank($tree->tree_code) || $tree->tree_code === $tree->tree_identity_number;
+            $generated = $service->generateForTree($tree);
+            $tree->tree_identity_number = $generated;
+            if ($wasSystemCode) {
+                $tree->tree_code = $generated;
+            }
             $tree->saveQuietly();
         });
     }

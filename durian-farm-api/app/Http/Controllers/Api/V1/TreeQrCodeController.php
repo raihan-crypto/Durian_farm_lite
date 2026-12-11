@@ -169,7 +169,7 @@ class TreeQrCodeController extends Controller
         ];
 
         if ($request->boolean('download')) {
-            $safeCode = preg_replace('/[^A-Za-z0-9_-]/', '_', $tree->tree_code);
+            $safeCode = preg_replace('/[^A-Za-z0-9_-]/', '_', (string) ($tree->tree_identity_number ?: $tree->tree_code ?: $tree->id));
             $headers['Content-Disposition'] = "attachment; filename=\"qr-{$safeCode}.{$format}\"";
         }
 
@@ -194,11 +194,18 @@ class TreeQrCodeController extends Controller
         ]);
 
         $user = $request->user();
-        if (! $user || ! $user->hasRole('super_admin')) {
-            return $this->errorResponse('Operasi QR Code massal hanya dapat dijalankan oleh Super Admin', 403);
+        $mode = $validated['mode'] ?? 'ensure';
+        $isScopedGardenPrint = $mode === 'ensure' && ! empty($validated['garden_id']);
+
+        if (! $user) {
+            return $this->errorResponse('Tidak terautentikasi', 401);
         }
 
-        $mode = $validated['mode'] ?? 'ensure';
+        if (! $user->hasRole('super_admin')) {
+            if (! $isScopedGardenPrint || ! $this->territoryScope->canAccessGarden($user, $validated['garden_id'])) {
+                return $this->errorResponse('Operasi QR Code massal hanya dapat dijalankan oleh Super Admin', 403);
+            }
+        }
 
         $query = Tree::query()->with(['garden.block.village', 'variety', 'qrCode']);
 
