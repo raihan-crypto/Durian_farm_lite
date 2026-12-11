@@ -87,6 +87,7 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [seasonSearch, setSeasonSearch] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
@@ -414,19 +415,6 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
               </p>
             </div>
             <div className="page-header-actions">
-              <select
-                aria-label="Filter kebun musim panen"
-                className="field-input filter-select"
-                value={filterGardenId}
-                onChange={(e) => setFilterGardenId(e.target.value)}
-              >
-                <option value="">Semua Kebun</option>
-                {gardens.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.name}
-                  </option>
-                ))}
-              </select>
               <input
                 type="search"
                 aria-label="Cari musim panen"
@@ -435,6 +423,14 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
                 onChange={(e) => setSeasonSearch(e.target.value)}
                 placeholder="Cari nama musim…"
               />
+              <button
+                type="button"
+                className="btn btn-secondary"
+                aria-expanded={showFilters}
+                onClick={() => setShowFilters((prev) => !prev)}
+              >
+                Filter{filterGardenId ? ' (1)' : ''}
+              </button>
               {canManage && (
                 <button
                   type="button"
@@ -452,6 +448,54 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
               )}
             </div>
           </div>
+
+          {showFilters && (
+            <div className="filter-panel" aria-label="Filter musim panen">
+              <div className="field">
+                <label htmlFor="hsn-garden-filter" className="field-label">
+                  Kebun
+                </label>
+                <select
+                  id="hsn-garden-filter"
+                  className="field-input"
+                  value={filterGardenId}
+                  onChange={(e) => setFilterGardenId(e.target.value)}
+                >
+                  <option value="">Semua Kebun</option>
+                  {gardens.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="field" style={{ alignSelf: 'end' }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-compact"
+                  disabled={!filterGardenId}
+                  onClick={() => setFilterGardenId('')}
+                >
+                  Reset
+                </button>
+              </div>
+            </div>
+          )}
+
+          {filterGardenId && (
+            <div className="active-chips-row">
+              <button
+                type="button"
+                className="filter-chip"
+                onClick={() => setFilterGardenId('')}
+              >
+                <span>
+                  Kebun: {gardens.find((g) => g.id === filterGardenId)?.name ?? filterGardenId}
+                </span>
+                <span aria-hidden="true">×</span>
+              </button>
+            </div>
+          )}
 
           {feedback && (
             <div className="alert-box alert-box--info" role="status" style={{ marginTop: 16 }}>
@@ -662,6 +706,17 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
 
           {/* Contextual section actions: Buat Sesi ONLY in Sesi & Hasil; Ekspor ONLY in Laporan & Ekspor */}
           <div className="page-header-actions">
+            <button
+              type="button"
+              className="btn btn-secondary"
+              aria-expanded={showFilters}
+              onClick={() => setShowFilters((prev) => !prev)}
+            >
+              Filter
+              {(filterGardenId ? 1 : 0) + (filterSeasonId ? 1 : 0) + (fromDate ? 1 : 0) + (toDate ? 1 : 0) > 0
+                ? ` (${(filterGardenId ? 1 : 0) + (filterSeasonId ? 1 : 0) + (fromDate ? 1 : 0) + (toDate ? 1 : 0)})`
+                : ''}
+            </button>
             {section === 'sessions' && canRecord && (
               <>
                 <button
@@ -710,7 +765,8 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
           </div>
         </div>
 
-        {/* Shared filters retained across Sesi & Hasil Panen <-> Laporan & Ekspor */}
+        {/* Shared filters retained across Sesi & Hasil Panen <-> Laporan & Ekspor (dibuka saat diminta) */}
+        {showFilters && (
         <div className="filter-panel" aria-label="Filter cakupan sesi dan laporan panen">
           <div className="field">
             <label htmlFor="hsf-garden" className="field-label">
@@ -783,6 +839,7 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
             />
           </div>
         </div>
+        )}
 
         {(filterGardenId || filterSeasonId || selectedSessionFilterId || fromDate || toDate) && (
           <div className="active-chips-row">

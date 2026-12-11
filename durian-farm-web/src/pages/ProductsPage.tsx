@@ -24,6 +24,7 @@ export function ProductsPage({ onNavigate }: ProductsPageProps) {
   const [categories, setCategories] = useState<ProductCategoryItem[]>([]);
   const [search, setSearch] = useState('');
   const [filterActive, setFilterActive] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -239,18 +240,6 @@ export function ProductsPage({ onNavigate }: ProductsPageProps) {
             </p>
           </div>
           <div className="page-header-actions">
-            {tab === 'products' && (
-              <select
-                aria-label="Filter status produk"
-                className="field-input filter-select"
-                value={filterActive}
-                onChange={(e) => setFilterActive(e.target.value)}
-              >
-                <option value="">Semua Status</option>
-                <option value="true">Aktif</option>
-                <option value="false">Nonaktif</option>
-              </select>
-            )}
             <input
               type="search"
               aria-label="Cari produk atau kategori"
@@ -259,6 +248,16 @@ export function ProductsPage({ onNavigate }: ProductsPageProps) {
               onChange={(e) => setSearch(e.target.value)}
               placeholder={tab === 'products' ? 'Cari nama, merek, bahan aktif…' : 'Cari kategori…'}
             />
+            {tab === 'products' && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                aria-expanded={showFilters}
+                onClick={() => setShowFilters((prev) => !prev)}
+              >
+                Filter{filterActive ? ' (1)' : ''}
+              </button>
+            )}
             {canManage && (
               <button
                 type="button"
@@ -270,6 +269,49 @@ export function ProductsPage({ onNavigate }: ProductsPageProps) {
             )}
           </div>
         </div>
+
+        {tab === 'products' && showFilters && (
+          <div className="filter-panel" aria-label="Filter produk pertanian">
+            <div className="field">
+              <label htmlFor="prod-status-filter" className="field-label">
+                Status Produk
+              </label>
+              <select
+                id="prod-status-filter"
+                className="field-input"
+                value={filterActive}
+                onChange={(e) => setFilterActive(e.target.value)}
+              >
+                <option value="">Semua Status</option>
+                <option value="true">Aktif</option>
+                <option value="false">Nonaktif</option>
+              </select>
+            </div>
+            <div className="field" style={{ alignSelf: 'end' }}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-compact"
+                disabled={!filterActive}
+                onClick={() => setFilterActive('')}
+              >
+                Reset
+              </button>
+            </div>
+          </div>
+        )}
+
+        {tab === 'products' && filterActive && (
+          <div className="active-chips-row">
+            <button
+              type="button"
+              className="filter-chip"
+              onClick={() => setFilterActive('')}
+            >
+              <span>Status: {filterActive === 'true' ? 'Aktif' : 'Nonaktif'}</span>
+              <span aria-hidden="true">×</span>
+            </button>
+          </div>
+        )}
 
         <div className="tab-strip" role="tablist">
           <button

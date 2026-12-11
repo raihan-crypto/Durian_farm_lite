@@ -102,6 +102,7 @@ export function ActivitiesPage({
   const [appliedActivitySearch, setAppliedActivitySearch] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
+  const [showAdminFilters, setShowAdminFilters] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -368,14 +369,17 @@ export function ActivitiesPage({
           </div>
           <div className="page-header-actions">
             {!isPetaniCareDashboard && (
-              <>
-                <select aria-label="Filter kebun" className="field-input filter-select" value={filterGardenId} onChange={(e) => setFilterGardenId(e.target.value)}>
-                  <option value="">Semua Kebun</option>
-                  {gardens.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
-                </select>
-                <input type="date" aria-label="Dari tanggal" className="field-input" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
-                <input type="date" aria-label="Sampai tanggal" className="field-input" value={toDate} onChange={(e) => setToDate(e.target.value)} />
-              </>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                aria-expanded={showAdminFilters}
+                onClick={() => setShowAdminFilters((prev) => !prev)}
+              >
+                Filter
+                {(filterGardenId ? 1 : 0) + (fromDate ? 1 : 0) + (toDate ? 1 : 0) > 0
+                  ? ` (${(filterGardenId ? 1 : 0) + (fromDate ? 1 : 0) + (toDate ? 1 : 0)})`
+                  : ''}
+              </button>
             )}
             {canRecord && (
               <button
@@ -403,6 +407,96 @@ export function ActivitiesPage({
             )}
           </div>
         </div>
+
+        {!isPetaniCareDashboard && showAdminFilters && (
+          <div className="filter-panel" aria-label="Filter aktivitas">
+            <div className="field">
+              <label htmlFor="act-filter-garden" className="field-label">
+                Kebun
+              </label>
+              <select
+                id="act-filter-garden"
+                className="field-input"
+                value={filterGardenId}
+                onChange={(e) => setFilterGardenId(e.target.value)}
+              >
+                <option value="">Semua Kebun</option>
+                {gardens.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="act-filter-from" className="field-label">
+                Dari Tanggal
+              </label>
+              <input
+                id="act-filter-from"
+                type="date"
+                className="field-input"
+                value={fromDate}
+                onChange={(e) => setFromDate(e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="act-filter-to" className="field-label">
+                Sampai Tanggal
+              </label>
+              <input
+                id="act-filter-to"
+                type="date"
+                className="field-input"
+                value={toDate}
+                onChange={(e) => setToDate(e.target.value)}
+              />
+            </div>
+            <div className="field" style={{ alignSelf: 'end' }}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-compact"
+                disabled={!filterGardenId && !fromDate && !toDate}
+                onClick={() => {
+                  setFilterGardenId('');
+                  setFromDate('');
+                  setToDate('');
+                }}
+              >
+                Reset
+              </button>
+            </div>
+          </div>
+        )}
+
+        {!isPetaniCareDashboard && (filterGardenId || fromDate || toDate) && (
+          <div className="active-chips-row">
+            {filterGardenId && (
+              <button
+                type="button"
+                className="filter-chip"
+                onClick={() => setFilterGardenId('')}
+              >
+                <span>
+                  Kebun: {gardens.find((g) => g.id === filterGardenId)?.name ?? filterGardenId}
+                </span>
+                <span aria-hidden="true">×</span>
+              </button>
+            )}
+            {fromDate && (
+              <button type="button" className="filter-chip" onClick={() => setFromDate('')}>
+                <span>Dari: {fromDate}</span>
+                <span aria-hidden="true">×</span>
+              </button>
+            )}
+            {toDate && (
+              <button type="button" className="filter-chip" onClick={() => setToDate('')}>
+                <span>Sampai: {toDate}</span>
+                <span aria-hidden="true">×</span>
+              </button>
+            )}
+          </div>
+        )}
 
         {isPetaniCareDashboard && (
           <>

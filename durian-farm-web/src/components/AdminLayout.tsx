@@ -246,6 +246,9 @@ export function WorkspaceShell({
     loadStoredOpenGroups,
   );
   const sidebarNavRef = useRef<HTMLElement | null>(null);
+  const menuToggleRef = useRef<HTMLButtonElement | null>(null);
+  const sidebarCloseRef = useRef<HTMLButtonElement | null>(null);
+  const wasSidebarOpenRef = useRef(false);
   const [showLogoutDialog, setShowLogoutDialog] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
@@ -382,118 +385,156 @@ export function WorkspaceShell({
       return groups;
     }
 
-    // SUPER ADMIN (UNCHANGED): 1. Wilayah & Kepemilikan
-    const territoryItems: SidebarLeafItem[] = [
-      { key: 'villages', label: 'Desa', path: ROUTES.villages },
-      { key: 'blocks', label: 'Blok', path: ROUTES.blocks },
-      { key: 'gardens', label: 'Kebun', path: ROUTES.gardens },
-      {
+    // SUPER ADMIN: 1. Wilayah & Kebun (permission-filtered)
+    const territoryItems: SidebarLeafItem[] = [];
+    if (hasPermission('territory.view')) {
+      territoryItems.push(
+        { key: 'villages', label: 'Desa', path: ROUTES.villages },
+        { key: 'blocks', label: 'Blok', path: ROUTES.blocks },
+        { key: 'gardens', label: 'Kebun', path: ROUTES.gardens },
+      );
+    }
+    if (hasPermission('ownership.view')) {
+      territoryItems.push({
         key: 'actors-petani',
         matchKeys: ['actors'],
         label: 'Petani',
         path: ROUTES.actors,
-      },
-    ];
-    groups.push({
-      id: 'territory',
-      title: 'Wilayah & Kepemilikan',
-      items: territoryItems,
-    });
+      });
+    }
+    if (territoryItems.length > 0) {
+      groups.push({
+        id: 'territory',
+        title: 'Wilayah & Kebun',
+        items: territoryItems,
+      });
+    }
 
     // 2. Pohon & Varietas
-    const treeItems: SidebarLeafItem[] = [
-      { key: 'varieties', label: 'Varietas Durian', path: ROUTES.varieties },
-      { key: 'trees', label: 'Pohon Durian', path: ROUTES.trees },
-      {
-        key: 'tree-measurements',
-        label: 'Pengukuran Pohon',
-        path: ROUTES.treeMeasurements,
-      },
-    ];
-    groups.push({
-      id: 'trees',
-      title: 'Pohon & Varietas',
-      items: treeItems,
-    });
-
-    // 3. Produk & Aktivitas
-    const activityItems: SidebarLeafItem[] = [
-      { key: 'products', label: 'Produk Pertanian', path: ROUTES.products },
-      {
-        key: 'act-fertilization',
-        matchKeys: ['activities'],
-        label: 'Pemupukan',
-        path: ROUTES.activityFertilization,
-      },
-      {
-        key: 'act-spraying',
-        label: 'Penyemprotan',
-        path: ROUTES.activitySpraying,
-      },
-      {
-        key: 'act-flowering-fruit',
-        label: 'Pembungaan & Perkembangan Buah',
-        path: ROUTES.activityFloweringFruit,
-      },
-    ];
-    groups.push({
-      id: 'activities',
-      title: 'Produk & Aktivitas',
-      items: activityItems,
-    });
-
-    // 4. Panen
-    groups.push({
-      id: 'harvest',
-      title: 'Panen',
-      items: [
+    const treeItems: SidebarLeafItem[] = [];
+    if (hasPermission('varieties.view') || hasPermission('varieties.manage') || hasPermission('trees.view')) {
+      treeItems.push({ key: 'varieties', label: 'Varietas Durian', path: ROUTES.varieties });
+    }
+    if (hasPermission('trees.view')) {
+      treeItems.push(
+        { key: 'trees', label: 'Pohon Durian', path: ROUTES.trees },
         {
-          key: 'harvest-seasons',
-          label: 'Musim Panen',
-          path: ROUTES.harvestSeasons,
-        },
-        {
-          key: 'harvest-sessions',
-          matchKeys: ['harvest'],
-          label: 'Sesi Panen',
-          path: ROUTES.harvestSessions,
-        },
-      ],
-    });
-
-    // 5. Sistem & Audit
-    groups.push({
-      id: 'system',
-      title: 'Sistem & Audit',
-      items: [
-        {
-          key: 'admin-roles',
-          matchKeys: ['admin', 'admin-users'],
-          label: 'Role & Permission',
-          path: ROUTES.adminRoles,
+          key: 'tree-measurements',
+          label: 'Pengukuran Pohon',
+          path: ROUTES.treeMeasurements,
         },
         {
           key: 'qrCodes',
           label: 'Pusat QR Code',
           path: ROUTES.qrCodes,
         },
+      );
+    }
+    if (treeItems.length > 0) {
+      groups.push({
+        id: 'trees',
+        title: 'Pohon & Varietas',
+        items: treeItems,
+      });
+    }
+
+    // 3. Produk & Aktivitas
+    const activityItems: SidebarLeafItem[] = [];
+    if (hasPermission('products.view') || hasPermission('activities.view')) {
+      activityItems.push({ key: 'products', label: 'Produk Pertanian', path: ROUTES.products });
+    }
+    if (hasPermission('activities.view')) {
+      activityItems.push(
         {
-          key: 'admin-audit',
-          label: 'Audit Log',
-          path: ROUTES.adminAudit,
+          key: 'act-fertilization',
+          matchKeys: ['activities'],
+          label: 'Pemupukan',
+          path: ROUTES.activityFertilization,
         },
         {
-          key: 'admin-sync',
-          label: 'Log Sinkronisasi',
-          path: ROUTES.adminSync,
+          key: 'act-spraying',
+          label: 'Penyemprotan',
+          path: ROUTES.activitySpraying,
         },
         {
-          key: 'admin-trash',
-          label: 'Pusat Data Terhapus',
-          path: ROUTES.adminTrash,
+          key: 'act-flowering-fruit',
+          label: 'Pembungaan & Perkembangan Buah',
+          path: ROUTES.activityFloweringFruit,
         },
-      ],
-    });
+      );
+    }
+    if (activityItems.length > 0) {
+      groups.push({
+        id: 'activities',
+        title: 'Produk & Aktivitas',
+        items: activityItems,
+      });
+    }
+
+    // 4. Panen
+    if (hasPermission('harvest.view') || hasPermission('reports.view')) {
+      groups.push({
+        id: 'harvest',
+        title: 'Panen',
+        items: [
+          {
+            key: 'harvest-seasons',
+            label: 'Musim Panen',
+            path: ROUTES.harvestSeasons,
+          },
+          {
+            key: 'harvest-sessions',
+            matchKeys: ['harvest'],
+            label: 'Sesi Panen',
+            path: ROUTES.harvestSessions,
+          },
+        ],
+      });
+    }
+
+    // 5. Sistem & Audit
+    const systemItems: SidebarLeafItem[] = [];
+    if (
+      hasPermission('roles.view') ||
+      hasPermission('users.view') ||
+      hasPermission('users.manage') ||
+      hasPermission('organizations.view')
+    ) {
+      systemItems.push({
+        key: 'admin-roles',
+        matchKeys: ['admin', 'admin-users'],
+        label: 'Role & Permission',
+        path: ROUTES.adminRoles,
+      });
+    }
+    if (hasPermission('audit.view')) {
+      systemItems.push({
+        key: 'admin-audit',
+        label: 'Audit Log',
+        path: ROUTES.adminAudit,
+      });
+    }
+    if (hasPermission('audit.view') || (isSuperAdmin && hasPermission('sync.access'))) {
+      systemItems.push({
+        key: 'admin-sync',
+        label: 'Log Sinkronisasi',
+        path: ROUTES.adminSync,
+      });
+    }
+    if (isSuperAdmin) {
+      systemItems.push({
+        key: 'admin-trash',
+        label: 'Pusat Data Terhapus',
+        path: ROUTES.adminTrash,
+      });
+    }
+    if (systemItems.length > 0) {
+      groups.push({
+        id: 'system',
+        title: 'Sistem & Audit',
+        items: systemItems,
+      });
+    }
 
     return groups;
   }, [hasPermission, isSuperAdmin, activeGarden]);
@@ -590,22 +631,36 @@ export function WorkspaceShell({
     }
     e.preventDefault();
     persistSidebarScroll();
+    const wasDrawerOpen = sidebarOpen;
     setSidebarOpen(false);
     onNavigate(path);
+    if (wasDrawerOpen && typeof document !== 'undefined') {
+      requestAnimationFrame(() => {
+        document.getElementById('workspace-main')?.focus({ preventScroll: true });
+      });
+    }
   }
 
-  // Escape closes mobile drawer
+  // Escape closes mobile drawer & manage drawer focus
   useEffect(() => {
-    if (!sidebarOpen) {
-      return;
-    }
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') {
-        setSidebarOpen(false);
+    if (sidebarOpen) {
+      wasSidebarOpenRef.current = true;
+      requestAnimationFrame(() => {
+        sidebarCloseRef.current?.focus();
+      });
+      function handleKeyDown(e: KeyboardEvent) {
+        if (e.key === 'Escape') {
+          setSidebarOpen(false);
+          requestAnimationFrame(() => {
+            menuToggleRef.current?.focus();
+          });
+        }
       }
+      window.addEventListener('keydown', handleKeyDown);
+      return () => window.removeEventListener('keydown', handleKeyDown);
+    } else if (wasSidebarOpenRef.current) {
+      wasSidebarOpenRef.current = false;
     }
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
   }, [sidebarOpen]);
 
   async function confirmLogout() {
@@ -640,6 +695,7 @@ export function WorkspaceShell({
         />
 
         <aside
+          id="admin-sidebar-nav"
           className={sidebarOpen ? 'admin-sidebar is-open' : 'admin-sidebar'}
           aria-label="Portal perkebunan"
         >
@@ -669,10 +725,16 @@ export function WorkspaceShell({
               <SidebarCollapseIcon size={17} collapsed={sidebarCollapsed} />
             </button>
             <button
+              ref={sidebarCloseRef}
               type="button"
               className="sidebar-icon-btn sidebar-close"
               aria-label="Tutup menu"
-              onClick={() => setSidebarOpen(false)}
+              onClick={() => {
+                setSidebarOpen(false);
+                requestAnimationFrame(() => {
+                  menuToggleRef.current?.focus();
+                });
+              }}
             >
               <CloseXIcon size={18} />
             </button>
@@ -858,14 +920,16 @@ export function WorkspaceShell({
           </div>
         </aside>
 
-        <div className="admin-main-col">
+        <div className="admin-main-col" inert={sidebarOpen || undefined}>
           <header className="admin-topbar">
             <div className="topbar-left">
               <button
+                ref={menuToggleRef}
                 type="button"
                 className="btn btn-secondary sidebar-toggle"
                 aria-label="Buka menu"
                 aria-expanded={sidebarOpen}
+                aria-controls="admin-sidebar-nav"
                 onClick={() => setSidebarOpen(true)}
               >
                 <MenuBarsIcon size={17} />
