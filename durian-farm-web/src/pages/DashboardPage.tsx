@@ -418,168 +418,6 @@ function SuperAdminDashboardView({ onNavigate }: DashboardPageProps) {
         </div>
       </header>
 
-      {/* 1. PANEL CUACA — Blok konten pertama di bagian paling atas, penuh lebar (PRD §6.1 #1 & §6.2) */}
-      <section className="weather-banner" aria-labelledby="dashboard-weather-heading">
-        <div className="weather-banner-head">
-          <div className="weather-banner-title-group">
-            <span className="weather-icon-badge" aria-hidden="true">
-              <CloudSunIcon size={18} />
-            </span>
-            <div>
-              <h2 id="dashboard-weather-heading" className="panel-heading" style={{ margin: 0 }}>
-                Cuaca Kebun
-              </h2>
-              <p className="text-sm text-secondary">
-                {selectedGardenObj
-                  ? `Lokasi acuan: ${selectedGardenObj.name}${
-                      selectedGardenObj.block?.village?.name
-                        ? ` (${selectedGardenObj.block.village.name})`
-                        : ''
-                    }`
-                  : gardens.length > 1
-                    ? 'Pilih salah satu kebun dalam cakupan Anda untuk menampilkan cuaca lokasi terkait'
-                    : 'Berdasarkan integrasi cuaca kebun dalam cakupan akun'}
-              </p>
-            </div>
-          </div>
-
-          <div className="row-actions">
-            {gardens.length > 1 && (
-              <select
-                aria-label="Pilih lokasi kebun untuk panel cuaca"
-                className="field-input weather-garden-select"
-                value={selectedWeatherGardenId}
-                onChange={(e) => handleSelectWeatherGarden(e.target.value)}
-              >
-                <option value="">Pilih kebun ({gardens.length} tersedia)…</option>
-                {gardens.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.name}
-                    {g.block?.village?.name ? ` — ${g.block.village.name}` : ''}
-                  </option>
-                ))}
-              </select>
-            )}
-
-            {selectedWeatherGardenId && (
-              <button
-                type="button"
-                className="btn btn-secondary btn-compact"
-                disabled={weatherState === 'loading' || fetchingLiveWeather}
-                onClick={() => void loadWeatherForGarden(selectedWeatherGardenId)}
-              >
-                {weatherState === 'loading' ? 'Memuat cuaca…' : 'Muat ulang cuaca'}
-              </button>
-            )}
-
-            {selectedWeatherGardenId && canManageTerritory && (
-              <button
-                type="button"
-                className="btn btn-outline btn-compact"
-                disabled={fetchingLiveWeather}
-                onClick={() => void handleTriggerWeatherFetch()}
-              >
-                {fetchingLiveWeather ? 'Mengambil…' : 'Ambil dari provider'}
-              </button>
-            )}
-          </div>
-        </div>
-
-        {weatherState === 'loading' && (
-          <div role="status" aria-live="polite" className="text-sm text-secondary">
-            Memuat cuaca…
-          </div>
-        )}
-
-        {weatherState === 'needs_selection' && (
-          <div className="text-sm text-secondary">
-            Akun Anda memiliki akses ke {formatNumberId(gardens.length)} kebun. Pilih kebun pada
-            pilihan di kanan atas untuk melihat kondisi cuaca tanpa pemilihan lokasi diam-diam.
-          </div>
-        )}
-
-        {weatherState === 'unavailable' && (
-          <div className="text-sm text-secondary">
-            {gardens.length === 0
-              ? 'Belum tersedia — belum ada kebun dalam cakupan akun Anda.'
-              : 'Data cuaca belum tersedia dari layanan untuk lokasi kebun ini.'}
-          </div>
-        )}
-
-        {weatherState === 'error' && (
-          <div className="alert-box alert-box--error" role="alert">
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>
-              <span>{weatherError || 'Data cuaca gagal dimuat.'}</span>
-              <button
-                type="button"
-                className="btn btn-secondary btn-compact"
-                onClick={() =>
-                  selectedWeatherGardenId
-                    ? void loadWeatherForGarden(selectedWeatherGardenId)
-                    : void initWeatherPanel()
-                }
-              >
-                Coba lagi
-              </button>
-            </div>
-          </div>
-        )}
-
-        {weatherState === 'available' && weatherRecord && (
-          <div className="weather-metrics-strip">
-            <div className="weather-metric-cell">
-              <span className="meta-tile-label">Kondisi</span>
-              <span className="meta-tile-value">
-                {weatherConditionText || 'Belum tersedia'}
-              </span>
-              {weatherRecord.source && (
-                <span className="meta-tile-sub">Sumber: {weatherRecord.source}</span>
-              )}
-            </div>
-
-            <div className="weather-metric-cell">
-              <span className="meta-tile-label">Suhu Udara</span>
-              <span className="meta-tile-value">
-                {weatherRecord.temperature_c != null
-                  ? `${formatDecimalId(weatherRecord.temperature_c)} °C`
-                  : 'Belum tersedia'}
-              </span>
-            </div>
-
-            <div className="weather-metric-cell">
-              <span className="meta-tile-label">Kelembapan</span>
-              <span className="meta-tile-value">
-                {weatherHumidity != null
-                  ? `${formatDecimalId(weatherHumidity)} %`
-                  : 'Belum tersedia'}
-              </span>
-            </div>
-
-            {weatherRecord.rainfall_mm != null && (
-              <div className="weather-metric-cell">
-                <span className="meta-tile-label">Curah Hujan</span>
-                <span className="meta-tile-value">
-                  {formatDecimalId(weatherRecord.rainfall_mm)} mm
-                </span>
-              </div>
-            )}
-
-            {weatherRecord.wind_speed != null && (
-              <div className="weather-metric-cell">
-                <span className="meta-tile-label">Kecepatan Angin</span>
-                <span className="meta-tile-value">{formatDecimalId(weatherRecord.wind_speed)}</span>
-              </div>
-            )}
-
-            <div className="weather-metric-cell">
-              <span className="meta-tile-label">Waktu Pembaruan Data</span>
-              <span className="meta-tile-value">{formatDateTimeId(weatherTimestamp)}</span>
-              <span className="meta-tile-sub">Data tersimpan/cache server</span>
-            </div>
-          </div>
-        )}
-      </section>
-
       {/* Error ringkasan utama — mempertahankan nilai lama jika masih valid */}
       {error && (
         <div className="alert-box alert-box--error" role="alert">
@@ -630,86 +468,176 @@ function SuperAdminDashboardView({ onNavigate }: DashboardPageProps) {
         <>
           {isSuperAdmin ? (
             <>
-              {/* SUPER ADMIN — 2. RINGKASAN WILAYAH PERKEBUNAN: Desa, Blok, dan Kebun */}
-              <section className="territory-panel" aria-labelledby="territory-summary-heading">
-                <div className="territory-panel-head">
+              {/* 1. PERLU PERHATIAN — Antrean tindak lanjut terverifikasi (Design Spec §3.1) */}
+              {(() => {
+                const syncIssues =
+                  syncStatusObj !== null &&
+                  (syncStatusObj.failed_count > 0 || syncStatusObj.conflict_count > 0);
+                const incompleteGardens = summary?.territory.incompleteLocationGardens ?? 0;
+                const missingPlantingTrees = summary?.territory.treesMissingPlantingData ?? 0;
+                const hasAttentionItems =
+                  syncIssues || incompleteGardens > 0 || missingPlantingTrees > 0;
+
+                return (
+                  <section className="card admin-attention-panel" aria-labelledby="attention-heading">
+                    <div className="page-header-row" style={{ marginBottom: hasAttentionItems ? 14 : 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                        <h2 id="attention-heading" className="panel-heading" style={{ margin: 0 }}>
+                          Perlu Perhatian
+                        </h2>
+                        <span
+                          className={
+                            syncStateInfo.tone === 'neutral'
+                              ? 'status-badge'
+                              : `status-badge status-badge--${syncStateInfo.tone}`
+                          }
+                        >
+                          <span>{syncStateInfo.label}</span>
+                        </span>
+                      </div>
+                      {canViewSyncLogs && (
+                        <button
+                          type="button"
+                          className="text-link-btn"
+                          onClick={() => onNavigate(ROUTES.adminSync)}
+                        >
+                          Log Sinkronisasi →
+                        </button>
+                      )}
+                    </div>
+
+                    {loading && !summary ? (
+                      <p className="text-sm text-secondary" role="status" style={{ marginTop: 8 }}>
+                        Memeriksa antrean tindak lanjut operasional…
+                      </p>
+                    ) : hasAttentionItems ? (
+                      <ul className="attention-list">
+                        {syncIssues && (
+                          <li className="attention-item attention-item--alert">
+                            <div>
+                              <strong>Sinkronisasi mobile memerlukan peninjauan</strong>
+                              <p className="text-sm text-secondary" style={{ marginTop: 2 }}>
+                                {syncStateInfo.detail}
+                              </p>
+                            </div>
+                            {canViewSyncLogs && (
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-compact"
+                                onClick={() => onNavigate(ROUTES.adminSync)}
+                              >
+                                Tinjau log
+                              </button>
+                            )}
+                          </li>
+                        )}
+                        {incompleteGardens > 0 && (
+                          <li className="attention-item">
+                            <div>
+                              <strong>
+                                {formatNumberId(incompleteGardens)} kebun belum melengkapi lokasi
+                              </strong>
+                              <p className="text-sm text-secondary" style={{ marginTop: 2 }}>
+                                Kebun belum tertaut ke Desa dan Blok operasional.
+                              </p>
+                            </div>
+                            {canViewTerritory && (
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-compact"
+                                onClick={() => onNavigate(ROUTES.gardens)}
+                              >
+                                Buka Kebun
+                              </button>
+                            )}
+                          </li>
+                        )}
+                        {missingPlantingTrees > 0 && (
+                          <li className="attention-item">
+                            <div>
+                              <strong>
+                                {formatNumberId(missingPlantingTrees)} pohon belum memiliki data tanam
+                              </strong>
+                              <p className="text-sm text-secondary" style={{ marginTop: 2 }}>
+                                Tanggal tanam atau umur awal pohon belum tercatat.
+                              </p>
+                            </div>
+                            {canViewTrees && (
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-compact"
+                                onClick={() => onNavigate(ROUTES.trees)}
+                              >
+                                Tinjau Pohon
+                              </button>
+                            )}
+                          </li>
+                        )}
+                      </ul>
+                    ) : (
+                      <p className="text-sm text-secondary" style={{ marginTop: 6 }}>
+                        {syncStateInfo.detail} Tidak ada antrean data kebun atau pohon yang memerlukan tindak lanjut mendesak.
+                      </p>
+                    )}
+                  </section>
+                );
+              })()}
+
+              {/* 2. RINGKASAN OPERASIONAL — Maksimal 4 kartu inti (Design Spec §3.1) */}
+              <section aria-labelledby="core-metrics-heading">
+                <div className="territory-panel-head" style={{ marginBottom: 12 }}>
                   <div>
-                    <h2
-                      id="territory-summary-heading"
-                      className="panel-heading"
-                      style={{ margin: 0 }}
-                    >
-                      Ringkasan Wilayah Perkebunan
+                    <h2 id="core-metrics-heading" className="panel-heading" style={{ margin: 0 }}>
+                      Ringkasan Operasional
                     </h2>
                     <p className="text-sm text-secondary">
-                      Cakupan master desa, blok, dan kebun lintas wilayah.
+                      Gambaran inti wilayah, populasi pohon, petani, dan hasil panen dalam cakupan Admin.
                     </p>
                   </div>
                 </div>
 
-                <div className="territory-strip">
+                <div className="kpi-grid admin-kpi-grid">
                   <article className="kpi-card">
-                    <span className="kpi-label">Desa</span>
-                    <span className="kpi-value">
-                      {renderMetricValue(
-                        summary?.hasTerritoryData,
-                        formatNumberId(summary?.territory.villages),
-                      )}
-                    </span>
-                    <button
-                      type="button"
-                      className="kpi-link"
-                      onClick={() => onNavigate(ROUTES.villages)}
-                    >
-                      Buka daftar desa →
-                    </button>
-                  </article>
-
-                  <article className="kpi-card">
-                    <span className="kpi-label">Blok</span>
-                    <span className="kpi-value">
-                      {renderMetricValue(
-                        summary?.hasTerritoryData,
-                        formatNumberId(summary?.territory.blocks),
-                      )}
-                    </span>
-                    <button
-                      type="button"
-                      className="kpi-link"
-                      onClick={() => onNavigate(ROUTES.blocks)}
-                    >
-                      Buka daftar blok →
-                    </button>
-                  </article>
-
-                  <article className="kpi-card">
-                    <span className="kpi-label">Kebun</span>
+                    <span className="kpi-label">Kebun &amp; Wilayah</span>
                     <span className="kpi-value">
                       {renderMetricValue(
                         summary?.hasTerritoryData,
                         formatNumberId(summary?.territory.gardens),
+                        'kebun',
                       )}
                     </span>
-                    <button
-                      type="button"
-                      className="kpi-link"
-                      onClick={() => onNavigate(ROUTES.gardens)}
-                    >
-                      Buka daftar kebun →
-                    </button>
+                    <span className="kpi-sub">
+                      {summary?.hasTerritoryData
+                        ? `${formatNumberId(summary.territory.villages)} desa • ${formatNumberId(summary.territory.blocks)} blok`
+                        : 'Cakupan desa dan blok aktif'}
+                    </span>
+                    <div className="kpi-links-inline">
+                      <button
+                        type="button"
+                        className="kpi-link"
+                        onClick={() => onNavigate(ROUTES.gardens)}
+                      >
+                        Kebun →
+                      </button>
+                      <button
+                        type="button"
+                        className="kpi-link"
+                        onClick={() => onNavigate(ROUTES.villages)}
+                      >
+                        Desa →
+                      </button>
+                      <button
+                        type="button"
+                        className="kpi-link"
+                        onClick={() => onNavigate(ROUTES.blocks)}
+                      >
+                        Blok →
+                      </button>
+                    </div>
                   </article>
-                </div>
-              </section>
 
-              {/* SUPER ADMIN — 3–5. STRIP METRIK UTAMA: Total Pohon Durian, Petani, Hasil Panen */}
-              <section aria-labelledby="core-metrics-heading">
-                <h2 id="core-metrics-heading" className="sr-only">
-                  Metrik Pohon, Petani, dan Panen
-                </h2>
-
-                <div className="kpi-grid">
                   <article className="kpi-card">
-                    <span className="kpi-label">Total Pohon Durian</span>
+                    <span className="kpi-label">Pohon Durian</span>
                     <span className="kpi-value">
                       {renderMetricValue(
                         summary?.hasTerritoryData,
@@ -717,7 +645,8 @@ function SuperAdminDashboardView({ onNavigate }: DashboardPageProps) {
                         'pohon',
                       )}
                     </span>
-                    {canViewTrees ? (
+                    <span className="kpi-sub">Populasi pohon dalam cakupan</span>
+                    {canViewTrees && (
                       <button
                         type="button"
                         className="kpi-link"
@@ -725,8 +654,6 @@ function SuperAdminDashboardView({ onNavigate }: DashboardPageProps) {
                       >
                         Lihat pohon durian →
                       </button>
-                    ) : (
-                      <span className="kpi-sub">Populasi dalam cakupan</span>
                     )}
                   </article>
 
@@ -739,7 +666,8 @@ function SuperAdminDashboardView({ onNavigate }: DashboardPageProps) {
                         'profil',
                       )}
                     </span>
-                    {canViewOwnership ? (
+                    <span className="kpi-sub">Profil petani / pemilik terdaftar</span>
+                    {canViewOwnership && (
                       <button
                         type="button"
                         className="kpi-link"
@@ -747,8 +675,6 @@ function SuperAdminDashboardView({ onNavigate }: DashboardPageProps) {
                       >
                         Lihat data petani →
                       </button>
-                    ) : (
-                      <span className="kpi-sub">Petani dalam cakupan</span>
                     )}
                   </article>
 
@@ -763,7 +689,7 @@ function SuperAdminDashboardView({ onNavigate }: DashboardPageProps) {
                     </span>
                     <span className="kpi-sub">
                       {summary?.hasHarvestData
-                        ? `${formatNumberId(summary.harvestTotals.totalFruits)} buah • Periode: seluruh catatan API`
+                        ? `${formatNumberId(summary.harvestTotals.totalFruits)} buah • seluruh catatan`
                         : 'Periode mengikuti histori panen API'}
                     </span>
                     {canViewHarvest && (
@@ -776,70 +702,6 @@ function SuperAdminDashboardView({ onNavigate }: DashboardPageProps) {
                       </button>
                     )}
                   </article>
-                </div>
-              </section>
-
-              {/* SUPER ADMIN — 6. STATUS SINKRONISASI MOBILE */}
-              <section className="sync-panel" aria-labelledby="mobile-sync-heading">
-                <div style={{ display: 'grid', gap: 6 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                    <h2 id="mobile-sync-heading" className="panel-heading" style={{ margin: 0 }}>
-                      Status Sinkronisasi Mobile
-                    </h2>
-                    <span
-                      className={
-                        syncStateInfo.tone === 'neutral'
-                          ? 'status-badge'
-                          : `status-badge status-badge--${syncStateInfo.tone}`
-                      }
-                    >
-                      <span>{syncStateInfo.label}</span>
-                    </span>
-                  </div>
-                  <p className="text-sm text-secondary">{syncStateInfo.detail}</p>
-                </div>
-
-                <div className="sync-panel-stats">
-                  {syncStatusObj && (
-                    <>
-                      <div>
-                        <span className="meta-tile-label">Tersinkron</span>
-                        <div className="meta-tile-value">
-                          {formatNumberId(syncStatusObj.synced_count)}
-                        </div>
-                      </div>
-                      <div>
-                        <span className="meta-tile-label">Gagal</span>
-                        <div className="meta-tile-value">
-                          {formatNumberId(syncStatusObj.failed_count)}
-                        </div>
-                      </div>
-                      <div>
-                        <span className="meta-tile-label">Konflik</span>
-                        <div className="meta-tile-value">
-                          {formatNumberId(syncStatusObj.conflict_count)}
-                        </div>
-                      </div>
-                      {syncStatusObj.last_synced_at && (
-                        <div>
-                          <span className="meta-tile-label">Sinkron Terakhir</span>
-                          <div className="meta-tile-value">
-                            {formatDateTimeId(syncStatusObj.last_synced_at)}
-                          </div>
-                        </div>
-                      )}
-                    </>
-                  )}
-
-                  {canViewSyncLogs && (
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      onClick={() => onNavigate(ROUTES.adminSync)}
-                    >
-                      Log Sinkronisasi →
-                    </button>
-                  )}
                 </div>
               </section>
             </>
@@ -1087,7 +949,7 @@ function SuperAdminDashboardView({ onNavigate }: DashboardPageProps) {
                     <p>Catatan panen pohon akan muncul di sini setelah dicatat pada sesi panen.</p>
                   </div>
                 ) : (
-                  <div className="table-wrap">
+                  <div className="table-wrap" tabIndex={0} role="region" aria-label="Catatan panen terbaru">
                     <table className="data-table">
                       <thead>
                         <tr>
@@ -1122,6 +984,168 @@ function SuperAdminDashboardView({ onNavigate }: DashboardPageProps) {
               </section>
             </div>
           )}
+
+          {/* CUACA KEBUN — Diletakkan sebagai panel sekunder agar tidak mendominasi prioritas Admin */}
+          <section className="weather-banner" aria-labelledby="dashboard-weather-heading">
+            <div className="weather-banner-head">
+              <div className="weather-banner-title-group">
+                <span className="weather-icon-badge" aria-hidden="true">
+                  <CloudSunIcon size={18} />
+                </span>
+                <div>
+                  <h2 id="dashboard-weather-heading" className="panel-heading" style={{ margin: 0 }}>
+                    Cuaca Kebun
+                  </h2>
+                  <p className="text-sm text-secondary">
+                    {selectedGardenObj
+                      ? `Lokasi acuan: ${selectedGardenObj.name}${
+                          selectedGardenObj.block?.village?.name
+                            ? ` (${selectedGardenObj.block.village.name})`
+                            : ''
+                        }`
+                      : gardens.length > 1
+                        ? 'Pilih salah satu kebun untuk melihat kondisi cuaca'
+                        : 'Berdasarkan integrasi cuaca kebun dalam cakupan akun'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="row-actions">
+                {gardens.length > 1 && (
+                  <select
+                    aria-label="Pilih lokasi kebun untuk panel cuaca"
+                    className="field-input weather-garden-select"
+                    value={selectedWeatherGardenId}
+                    onChange={(e) => handleSelectWeatherGarden(e.target.value)}
+                  >
+                    <option value="">Pilih kebun ({gardens.length} tersedia)…</option>
+                    {gardens.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.name}
+                        {g.block?.village?.name ? ` — ${g.block.village.name}` : ''}
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                {selectedWeatherGardenId && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-compact"
+                    disabled={weatherState === 'loading' || fetchingLiveWeather}
+                    onClick={() => void loadWeatherForGarden(selectedWeatherGardenId)}
+                  >
+                    {weatherState === 'loading' ? 'Memuat cuaca…' : 'Muat ulang cuaca'}
+                  </button>
+                )}
+
+                {selectedWeatherGardenId && canManageTerritory && (
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-compact"
+                    disabled={fetchingLiveWeather}
+                    onClick={() => void handleTriggerWeatherFetch()}
+                  >
+                    {fetchingLiveWeather ? 'Mengambil…' : 'Ambil dari provider'}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {weatherState === 'loading' && (
+              <div role="status" aria-live="polite" className="text-sm text-secondary">
+                Memuat cuaca…
+              </div>
+            )}
+
+            {weatherState === 'needs_selection' && (
+              <div className="text-sm text-secondary">
+                Akun Anda memiliki akses ke {formatNumberId(gardens.length)} kebun. Pilih kebun di
+                kanan atas untuk menampilkan cuaca lokasi terkait.
+              </div>
+            )}
+
+            {weatherState === 'unavailable' && (
+              <div className="text-sm text-secondary">
+                {gardens.length === 0
+                  ? 'Belum tersedia — belum ada kebun dalam cakupan akun Anda.'
+                  : 'Data cuaca belum tersedia dari layanan untuk lokasi kebun ini.'}
+              </div>
+            )}
+
+            {weatherState === 'error' && (
+              <div className="alert-box alert-box--error" role="alert">
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>
+                  <span>{weatherError || 'Data cuaca gagal dimuat.'}</span>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-compact"
+                    onClick={() =>
+                      selectedWeatherGardenId
+                        ? void loadWeatherForGarden(selectedWeatherGardenId)
+                        : void initWeatherPanel()
+                    }
+                  >
+                    Coba lagi
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {weatherState === 'available' && weatherRecord && (
+              <div className="weather-metrics-strip">
+                <div className="weather-metric-cell">
+                  <span className="meta-tile-label">Kondisi</span>
+                  <span className="meta-tile-value">
+                    {weatherConditionText || 'Belum tersedia'}
+                  </span>
+                  {weatherRecord.source && (
+                    <span className="meta-tile-sub">Sumber: {weatherRecord.source}</span>
+                  )}
+                </div>
+
+                <div className="weather-metric-cell">
+                  <span className="meta-tile-label">Suhu Udara</span>
+                  <span className="meta-tile-value">
+                    {weatherRecord.temperature_c != null
+                      ? `${formatDecimalId(weatherRecord.temperature_c)} °C`
+                      : 'Belum tersedia'}
+                  </span>
+                </div>
+
+                <div className="weather-metric-cell">
+                  <span className="meta-tile-label">Kelembapan</span>
+                  <span className="meta-tile-value">
+                    {weatherHumidity != null
+                      ? `${formatDecimalId(weatherHumidity)} %`
+                      : 'Belum tersedia'}
+                  </span>
+                </div>
+
+                {weatherRecord.rainfall_mm != null && (
+                  <div className="weather-metric-cell">
+                    <span className="meta-tile-label">Curah Hujan</span>
+                    <span className="meta-tile-value">
+                      {formatDecimalId(weatherRecord.rainfall_mm)} mm
+                    </span>
+                  </div>
+                )}
+
+                {weatherRecord.wind_speed != null && (
+                  <div className="weather-metric-cell">
+                    <span className="meta-tile-label">Kecepatan Angin</span>
+                    <span className="meta-tile-value">{formatDecimalId(weatherRecord.wind_speed)}</span>
+                  </div>
+                )}
+
+                <div className="weather-metric-cell">
+                  <span className="meta-tile-label">Waktu Pembaruan Data</span>
+                  <span className="meta-tile-value">{formatDateTimeId(weatherTimestamp)}</span>
+                  <span className="meta-tile-sub">Data tersimpan/cache server</span>
+                </div>
+              </div>
+            )}
+          </section>
         </>
       )}
 

@@ -12,6 +12,7 @@
 - Katalog wilayah seluruh Indonesia dan aturan daftar operasional Desa/Blok Admin dirinci pada [`NATIONAL_TERRITORY_CATALOG_SPEC.md`](../design/NATIONAL_TERRITORY_CATALOG_SPEC.md), berstatus `DRAFT` dan belum diterapkan.
 - Kebutuhan filter Desa/Blok/Kebun serta tampilan kode dan jalur parent katalog Admin dirinci pada [`TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md`](../design/TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md), berstatus `DRAFT` dan belum diterapkan.
 - [`PRD_WEB_SIDEBAR_DASHBOARD_REDESIGN.md`](./PRD_WEB_SIDEBAR_DASHBOARD_REDESIGN.md) — PRD `DRAFT` untuk perubahan struktur sidebar web dan susunan dashboard, tanpa mengubah aturan permission atau sumber data.
+- [`PRD_ADMIN_WORKSPACE_UX_REDESIGN.md`](./PRD_ADMIN_WORKSPACE_UX_REDESIGN.md) — PRD `DRAFT` terpisah untuk penyederhanaan UX workspace Admin; tidak menggantikan PRD Sidebar/Dashboard yang berfokus pada Petani.
 - [`PRD_TERRITORY_GARDEN_DARKMODE_UPDATE.md`](./PRD_TERRITORY_GARDEN_DARKMODE_UPDATE.md) — PRD `DRAFT` untuk pilihan administrasi wilayah nasional, detail Desa/Blok/Kebun, soft delete dan restore, ID hash/kode Desa target, serta pembaruan warna dark mode.
 - [`../design/ID_AND_TERRITORY_CODE_SPEC.md`](../design/ID_AND_TERRITORY_CODE_SPEC.md) — Rancangan target ID hash, kode wilayah dan kode identifikasi pohon ringkas, lokasi kebun yang dapat dilengkapi bertahap, dan dampak migrasi lintas API/database/mobile.
 

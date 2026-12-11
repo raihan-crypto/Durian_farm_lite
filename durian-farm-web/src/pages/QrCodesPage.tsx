@@ -377,11 +377,11 @@ export function QrCodesPage({ onNavigate }: QrCodesPageProps) {
 
             <button
               type="button"
-              className="btn btn-outline qr-mobile-filter-toggle"
+              className="btn btn-secondary"
               aria-expanded={showFiltersOnMobile}
               onClick={() => setShowFiltersOnMobile((prev) => !prev)}
             >
-              {showFiltersOnMobile ? 'Tutup Filter' : 'Filter'}
+              Filter{activeFiltersCount > 0 ? ` (${activeFiltersCount})` : ''}
             </button>
 
             <button
@@ -475,14 +475,9 @@ export function QrCodesPage({ onNavigate }: QrCodesPageProps) {
           </div>
         )}
 
-        {/* Filter Wilayah Desa -> Blok -> Kebun + Status QR */}
-        <div
-          className={
-            showFiltersOnMobile
-              ? 'filter-panel qr-filter-panel is-open'
-              : 'filter-panel qr-filter-panel'
-          }
-        >
+        {/* Filter Wilayah Desa -> Blok -> Kebun + Status QR (dibuka saat diminta) */}
+        {showFiltersOnMobile && (
+        <div className="filter-panel">
           <div className="field">
             <label htmlFor="qrf-village" className="field-label">
               Desa
@@ -572,6 +567,7 @@ export function QrCodesPage({ onNavigate }: QrCodesPageProps) {
             </select>
           </div>
         </div>
+        )}
 
         {(activeFiltersCount > 0 || selectedIds.size > 0) && (
           <div className="active-chips-row">

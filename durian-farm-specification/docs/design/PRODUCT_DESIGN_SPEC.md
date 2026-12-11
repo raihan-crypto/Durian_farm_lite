@@ -1,13 +1,14 @@
 # Product Design Spec — Durian Farm
 
 - **Status**: `DRAFT` (rancangan UX/UI lintas modul; acuan implementasi web & mobile)
-- **Versi**: 2.1
-- **Tanggal**: 2026-12-05
+- **Versi**: 2.2
+- **Tanggal**: 2026-12-11
 - **PRD**: [`PRD_SISTEM_DURIAN_FARM.md`](../business/PRD_SISTEM_DURIAN_FARM.md)
 - **Design system dasar**: [`DESIGN_SPEC.md`](./DESIGN_SPEC.md)
 - **Landing page publik**: [`LANDING_PAGE_DESIGN_SPEC.md`](./LANDING_PAGE_DESIGN_SPEC.md)
 - **ID dan kode wilayah target**: [`ID_AND_TERRITORY_CODE_SPEC.md`](./ID_AND_TERRITORY_CODE_SPEC.md)
 - **Panduan proyek**: [`UI_UX_GUIDELINES.md`](../../../durian-farm-api/docs/UI_UX_GUIDELINES.md)
+- **Workspace Admin**: [`ADMIN_WORKSPACE_UX_DESIGN_SPEC.md`](./ADMIN_WORKSPACE_UX_DESIGN_SPEC.md) — target khusus penyederhanaan UX Admin; verifikasi permission dan route terhadap runtime.
 
 > Dokumen ini menjelaskan perilaku layar dan interaksi untuk kapabilitas dalam PRD. Gunakan design system dasar untuk palet, tipografi, aksesibilitas, dan dark mode. Semua aksi tetap tunduk pada permission dan territorial scope server.
 
@@ -28,14 +29,13 @@ Durian Farm harus membantu orang menyelesaikan pekerjaan sehari-hari tanpa harus
 
 ### Web untuk admin dan pengelola
 
-- Dashboard
-- **Wilayah & Kepemilikan:** Desa, Blok, Kebun, Pemilik, Tenaga Kerja, Penugasan
-- **Pohon & Varietas:** Varietas Durian, Pohon Durian, Pengukuran Pohon, QR Code
-- **Produk & Aktivitas:** Kategori Produk, Produk Pertanian, Pemupukan, Penyemprotan, Pembungaan, Perkembangan Buah
-- **Panen:** Musim Panen, Sesi Panen, Hasil Panen, Laporan
-- **Sistem & Audit:** Organisasi, Pengguna, Role/Permission, Audit Log, Log Sinkronisasi, Trash Bin
+- Dashboard sebagai tautan langsung.
+- **Wilayah & Kebun:** Desa, Blok, Kebun.
+- **Pohon & Perawatan:** Pohon, Varietas Durian, Pengukuran, QR, Produk Pertanian, Pemupukan, Penyemprotan, Pembungaan dan Perkembangan Buah.
+- **Panen:** Musim Panen, Sesi Panen, Hasil Panen, Laporan jika route tersedia.
+- **Administrasi:** Petani, Organisasi, Pengguna, Role/Permission, Audit Log, Log Sinkronisasi, Pusat Data Terhapus.
 
-Kelompok menu muncul berdasarkan permission. Cuaca/IoT tampil sebagai bagian monitoring/dashboard jika data tersedia. Hindari menu duplikat dengan nama berbeda untuk tugas yang sama. Sidebar desktop dapat diciutkan; pada layar kecil gunakan drawer yang dapat dibuka dengan tombol berlabel.
+Kelompok menu mengikuti [`ADMIN_WORKSPACE_UX_DESIGN_SPEC.md`](./ADMIN_WORKSPACE_UX_DESIGN_SPEC.md), dicocokkan dengan route dan permission runtime, serta disembunyikan jika tidak memiliki item yang dapat diakses. Dashboard selalu terlihat; maksimal satu grup terbuka, dan grup route aktif terbuka otomatis. Sidebar tidak ciut secara default; pada layar kecil gunakan drawer yang dapat dibuka dengan tombol berlabel. Jangan membuat route baru hanya untuk mengisi kelompok.
 
 ### Mobile untuk tenaga kerja lapangan
 

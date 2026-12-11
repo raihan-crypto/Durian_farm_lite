@@ -34,6 +34,7 @@ export function ActorsPage({ onNavigate }: ActorsPageProps) {
   const [search, setSearch] = useState('');
   const [appliedSearch, setAppliedSearch] = useState('');
   const [ownerTypeFilter, setOwnerTypeFilter] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [isForbidden, setIsForbidden] = useState(false);
@@ -237,20 +238,14 @@ export function ActorsPage({ onNavigate }: ActorsPageProps) {
               )}
             </form>
 
-            <select
-              aria-label="Filter kategori kepemilikan"
-              className="field-input filter-select"
-              value={ownerTypeFilter}
-              onChange={(e) => {
-                setOwnerTypeFilter(e.target.value);
-                setPage(1);
-              }}
+            <button
+              type="button"
+              className="btn btn-secondary"
+              aria-expanded={showFilters}
+              onClick={() => setShowFilters((prev) => !prev)}
             >
-              <option value="">Semua Kategori</option>
-              <option value="individual">Perorangan</option>
-              <option value="cooperative">Kelompok Tani / Koperasi</option>
-              <option value="organization">Organisasi / Perusahaan</option>
-            </select>
+              Filter{ownerTypeFilter ? ' (1)' : ''}
+            </button>
 
             {canManage && (
               <button type="button" className="btn btn-primary" onClick={openCreate}>
@@ -259,6 +254,43 @@ export function ActorsPage({ onNavigate }: ActorsPageProps) {
             )}
           </div>
         </div>
+
+        {showFilters && (
+          <div className="filter-panel" aria-label="Filter daftar petani">
+            <div className="field">
+              <label htmlFor="petani-owner-type-filter" className="field-label">
+                Kategori Kepemilikan
+              </label>
+              <select
+                id="petani-owner-type-filter"
+                className="field-input"
+                value={ownerTypeFilter}
+                onChange={(e) => {
+                  setOwnerTypeFilter(e.target.value);
+                  setPage(1);
+                }}
+              >
+                <option value="">Semua Kategori</option>
+                <option value="individual">Perorangan</option>
+                <option value="cooperative">Kelompok Tani / Koperasi</option>
+                <option value="organization">Organisasi / Perusahaan</option>
+              </select>
+            </div>
+            <div className="field" style={{ alignSelf: 'end' }}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-compact"
+                disabled={!ownerTypeFilter}
+                onClick={() => {
+                  setOwnerTypeFilter('');
+                  setPage(1);
+                }}
+              >
+                Reset
+              </button>
+            </div>
+          </div>
+        )}
 
         {hasActiveFilter && (
           <div className="active-chips-row">

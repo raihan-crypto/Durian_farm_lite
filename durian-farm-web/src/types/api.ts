@@ -345,6 +345,7 @@ export interface DashboardSummary {
     villages_count?: number;
     blocks_count?: number;
     gardens_count?: number;
+    incomplete_location_gardens_count?: number;
     total_area_m2?: number;
     trees_count?: number;
     trees_missing_planting_data_count?: number;
@@ -389,6 +390,7 @@ export interface NormalizedDashboardSummary {
     villages: number;
     blocks: number;
     gardens: number;
+    incompleteLocationGardens: number;
     trees: number;
     treesMissingPlantingData: number;
   };
@@ -430,6 +432,8 @@ export function normalizeDashboardSummary(raw: DashboardSummary | null | undefin
     villages: Number(raw?.territory?.villages_count ?? raw?.totals?.villages ?? 0) || 0,
     blocks: Number(raw?.territory?.blocks_count ?? raw?.totals?.blocks ?? 0) || 0,
     gardens: Number(raw?.territory?.gardens_count ?? raw?.totals?.gardens ?? 0) || 0,
+    incompleteLocationGardens:
+      Number(raw?.territory?.incomplete_location_gardens_count ?? 0) || 0,
     trees: Number(raw?.territory?.trees_count ?? raw?.totals?.trees ?? 0) || 0,
     treesMissingPlantingData: Number(raw?.territory?.trees_missing_planting_data_count ?? 0) || 0,
   };

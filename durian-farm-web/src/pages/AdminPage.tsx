@@ -123,6 +123,7 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
   const [usersPage, setUsersPage] = useState(1);
   const [syncStatusFilter, setSyncStatusFilter] = useState('');
   const [trashEntityFilter, setTrashEntityFilter] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
   const [selectedAudit, setSelectedAudit] = useState<AuditLogItem | null>(null);
   const [confirmRestoreItem, setConfirmRestoreItem] = useState<TrashBinItem | null>(null);
   const [confirmPurgeItem, setConfirmPurgeItem] = useState<TrashBinItem | null>(null);
@@ -422,7 +423,11 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
         ? 'admin-sync'
         : moduleMode === 'trash'
           ? 'admin-trash'
-          : 'admin-roles';
+          : accessSection === 'users'
+            ? 'admin-users'
+            : accessSection === 'organizations'
+              ? 'admin-orgs'
+              : 'admin-roles';
 
   const pageTitle =
     moduleMode === 'audit'
@@ -431,7 +436,11 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
         ? 'Log Sinkronisasi'
         : moduleMode === 'trash'
           ? 'Pusat Data Terhapus'
-          : 'Role & Permission';
+          : accessSection === 'users'
+            ? 'Pengguna'
+            : accessSection === 'organizations'
+              ? 'Organisasi'
+              : 'Role & Permission';
 
   const activeUsersCount = users.filter((u) => u.is_active !== false).length;
   const activeSessionRoles = roles.filter((r) => isActiveProductRole(r));
@@ -477,34 +486,17 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
               )}
 
             {moduleMode === 'roles' && accessSection === 'users' && canViewUsers && (
-              <>
-                <select
-                  aria-label="Filter peran pengguna"
-                  className="field-input filter-select"
-                  value={userRoleFilter}
-                  onChange={(e) => {
-                    setUserRoleFilter(e.target.value);
-                    setUsersPage(1);
-                  }}
-                >
-                  <option value="">Semua Peran</option>
-                  <option value="super_admin">Super Admin</option>
-                  <option value="petani">Petani</option>
-                </select>
-                <select
-                  aria-label="Filter status pengguna"
-                  className="field-input filter-select"
-                  value={userStatusFilter}
-                  onChange={(e) => {
-                    setUserStatusFilter(e.target.value);
-                    setUsersPage(1);
-                  }}
-                >
-                  <option value="">Semua Status</option>
-                  <option value="active">Aktif</option>
-                  <option value="inactive">Nonaktif</option>
-                </select>
-              </>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                aria-expanded={showFilters}
+                onClick={() => setShowFilters((prev) => !prev)}
+              >
+                Filter
+                {(userRoleFilter ? 1 : 0) + (userStatusFilter ? 1 : 0) > 0
+                  ? ` (${(userRoleFilter ? 1 : 0) + (userStatusFilter ? 1 : 0)})`
+                  : ''}
+              </button>
             )}
 
             {moduleMode === 'roles' && accessSection === 'users' && canManageUsers && (
@@ -531,39 +523,26 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
             )}
 
             {moduleMode === 'sync' && canViewSync && (
-              <select
-                aria-label="Filter status sinkronisasi"
-                className="field-input filter-select"
-                value={syncStatusFilter}
-                onChange={(e) => setSyncStatusFilter(e.target.value)}
+              <button
+                type="button"
+                className="btn btn-secondary"
+                aria-expanded={showFilters}
+                onClick={() => setShowFilters((prev) => !prev)}
               >
-                <option value="">Semua Status Sync</option>
-                <option value="synced">Tersinkron</option>
-                <option value="failed">Gagal</option>
-                <option value="conflict">Konflik</option>
-              </select>
+                Filter{syncStatusFilter ? ' (1)' : ''}
+              </button>
             )}
 
             {moduleMode === 'trash' && isSuperAdmin && (
               <>
-                <select
-                  aria-label="Filter jenis objek Data Terhapus"
-                  className="field-input filter-select"
-                  value={trashEntityFilter}
-                  onChange={(e) => setTrashEntityFilter(e.target.value)}
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  aria-expanded={showFilters}
+                  onClick={() => setShowFilters((prev) => !prev)}
                 >
-                  <option value="">Semua Objek</option>
-                  <option value="villages">Desa</option>
-                  <option value="blocks">Blok</option>
-                  <option value="gardens">Kebun</option>
-                  <option value="trees">Pohon Durian</option>
-                  <option value="varieties">Varietas Durian</option>
-                  <option value="products">Produk Pertanian</option>
-                  <option value="categories">Kategori Produk</option>
-                  <option value="owners">Profil Petani / Pemilik</option>
-                  <option value="farmers">Penugasan Kebun</option>
-                  <option value="users">Pengguna</option>
-                </select>
+                  Filter{trashEntityFilter ? ' (1)' : ''}
+                </button>
                 <button
                   type="button"
                   className="btn btn-secondary"
@@ -576,6 +555,130 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
             )}
           </div>
         </div>
+
+        {showFilters && moduleMode === 'roles' && accessSection === 'users' && canViewUsers && (
+          <div className="filter-panel" aria-label="Filter pengguna">
+            <div className="field">
+              <label htmlFor="adm-user-role" className="field-label">
+                Peran
+              </label>
+              <select
+                id="adm-user-role"
+                className="field-input"
+                value={userRoleFilter}
+                onChange={(e) => {
+                  setUserRoleFilter(e.target.value);
+                  setUsersPage(1);
+                }}
+              >
+                <option value="">Semua Peran</option>
+                <option value="super_admin">Super Admin</option>
+                <option value="petani">Petani</option>
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="adm-user-status" className="field-label">
+                Status
+              </label>
+              <select
+                id="adm-user-status"
+                className="field-input"
+                value={userStatusFilter}
+                onChange={(e) => {
+                  setUserStatusFilter(e.target.value);
+                  setUsersPage(1);
+                }}
+              >
+                <option value="">Semua Status</option>
+                <option value="active">Aktif</option>
+                <option value="inactive">Nonaktif</option>
+              </select>
+            </div>
+            <div className="field" style={{ alignSelf: 'end' }}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-compact"
+                disabled={!userRoleFilter && !userStatusFilter}
+                onClick={() => {
+                  setUserRoleFilter('');
+                  setUserStatusFilter('');
+                  setUsersPage(1);
+                }}
+              >
+                Reset
+              </button>
+            </div>
+          </div>
+        )}
+
+        {showFilters && moduleMode === 'sync' && canViewSync && (
+          <div className="filter-panel" aria-label="Filter status sinkronisasi">
+            <div className="field">
+              <label htmlFor="adm-sync-status" className="field-label">
+                Status Sinkronisasi
+              </label>
+              <select
+                id="adm-sync-status"
+                className="field-input"
+                value={syncStatusFilter}
+                onChange={(e) => setSyncStatusFilter(e.target.value)}
+              >
+                <option value="">Semua Status Sync</option>
+                <option value="synced">Tersinkron</option>
+                <option value="failed">Gagal</option>
+                <option value="conflict">Konflik</option>
+              </select>
+            </div>
+            <div className="field" style={{ alignSelf: 'end' }}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-compact"
+                disabled={!syncStatusFilter}
+                onClick={() => setSyncStatusFilter('')}
+              >
+                Reset
+              </button>
+            </div>
+          </div>
+        )}
+
+        {showFilters && moduleMode === 'trash' && isSuperAdmin && (
+          <div className="filter-panel" aria-label="Filter objek data terhapus">
+            <div className="field">
+              <label htmlFor="adm-trash-entity" className="field-label">
+                Jenis Objek
+              </label>
+              <select
+                id="adm-trash-entity"
+                className="field-input"
+                value={trashEntityFilter}
+                onChange={(e) => setTrashEntityFilter(e.target.value)}
+              >
+                <option value="">Semua Objek</option>
+                <option value="villages">Desa</option>
+                <option value="blocks">Blok</option>
+                <option value="gardens">Kebun</option>
+                <option value="trees">Pohon Durian</option>
+                <option value="varieties">Varietas Durian</option>
+                <option value="products">Produk Pertanian</option>
+                <option value="categories">Kategori Produk</option>
+                <option value="owners">Profil Petani / Pemilik</option>
+                <option value="farmers">Penugasan Kebun</option>
+                <option value="users">Pengguna</option>
+              </select>
+            </div>
+            <div className="field" style={{ alignSelf: 'end' }}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-compact"
+                disabled={!trashEntityFilter}
+                onClick={() => setTrashEntityFilter('')}
+              >
+                Reset
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Consolidated internal sections ONLY inside Role & Permission (FR-NAV-08) */}
         {moduleMode === 'roles' && allowedAccessSections.length > 0 && (

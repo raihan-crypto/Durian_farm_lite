@@ -176,6 +176,30 @@ export function VillagesPage({ onNavigate }: VillagesPageProps) {
       onNavigate={onNavigate}
     >
       <section className="card">
+        <nav className="tab-strip" aria-label="Bagian Wilayah" style={{ marginBottom: 14 }}>
+          <a
+            href={ROUTES.villages}
+            className="tab-btn is-active"
+            aria-current="page"
+            onClick={(e) => {
+              e.preventDefault();
+              onNavigate(ROUTES.villages);
+            }}
+          >
+            Desa
+          </a>
+          <a
+            href={ROUTES.blocks}
+            className="tab-btn"
+            onClick={(e) => {
+              e.preventDefault();
+              onNavigate(ROUTES.blocks);
+            }}
+          >
+            Blok
+          </a>
+        </nav>
+
         <div className="page-header-row">
           <div>
             <h1 className="page-title">
