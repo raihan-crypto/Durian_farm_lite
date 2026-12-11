@@ -24,10 +24,12 @@ interface ActivitiesPageProps {
 function resolveModuleMode(
   fixedMode?: ActivityModuleMode,
   searchQuery?: string,
-): ActivityModuleMode {
+): ActivityModuleMode | 'watering' | 'pruning' {
   if (fixedMode) return fixedMode;
   const params = new URLSearchParams(searchQuery ?? '');
   const t = params.get('type');
+  if (t === 'watering') return 'watering';
+  if (t === 'pruning') return 'pruning';
   if (t === 'spraying') return 'spraying';
   if (t === 'flowering_fruit' || t === 'flowering' || t === 'fruit_development') {
     return 'flowering_fruit';
@@ -46,11 +48,24 @@ function resolveFloweringSubkind(
 const KIND_LABELS: Record<ActivityKind, string> = {
   watering: 'Penyiraman',
   fertilization: 'Pemupukan',
-  pruning: 'Pruning',
+  pruning: 'Pemangkasan',
   spraying: 'Penyemprotan',
   flowering: 'Pembungaan',
   fruit_development: 'Perkembangan Buah',
 };
+
+const ADMIN_ACTIVITY_TABS: Array<{ kind: ActivityKind; label: string; path: string }> = [
+  { kind: 'fertilization', label: 'Pemupukan', path: `${ROUTES.activities}?type=fertilization` },
+  { kind: 'watering', label: 'Penyiraman', path: `${ROUTES.activities}?type=watering` },
+  { kind: 'pruning', label: 'Pemangkasan', path: `${ROUTES.activities}?type=pruning` },
+  { kind: 'spraying', label: 'Penyemprotan', path: `${ROUTES.activities}?type=spraying` },
+  { kind: 'flowering', label: 'Pembungaan', path: `${ROUTES.activities}?type=flowering` },
+  {
+    kind: 'fruit_development',
+    label: 'Perkembangan Buah',
+    path: `${ROUTES.activities}?type=fruit_development`,
+  },
+];
 
 function localDateInputValue(): string {
   const current = new Date();
@@ -83,11 +98,17 @@ export function ActivitiesPage({
 
   const activeKind: ActivityKind = isPetaniCareDashboard
     ? selectedPetaniKind
-    : moduleMode === 'fertilization'
-      ? 'fertilization'
-      : moduleMode === 'spraying'
-        ? 'spraying'
-        : floweringSubkind;
+    : moduleMode === 'watering'
+      ? 'watering'
+      : moduleMode === 'pruning'
+        ? 'pruning'
+        : moduleMode === 'fertilization'
+          ? 'fertilization'
+          : moduleMode === 'spraying'
+            ? 'spraying'
+            : floweringSubkind;
+
+  const usesCareApi = isPetaniCareDashboard || activeKind === 'watering' || activeKind === 'pruning';
 
   const [items, setItems] = useState<ActivityRecordItem[]>([]);
   const [gardens, setGardens] = useState<GardenItem[]>([]);
@@ -175,7 +196,7 @@ export function ActivitiesPage({
           page,
           per_page: 25,
         };
-        const res = isPetaniCareDashboard
+        const res = usesCareApi
           ? await apiClient.careActivities(params, signal)
           : await apiClient.activities(activeKind as Exclude<ActivityKind, 'watering' | 'pruning'>, params, signal);
         if (!signal?.aborted) {
@@ -195,7 +216,7 @@ export function ActivitiesPage({
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [activeKind, appliedActivitySearch, filterGardenId, filterTargetType, fromDate, toDate, isPetaniCareDashboard, page],
+    [activeKind, appliedActivitySearch, filterGardenId, filterTargetType, fromDate, toDate, usesCareApi, page],
   );
 
   useEffect(() => {
@@ -210,11 +231,11 @@ export function ActivitiesPage({
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (isPetaniCareDashboard && targetType === 'garden' && !formGardenId) {
+    if (usesCareApi && targetType === 'garden' && !formGardenId) {
       setFormError('Pilih kebun terlebih dahulu.');
       return;
     }
-    if ((!isPetaniCareDashboard || targetType === 'tree') && !treeId) {
+    if ((!usesCareApi || targetType === 'tree') && !treeId) {
       setFormError('Pilih pohon target terlebih dahulu.');
       return;
     }
@@ -230,7 +251,7 @@ export function ActivitiesPage({
     setSaving(true);
     setFormError(null);
     try {
-      if (isPetaniCareDashboard) {
+      if (usesCareApi) {
         const payload: Record<string, unknown> = {
           activity_type: activeKind,
           target_type: targetType,
@@ -326,32 +347,13 @@ export function ActivitiesPage({
     }
   }
 
-  const activeNavKey = isPetaniCareDashboard
-    ? 'activities'
-    :
-    moduleMode === 'fertilization'
-      ? 'act-fertilization'
-      : moduleMode === 'spraying'
-        ? 'act-spraying'
-        : 'act-flowering-fruit';
+  const activeNavKey = 'activities';
 
-  const pageTitle = isPetaniCareDashboard
-    ? 'Aktivitas/Perawatan'
-    :
-    moduleMode === 'fertilization'
-      ? 'Pemupukan'
-      : moduleMode === 'spraying'
-        ? 'Penyemprotan'
-        : 'Pembungaan & Perkembangan Buah';
+  const pageTitle = isPetaniCareDashboard ? 'Aktivitas/Perawatan' : 'Aktivitas';
 
   const pageSubtitle = isPetaniCareDashboard
     ? 'Catat penyiraman, pemupukan, dan pruning pada pohon atau seluruh kebun.'
-    :
-    moduleMode === 'fertilization'
-      ? 'Riwayat pemberian pupuk pada pohon durian beserta metode, produk, dan dosis.'
-      : moduleMode === 'spraying'
-        ? 'Riwayat penyemprotan perawatan pohon durian beserta metode, produk, dan dosis.'
-        : 'Catatan pengamatan fase pembungaan dan perkembangan buah durian dalam satu ruang kerja.';
+    : 'Pencatatan dan riwayat aktivitas kebun serta pohon durian dalam satu ruang kerja.';
 
   const createButtonLabel = isPetaniCareDashboard ? 'Tambah aktivitas' : `Tambah ${KIND_LABELS[activeKind]}`;
 
@@ -362,6 +364,32 @@ export function ActivitiesPage({
       onNavigate={onNavigate}
     >
       <section className="card">
+        {!isPetaniCareDashboard && (
+          <nav
+            className="tab-strip tab-strip--scroll"
+            aria-label="Jenis aktivitas"
+            style={{ marginBottom: 14 }}
+          >
+            {ADMIN_ACTIVITY_TABS.map((t) => {
+              const isCurrent = activeKind === t.kind;
+              return (
+                <a
+                  key={t.kind}
+                  href={t.path}
+                  className={isCurrent ? 'tab-btn is-active' : 'tab-btn'}
+                  aria-current={isCurrent ? 'page' : undefined}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setPage(1);
+                    onNavigate(t.path);
+                  }}
+                >
+                  {t.label}
+                </a>
+              );
+            })}
+          </nav>
+        )}
         <div className="page-header-row">
           <div>
             <h1 className="page-title">{pageTitle}</h1>
@@ -578,8 +606,8 @@ export function ActivitiesPage({
           </div>
         )}
 
-        {/* Only Pembungaan & Perkembangan Buah exposes internal 2-section switcher (FR-NAV-09 & FR-NAV-10) */}
-        {moduleMode === 'flowering_fruit' && (
+        {/* Only Pembungaan & Perkembangan Buah exposes internal 2-section switcher for Petani */}
+        {isPetaniCareDashboard && moduleMode === 'flowering_fruit' && (
           <div
             className="tab-strip"
             role="tablist"
@@ -659,7 +687,7 @@ export function ActivitiesPage({
               <thead>
                 <tr>
                   <th scope="col">Tanggal</th>
-                  <th scope="col">{isPetaniCareDashboard ? 'Sasaran Perawatan' : 'Pohon & Kebun'}</th>
+                  <th scope="col">{usesCareApi ? 'Sasaran Perawatan' : 'Pohon & Kebun'}</th>
                   <th scope="col">Rincian Kegiatan</th>
                   <th scope="col">Petugas</th>
                   <th scope="col">Catatan</th>
@@ -759,7 +787,7 @@ export function ActivitiesPage({
           </div>
         )}
         <form onSubmit={handleSubmit} className="auth-form">
-          {isPetaniCareDashboard ? (
+          {usesCareApi ? (
             <>
               <fieldset className="activity-target-fieldset">
                 <legend className="field-label">Aktivitas dicatat untuk</legend>

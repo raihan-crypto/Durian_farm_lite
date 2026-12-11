@@ -423,7 +423,11 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
         ? 'admin-sync'
         : moduleMode === 'trash'
           ? 'admin-trash'
-          : 'admin-roles';
+          : accessSection === 'users'
+            ? 'admin-users'
+            : accessSection === 'organizations'
+              ? 'admin-orgs'
+              : 'admin-roles';
 
   const pageTitle =
     moduleMode === 'audit'
@@ -432,7 +436,11 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
         ? 'Log Sinkronisasi'
         : moduleMode === 'trash'
           ? 'Pusat Data Terhapus'
-          : 'Role & Permission';
+          : accessSection === 'users'
+            ? 'Pengguna'
+            : accessSection === 'organizations'
+              ? 'Organisasi'
+              : 'Role & Permission';
 
   const activeUsersCount = users.filter((u) => u.is_active !== false).length;
   const activeSessionRoles = roles.filter((r) => isActiveProductRole(r));

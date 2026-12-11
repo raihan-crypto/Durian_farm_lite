@@ -1,7 +1,7 @@
 # Design Spec — Workspace Admin Durian Farm
 
 - **Status**: `DRAFT` — target UX/UI, belum diterapkan atau diverifikasi terhadap seluruh runtime
-- **Versi**: 1.0
+- **Versi**: 1.1
 - **Tanggal**: 2026-12-11
 - **Platform**: Web desktop, tablet, dan mobile web
 - **PRD**: [`PRD_ADMIN_WORKSPACE_UX_REDESIGN.md`](../business/PRD_ADMIN_WORKSPACE_UX_REDESIGN.md)
@@ -25,26 +25,33 @@ Workspace Admin harus terasa tenang, terarah, dan efisien. Admin dapat menemukan
 
 ## 2. Arsitektur Workspace
 
-### 2.1 Navigasi utama
+### 2.1 Susunan menu
 
-Gunakan kelompok tugas yang sudah ada di produk sebagai dasar, lalu cocokkan dengan route aktual. Susunan konseptual yang dapat dipakai:
+Dashboard menjadi tautan langsung yang selalu terlihat. Menu lain ditempatkan pada empat grup tugas berikut:
 
-| Kelompok | Contoh tujuan dari katalog fitur |
-|---|---|
-| **Ringkasan** | Dashboard Admin |
-| **Wilayah & Kebun** | Desa, Blok, Kebun, Kepemilikan, Penugasan |
-| **Pohon & Varietas** | Pohon, Varietas, Pengukuran, QR |
-| **Aktivitas & Panen** | Produk/aktivitas yang tersedia, sesi dan hasil panen, laporan |
-| **Pengguna & Sistem** | Organisasi, Pengguna, Role/Permission, Audit, Sinkronisasi, Trash Bin |
+| Urutan | Grup | Tujuan gabungan & cakupan |
+|---|---|---|
+| 1 | **Operasional Kebun** | **Wilayah** (tab Desa & Blok), **Kebun**, **Pohon** (tab Daftar Pohon & Pengukuran Pohon), **Aktivitas** (tab Pemupukan, Penyiraman, Pemangkasan, Penyemprotan, Pembungaan, Perkembangan Buah), **Panen** (tab Sesi & Hasil, Laporan & Ekspor, Musim Panen) |
+| 2 | **Master & QR** | **Varietas**, **Produk Pertanian**, **Pusat QR** |
+| 3 | **Administrasi & Sistem** | **Petani**, **Pengguna & Akses** (tab Penggunaan, Organisasi, Pengguna, Role & Permission), **Audit Log**, **Log Sinkronisasi**, **Pusat Data Terhapus** |
 
-Ini adalah pengelompokan navigasi, bukan instruksi membuat route baru. Tampilkan hanya item yang benar-benar tersedia dan dapat diakses. Jika tidak ada item berizin dalam suatu grup, sembunyikan grup itu.
+- Nama grup memakai istilah yang menjelaskan pekerjaan pengguna, bukan istilah teknis struktur aplikasi.
+- **Petani** ditempatkan di **Administrasi** sebagai pengelolaan profil/aktor. Tampilkan hanya jika route dan permission terkait tersedia.
+- Susunan di atas mengelompokkan route yang sudah ada; bukan instruksi membuat route, fitur, atau permission baru.
+- Cocokkan setiap tujuan dengan route dan permission aktual. Item yang tidak tersedia atau tidak diizinkan disembunyikan; grup tanpa item yang dapat diakses juga disembunyikan.
+- Satu route muncul pada satu grup saja. Jangan membuat pintasan kedua ke tujuan yang sama.
 
 ### 2.2 Perilaku sidebar
 
 - Label grup berfungsi sebagai kontrol buka/tutup yang aksesibel; item anak melakukan navigasi.
+- **Dashboard** selalu menjadi tautan langsung di atas grup dan tidak disembunyikan di accordion.
+- Maksimal satu grup menu terbuka pada satu waktu. Saat route di dalam grup dibuka, grup tersebut terbuka otomatis dan grup lain tertutup. Saat Dashboard aktif, semua grup tertutup secara default.
+- Pengguna boleh menutup grup yang sedang dibuka; indikator halaman aktif pada judul grup tetap terlihat agar lokasinya tidak hilang.
+- Sidebar tampil dengan label terbuka secara default. Mode ciut adalah pilihan pengguna, bukan keadaan awal.
 - Gunakan satu tujuan untuk satu route. Jangan menduplikasi menu yang membawa ke halaman sama.
 - Item aktif dan grup induknya terlihat jelas tanpa memakai warna sebagai satu-satunya penanda.
 - Desktop: sidebar stabil; mode diciutkan hanya jika sudah didukung sistem. Pada ukuran sempit gunakan drawer dengan tombol berlabel.
+- Jika sidebar diciutkan, ikon memiliki nama aksesibel dan tooltip yang menampilkan label tujuan.
 - Sesudah navigasi mobile, drawer menutup. Fokus keyboard dipindahkan secara logis ke konten halaman baru.
 - Jangan membuat sidebar lebar atau dekoratif sampai mengurangi ruang kerja utama.
 
@@ -150,11 +157,20 @@ Jangan menampilkan banyak select, filter status, filter wilayah, dan tombol rese
 5. Implementasikan bertahap setelah target UX diterima; pertahankan fungsi dan scope akses.
 6. Verifikasi layout, keyboard, pembaca layar, state data, dan responsivitas. Laporkan hanya pemeriksaan yang benar-benar dilakukan.
 
-Masukan dari `modern-web-guidance-plugin` atau panduan visual lain dapat membantu review pola web, hierarki, responsivitas, dan aksesibilitas. Masukan tersebut tidak menggantikan PRD, validasi runtime, atau keputusan permission.
+### Wajib: modern-web-guidance-plugin
+
+- Sebelum implementasi UI Admin, baca instruksi dan gunakan `modern-web-guidance-plugin` untuk audit UX kondisi berjalan, evaluasi hirarki/informasi dan pola interaksi, meninjau arah visual/responsif/aksesibilitas, serta mengevaluasi hasil implementasi.
+- Gunakan plugin pada lebih dari satu tahap: audit sebelum perubahan, review rancangan sebelum coding, dan review hasil setelah coding.
+- Terapkan rekomendasi plugin jika sesuai dengan PRD, route/runtime, design token, permission, dan scope akses Durian Farm. Catat rekomendasi relevan yang diterapkan dan yang ditolak beserta alasannya.
+- Plugin adalah alat wajib untuk proses redesign ini, tetapi tidak mengalahkan aturan bisnis, kontrak, keamanan, atau fakta runtime.
+- Jika plugin tidak tersedia atau tidak dapat dipanggil di lingkungan implementasi, hentikan pekerjaan implementasi UI dan laporkan kendala agar akses plugin dapat disiapkan. Jangan mengklaim plugin telah digunakan.
 
 ## 9. Kriteria Handoff
 
 - [ ] Admin melihat navigasi berbasis tugas dan hanya item yang tersedia/diizinkan.
+- [ ] Dashboard selalu terlihat sebagai tujuan langsung; empat grup menu memakai nama dan isi yang ditetapkan pada §2.1 setelah dicocokkan dengan route aktual.
+- [ ] Maksimal satu grup terbuka; route aktif membuka grup induknya, sedangkan Dashboard memulai dengan seluruh grup tertutup.
+- [ ] Sidebar tidak ciut secara default; pengguna dapat memilih mode ciut dan tetap dapat mengenali setiap ikon.
 - [ ] Dashboard mempunyai fokus yang jelas, metrik terbatas dan tepercaya, serta tidak menjadi kumpulan panel tanpa prioritas.
 - [ ] Pada halaman daftar, search dan satu tombol Filter menjadi kontrol utama; filter lanjutan tidak memenuhi area awal.
 - [ ] Tabel, detail, form, dan aksi mengikuti pola visual yang sama.
@@ -162,3 +178,4 @@ Masukan dari `modern-web-guidance-plugin` atau panduan visual lain dapat membant
 - [ ] UI tetap jelas pada desktop, tablet, dan mobile serta dapat digunakan dengan keyboard.
 - [ ] Perubahan mempertahankan fungsi, data, API, permission, dan aturan bisnis kecuali dampak lain telah disetujui terpisah.
 - [ ] Target dan kondisi runtime dibedakan; tidak ada klaim implementasi tanpa verifikasi.
+- [ ] `modern-web-guidance-plugin` digunakan untuk audit, review rancangan, dan evaluasi hasil; bila tidak tersedia, implementasi UI belum dimulai.

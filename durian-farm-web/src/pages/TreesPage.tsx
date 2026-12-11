@@ -275,6 +275,36 @@ function AdminTreesPage({ mode, searchQuery, onNavigate }: TreesPageProps) {
       breadcrumbTitle={measurementMode ? 'Pengukuran Pohon' : 'Pohon Durian'}
       onNavigate={onNavigate}
     >
+      {isSuperAdmin && (
+        <div className="card" style={{ paddingBottom: 12, marginBottom: 14 }}>
+          <nav className="tab-strip" aria-label="Bagian Pohon">
+            <a
+              href={ROUTES.trees}
+              className={!measurementMode ? 'tab-btn is-active' : 'tab-btn'}
+              aria-current={!measurementMode ? 'page' : undefined}
+              onClick={(e) => {
+                e.preventDefault();
+                setMeasurementMode(false);
+                onNavigate(ROUTES.trees);
+              }}
+            >
+              Daftar Pohon
+            </a>
+            <a
+              href={ROUTES.treeMeasurements}
+              className={measurementMode ? 'tab-btn is-active' : 'tab-btn'}
+              aria-current={measurementMode ? 'page' : undefined}
+              onClick={(e) => {
+                e.preventDefault();
+                setMeasurementMode(true);
+                onNavigate(ROUTES.treeMeasurements);
+              }}
+            >
+              Pengukuran Pohon
+            </a>
+          </nav>
+        </div>
+      )}
       {measurementMode ? (
         <section className="card">
           <div className="page-header-row">

@@ -690,11 +690,49 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
   // =========================================================================
   return (
     <AdminLayout
-      activePage="harvest-sessions"
-      breadcrumbTitle="Sesi Panen"
+      activePage={section === 'reports' ? 'harvest-reports' : 'harvest-sessions'}
+      breadcrumbTitle={section === 'reports' ? 'Laporan Panen' : 'Sesi Panen'}
       onNavigate={onNavigate}
     >
       <section className="card">
+        {isSuperAdmin && (
+          <nav className="tab-strip" aria-label="Bagian Panen" style={{ marginBottom: 14 }}>
+            <a
+              href={ROUTES.harvestSessions}
+              className="tab-btn"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate(ROUTES.harvestSessions);
+              }}
+            >
+              Sesi &amp; Hasil Panen
+            </a>
+            {canViewReports && (
+              <a
+                href={`${ROUTES.harvestSessions}?section=reports`}
+                className="tab-btn"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate(`${ROUTES.harvestSessions}?section=reports`);
+                }}
+              >
+                Laporan &amp; Ekspor
+              </a>
+            )}
+            <a
+              href={ROUTES.harvestSeasons}
+              className="tab-btn is-active"
+              aria-current="page"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate(ROUTES.harvestSeasons);
+              }}
+            >
+              Musim Panen
+            </a>
+          </nav>
+        )}
+
         <div className="page-header-row">
           <div>
             <h1 className="page-title">Sesi Panen</h1>
@@ -886,6 +924,18 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
             >
               Laporan &amp; Ekspor
             </button>
+          )}
+          {isSuperAdmin && (
+            <a
+              href={ROUTES.harvestSeasons}
+              className="tab-btn"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate(ROUTES.harvestSeasons);
+              }}
+            >
+              Musim Panen
+            </a>
           )}
         </div>
 

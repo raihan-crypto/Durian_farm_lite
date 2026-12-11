@@ -2,7 +2,7 @@
 
 - **ID**: `FEAT-ADMIN-WORKSPACE-UX-01`
 - **Status**: `DRAFT` — target produk; belum diterapkan atau diverifikasi pada runtime
-- **Versi**: 1.0
+- **Versi**: 1.1
 - **Tanggal**: 2026-12-11
 - **Cakupan**: UX/UI web untuk role administrasi (`super_admin` sesuai role yang dirujuk spesifikasi saat ini): navigasi, dashboard, daftar, detail, dan form
 - **Design Spec**: [`ADMIN_WORKSPACE_UX_DESIGN_SPEC.md`](../design/ADMIN_WORKSPACE_UX_DESIGN_SPEC.md)
@@ -46,6 +46,8 @@ Navigasi, tombol, angka ringkasan, hasil pencarian, filter, detail, dan aksi tul
 |---|---|
 | `FR-AUX-01` | Workspace Admin menggunakan hirarki informasi yang konsisten dan mengelompokkan menu berdasarkan pekerjaan, tanpa membuat route/fungsi baru yang belum ada. |
 | `FR-AUX-02` | Sidebar hanya menampilkan tujuan yang tersedia dan boleh diakses role. Setiap tujuan memiliki satu lokasi navigasi yang jelas; grup dapat dibuka/tutup dan halaman aktif mudah dikenali. |
+| `FR-AUX-12` | Sidebar Admin menampilkan Dashboard sebagai tautan langsung dan empat grup tugas: **Wilayah & Kebun**, **Pohon & Perawatan**, **Panen**, dan **Administrasi**. Petani dikelompokkan di Administrasi; semua item dicocokkan dengan route dan permission aktual. |
+| `FR-AUX-13` | Maksimal satu grup sidebar terbuka pada satu waktu. Navigasi ke route anak membuka grup induknya; Dashboard aktif dengan grup tertutup. Sidebar menampilkan label secara default dan hanya diciutkan atas pilihan pengguna. |
 | `FR-AUX-03` | Dashboard menonjolkan tindakan yang perlu perhatian dan ringkasan kecil yang bermakna. Metrik hanya ditampilkan jika sumber datanya tersedia, terdefinisi, dan berada dalam scope Admin. |
 | `FR-AUX-04` | Halaman daftar menampilkan pencarian dan satu tombol **Filter** sebagai kontrol utama; filter lanjutan berada dalam panel sampai diminta. |
 | `FR-AUX-05` | Filter wilayah Desa/Blok/Kebun mengikuti [`TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md`](../design/TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md), termasuk opsi wilayah terpakai saja pada daftar operasional. |
@@ -73,11 +75,13 @@ Nilai baseline atau target waktu numerik perlu ditentukan setelah walkthrough ko
 
 Sebelum implementasi, inventarisasi route/menu, permission, komponen UI, sumber angka dashboard, perilaku tabel, dan state request yang benar-benar berjalan. Susun peta kesenjangan runtime terhadap target ini. Gunakan komponen dan design token yang tersedia sebelum menambah pola visual baru.
 
-Panduan dari `modern-web-guidance-plugin` atau alat desain lain dapat dipakai sebagai masukan review, tetapi bukan sumber kebenaran untuk aturan bisnis, akses, data, atau kontrak API. Jika plugin tidak tersedia pada lingkungan kerja, lanjutkan audit berdasarkan kode, spesifikasi, dan walkthrough; jangan mengklaim sudah memakai plugin.
+Penggunaan `modern-web-guidance-plugin` diwajibkan pada audit UX, review rancangan sebelum coding, dan evaluasi hasil implementasi. Rekomendasinya harus disaring terhadap PRD, runtime, permission, keamanan, dan kontrak yang berlaku. Jika plugin tidak tersedia di lingkungan implementasi, hentikan implementasi UI dan laporkan kebutuhan akses; jangan mengklaim sudah memakai plugin.
 
 ## 8. Kriteria Penerimaan
 
 - [ ] Navigasi Admin dikelompokkan mengikuti tugas dan hanya memuat route yang benar-benar tersedia serta diizinkan.
+- [ ] Dashboard menjadi tautan langsung; menu Admin memakai empat grup tugas yang ditetapkan Design Spec, termasuk Petani di Administrasi.
+- [ ] Hanya satu grup dapat terbuka; route aktif membuka grup induk. Sidebar tidak ciut pada kondisi awal.
 - [ ] Dashboard tidak dipenuhi kartu metrik yang setara; hanya ringkasan yang mendukung tindakan Admin dan memiliki sumber tepercaya yang ditampilkan.
 - [ ] Halaman daftar mempertahankan pencarian sebagai kontrol utama dan menyimpan filter lanjutan dalam satu panel **Filter**.
 - [ ] Filter wilayah mengikuti definisi wilayah terpakai dan aturan scope Admin yang telah ditetapkan.
@@ -85,6 +89,7 @@ Panduan dari `modern-web-guidance-plugin` atau alat desain lain dapat dipakai se
 - [ ] Layout dapat digunakan pada desktop, tablet, dan mobile web tanpa kontrol penting tertutup atau scroll horizontal halaman yang tidak perlu.
 - [ ] Permission, scope akses, dan aturan bisnis tetap sama; UI tidak menjadi satu-satunya kontrol keamanan.
 - [ ] Seluruh perbedaan target dengan runtime dicatat sebelum implementasi dimulai.
+- [ ] `modern-web-guidance-plugin` digunakan pada audit, review rancangan, dan evaluasi hasil implementasi; jika tidak tersedia, implementasi UI tidak dilanjutkan.
 
 ## 9. Keputusan yang Perlu Divalidasi
 
@@ -94,3 +99,13 @@ Panduan dari `modern-web-guidance-plugin` atau alat desain lain dapat dipakai se
 4. Breakpoint dan pola tabel responsif apa yang sudah dipakai komponen web saat ini?
 
 Pertanyaan ini tidak menghalangi penyusunan arah visual awal, tetapi jawabannya diperlukan untuk memfinalkan prioritas dashboard dan urutan implementasi.
+
+## 10. Catatan Penggabungan Alur Kerja Admin (Runtime Web)
+
+- **Digabung menjadi satu tujuan kerja:**
+  - **Wilayah** (`/villages` & `/blocks`): tab **Desa** dan **Blok** dalam satu ruang kerja wilayah, tetap mempertahankan **Kebun** sebagai tujuan tersendiri.
+  - **Pohon** (`/trees` & `/tree-measurements`): tab **Daftar Pohon** dan **Pengukuran Pohon**.
+  - **Aktivitas** (`/activities` + route lama `/activities/*`): satu ruang kerja dengan tab **Pemupukan**, **Penyiraman**, **Pemangkasan**, **Penyemprotan**, **Pembungaan**, dan **Perkembangan Buah** (Penyiraman & Pemangkasan memakai `/api/v1/care-activities`, lainnya memakai endpoint domain masing-masing).
+  - **Panen** (`/harvest` + `/harvest/seasons` & `/harvest/sessions`): tab **Sesi & Hasil Panen**, **Laporan & Ekspor**, dan **Musim Panen**.
+  - **Pengguna & Akses** (`/admin/roles`): tab internal **Penggunaan**, **Organisasi**, **Pengguna**, dan **Role & Permission** via `?section=`.
+- **Dipertahankan terpisah:** **Kebun**, **Varietas**, **Produk Pertanian**, **Pusat QR**, **Petani** (profil aktor, terpisah dari akun Pengguna), **Audit Log**, **Log Sinkronisasi**, dan **Pusat Data Terhapus**.

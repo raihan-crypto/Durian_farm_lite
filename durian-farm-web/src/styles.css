@@ -3825,6 +3825,35 @@ h3 {
   border-radius: var(--radius-sm);
 }
 
+.sidebar-floating-tooltip {
+  position: fixed;
+  transform: translateY(-50%);
+  z-index: 60;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.16);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.tab-strip--scroll {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scroll-snap-type: inline proximity;
+}
+
+.tab-strip--scroll > .tab-btn {
+  flex: none;
+  scroll-snap-align: start;
+}
+
 @media (pointer: coarse) {
   .btn,
   .sidebar-item,
