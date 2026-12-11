@@ -1,8 +1,8 @@
 # Business Rules — Durian Farm Product Draft
 
 - **Status**: `DRAFT` (usulan dari inventaris fitur terbaru; tidak menggantikan aturan terverifikasi)
-- **Versi**: 1.2
-- **Tanggal**: 2026-12-05
+- **Versi**: 1.3
+- **Tanggal**: 2026-12-11
 - **PRD terkait**: [`PRD_SISTEM_DURIAN_FARM.md`](./PRD_SISTEM_DURIAN_FARM.md)
 - **Aturan runtime terverifikasi saat ini**: [`BUSINESS_RULES.md`](./BUSINESS_RULES.md)
 - **Target ID/kode wilayah**: [`ID_AND_TERRITORY_CODE_SPEC.md`](../design/ID_AND_TERRITORY_CODE_SPEC.md)
@@ -24,8 +24,8 @@
 
 - Hierarki: Desa → Blok → Kebun → Pohon. Kebun dimiliki individu atau kelompok sesuai kategori kepemilikan yang didukung.
 - Desa, Blok, Kebun, dan Pohon memiliki ID hash acak internal yang stabil, tidak berasal dari nama atau data parent. Algoritma/encoding/panjang ID masih harus diputuskan.
-- Hanya Desa memiliki kode tampilan. Blok, Kebun, dan Pohon tidak memakai kode tampilan; gunakan nama dan konteks relasi.
-- Desa dan Blok adalah pengelompokan relasional; kode Desa tidak disisipkan ke ID atau kode entitas anak. Perubahan parent tidak mengubah ID anak atau memicu cascade kode.
+- Kode wilayah berada pada Desa. Pohon memiliki kode identifikasi ringkas turunan sesuai `ID_AND_TERRITORY_CODE_SPEC.md`; kode bukan ID internal. Blok dan Kebun tetap ditampilkan melalui nama/konteks tanpa kode input tersendiri.
+- Desa dan Blok adalah pengelompokan relasional; kode Desa tidak disisipkan ke ID internal entitas anak. Perubahan parent tidak mengubah ID anak; kode identifikasi pohon tampilan mengikuti lokasi terbarunya sesuai aturan kode pohon.
 - Katalog wilayah referensi mencakup Indonesia; Petani memilih Provinsi → Kabupaten/Kota → Kecamatan → Desa melalui pilihan dinamis dari database, bukan SQL `ENUM`.
 - Setiap Desa yang mulai digunakan menyediakan minimal 30 Blok awal (`Blok 01`–`Blok 30`) secara lazy dan idempoten. Import katalog nasional tidak membuat Blok untuk semua Desa.
 - Blok tampil sebagai aktif/terpakai pada daftar utama Admin setelah memiliki kebun yang tidak dihapus. Desa tampil aktif/terpakai setelah memiliki Blok yang digunakan oleh kebun. Daftar utama Admin dipaginasi dan tidak menampilkan seluruh katalog nasional.
@@ -45,7 +45,7 @@ Super Admin mengelola wilayah operasional dan Blok. Katalog referensi nasional d
 
 ## 4. Pohon, aktivitas, dan panen
 
-- Pohon mempunyai ID hash internal yang stabil dan token QR terpisah; tidak ada kode pohon tampilan pada target. Status mengikuti daftar yang berlaku di domain; ringkasan nonaktif tidak menghapus label status rinci.
+- Pohon mempunyai ID hash internal yang stabil, token QR terpisah, dan kode identifikasi tampilan ringkas dengan format `[KODE_DESA]-[NO_KEBUN_DI_DESA]-[NO_POHON]-[KODE_VARIETAS]` (contoh `D02-07-012-BW`). Kode tampilan bukan primary key atau token QR. Perubahan varietas memperbarui segmen terakhir; perpindahan pohon memperbarui konteks desa/kebun pada kode, sedangkan nomor pohon tetap melekat pada pohon. Aturan pembentukan nomor dan kompatibilitas data lama dirinci di `ID_AND_TERRITORY_CODE_SPEC.md`. Status mengikuti daftar domain; ringkasan nonaktif tidak menghapus label status rinci.
 - Pengukuran dan aktivitas bersifat histori. Catatan baru menambah histori, bukan menimpa rekaman lama.
 - Pemupukan/penyemprotan menyimpan metode, produk, dosis, tanggal, dan catatan sesuai aturan jenisnya.
 - Pembungaan dapat memuat jumlah bunga/status; perkembangan buah dapat memuat tahap/jumlah sesuai field yang didukung.
@@ -72,6 +72,8 @@ Super Admin mengelola wilayah operasional dan Blok. Katalog referensi nasional d
 - Filter aktivitas terdiri atas jenis melalui tab, kebun, sasaran, rentang tanggal, dan pencarian nama pohon/kebun. Hasil tetap dipaginasi dan mengikuti scope akses Petani.
 - Dashboard Pohon merangkum semua pohon dalam scope Petani: jumlah total, aktif, status Sakit/Dipantau, dan pohon yang belum memiliki tanggal maupun umur tanam. Kartu/daftar pohon dapat difilter menurut kebun, varietas, status, dan kelengkapan data tanam; filter tidak mengubah agregat seluruh scope.
 - Pohon Sakit/Dipantau dan data tanam yang belum lengkap ditampilkan pada bagian Perlu diperhatikan dengan identitas pohon serta kebun asal. Pemupukan dan panen adalah riwayat yang berubah, sehingga muncul pada detail sebagai histori, bukan atribut statis.
+- Di daftar pohon pada Dashboard Kebun, kartu pohon dengan data penanaman belum lengkap diberi penanda visual dan teks **Data tanam belum lengkap**, konsisten dengan Dashboard Pohon, serta membuka detail pohon untuk melengkapi data. Kekosongan tanggal tanam dan umur tanam menjadi kondisi belum lengkap; jangan menganggap kegagalan pemuatan sebagai data kosong.
+- Petani dapat mencetak lembar label QR secara massal dari konteks satu kebun. Lembar hanya berisi pohon dalam kebun yang dipilih dan dapat diakses Petani tersebut; label mengikuti template QR internal yang sudah ada dan menyertakan identitas manusiawi pohon/varietas serta nama kebun. QR tetap memakai token publik acak, bukan kode tampilan atau ID internal.
 - Tambah pohon Petani hanya meminta kebun dan varietas; ID hash internal dibuat otomatis dan tidak ditampilkan sebagai kode. Data penanaman dilengkapi kemudian melalui detail pohon. Aksi Edit/Hapus kebun ditempatkan pada detail kebun untuk mengurangi salah tekan.
 - Mobile mengambil snapshot sesuai penugasan, menyimpan operasi offline, mengirim batch dengan hasil per item, menarik perubahan/tombstone, dan mempertahankan idempotency.
 - `sync.access` menjadi target permission Petani untuk bootstrap, push, dan pull dalam scope akun/kebunnya. Permission ini tidak memberi akses ke log sinkronisasi global atau data Petani lain. Runtime harus diselaraskan sebelum UI menyatakan sinkronisasi aktif.
@@ -110,7 +112,7 @@ Super Admin mengelola wilayah operasional dan Blok. Katalog referensi nasional d
 4. Field dan unit dosis untuk tiap tipe kegiatan serta validasi agregat panen per grade.
 5. Sumber data tren panen dashboard dan rentang/periode default.
 6. Scope akses Super Admin terhadap organisasi dan Petani terhadap kebun yang terhubung dengan akunnya.
-7. Apakah operasi QR massal/regenerasi kode hanya tersedia bagi Super Admin atau juga Petani dengan izin tertentu.
+7. Cetak lembar QR per kebun untuk Petani telah disetujui. Pengelolaan token QR global dan regenerasi token tetap mengikuti izin Super Admin yang berlaku.
 8. Entitas mana yang termasuk target soft delete menyeluruh, yang perlu arsip/nonaktif, masa retensi, dan aturan restore dependency.
 9. Sumber resmi dan jadwal update katalog administrasi nasional.
 10. Kebutuhan koordinat per Desa/Blok serta provider peta dan kebijakan privasinya.
@@ -123,9 +125,9 @@ Super Admin mengelola wilayah operasional dan Blok. Katalog referensi nasional d
 - Aksi tambah/buat berada pada konteks halaman terkait, bukan pada navbar global. Ini mengubah penempatan UI saja, bukan aturan create/permission.
 - Form awal kebun hanya meminta nama Kebun dan langsung mencatat record tanpa status Draft atau teks nama Desa sementara. Wilayah kanonik, Blok, dan luas m² dilengkapi melalui alur **Lengkapi data**; patokan opsional. Dashboard menandai lokasi belum lengkap. Izin operasi sebelum data lengkap belum diputuskan; tidak ada nomor/kode Kebun pada target.
 - Navigasi **Petani** hanya memuat profil dan cakupan Petani; tidak ada kategori pengguna Tenaga Kerja sebagai role terpisah pada versi ini.
-- Varietas dapat mempertahankan `code` unik bila diperlukan. Pada target, hanya Desa memiliki kode tampilan; field kode pohon legacy dan kode kebun/blok perlu dipetakan atau dipensiunkan melalui migrasi, bukan dipakai sebagai label baru.
+- Kode varietas menjadi segmen terakhir kode identifikasi pohon. Field kode pohon legacy perlu direkonsiliasi/dipetakan ke format target; kode kebun/blok input tidak ditambahkan kembali.
 - **Aktivitas/Perawatan** Petani memuat Penyiraman, Pemupukan, dan Pruning. Sasaran satu catatan dipilih sebagai per pohon atau per kebun; field mengikuti jenisnya. Penyemprotan, Pembungaan, dan Perkembangan Buah yang sudah tersedia tetap dipertahankan.
 - **Panen** menjadi tujuan di Dashboard Kebun dengan bagian **Sesi & catatan panen** dan **Laporan**. Hubungan data sesi, hasil per pohon, kebun, dan periode tetap mengikuti aturan bisnis/API.
 - Perubahan navigasi di atas adalah target UI Petani web. Tidak mengubah UI Super Admin dan tidak dengan sendirinya mengubah permission atau perilaku backend.
-- ID hash target dan penghentian kode tampilan Blok/Kebun/Pohon berdampak pada backend, foreign key, API, QR, laporan, SQLite, dan sync; ikuti [`ID_AND_TERRITORY_CODE_SPEC.md`](../design/ID_AND_TERRITORY_CODE_SPEC.md).
+- ID hash target dan perubahan aturan kode wilayah/pohon berdampak pada backend, API, QR, laporan, SQLite, dan sync; ikuti [`ID_AND_TERRITORY_CODE_SPEC.md`](../design/ID_AND_TERRITORY_CODE_SPEC.md).
 - Menu Organisasi, Pengguna, dan Role & Permission dapat ditempatkan dalam satu tujuan sidebar Super Admin tanpa menyatukan permission pada masing-masing fungsi.

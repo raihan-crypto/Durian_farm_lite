@@ -1,8 +1,8 @@
 # Design Spec Teknis — Struktur ID Hash, Kode Desa, dan Alur Lokasi Kebun Ringan
 
 - **Status**: `DRAFT` — rancangan teknis target produk; belum diterapkan pada kode aplikasi, database, maupun kontrak API berjalan
-- **Versi**: 1.2
-- **Tanggal**: 2026-12-09
+- **Versi**: 1.3
+- **Tanggal**: 2026-12-11
 - **Ruang lingkup**: Perubahan struktur ID internal dan kode tampilan untuk Desa, Blok, Kebun, dan Pohon; alur pembuatan kebun ringan bagi Petani beserta pelengkapan lokasi melalui fitur **Lengkapi data**; serta analisis dampak lintas relasi data, tampilan, API, database, QR publik, dan sinkronisasi mobile
 - **PRD & aturan bisnis terkait (`DRAFT`)**:
   - [`PRD_SISTEM_DURIAN_FARM.md`](../business/PRD_SISTEM_DURIAN_FARM.md)
@@ -39,7 +39,7 @@ Tabel berikut memisahkan fakta implementasi yang sudah berjalan pada repository 
 | **Kode Desa (`village_code`)** | `VARCHAR(10) NULL`; dibentuk oleh `TerritoryCodeService::villageCodeFor()` dari referensi lokal `BanyumasRegionData` (`[KodeKecamatan].[UrutDesa]`, mis. `06.05` atau fallback `00.xx`). | Satu-satunya kode tampilan wilayah pada sistem, mengacu kode desa nasional setelah sumber disepakati (`OD-02`). Berdiri sendiri pada entitas Desa, tidak diturunkan ke entitas anak, dan bernilai `NULL` saat lokasi desa belum terverifikasi. |
 | **Kode Blok (`block_code`)** | `VARCHAR(10) NULL`; dibentuk sebagai `[KodeDesa].[UrutBlok]` (mis. `06.05.01`) untuk blok awal (`Blok 01`–`Blok 30`), serta di-*cascade* ulang jika `village_code` berubah. | **Ditiadakan sebagai kode tampilan.** Blok menjadi pengelompokan relasional di bawah Desa tanpa prefix kode Desa. Desa yang mulai digunakan memiliki minimal 30 Blok awal; pemicunya dijelaskan pada `OD-04`. |
 | **Kode Kebun (`garden_code`)** | `VARCHAR(20) NULL`; nomor 3 digit manual (`001`–`999`) atau otomatis mulai `100` per blok (`TerritoryCodeService::gardenCodeFor()`), diminta pada modal buat kebun dan ditampilkan di UI. | **Ditiadakan sebagai kode tampilan dan input form.** Kebun merupakan pengelompokan/entitas terkait di bawah Blok/Desa yang dikenali lewat nama kebun, konteks wilayah, dan kepemilikan. |
-| **Kode & NIK Pohon (`tree_code`, `tree_identity_number`)** | `trees.tree_code VARCHAR(100) NOT NULL` (`UNIQUE(garden_id, tree_code)`) dan `tree_identity_number VARCHAR(50) NULL` berformat `[KodeBlok].[KodeKebun]-[Varietas]-[Urut 4 digit]` (`TreeIdentityNumberService`), ikut di-*cascade* saat kode wilayah berubah. | **Ditiadakan sebagai kode tampilan.** Pohon merupakan entitas terkait di dalam Kebun tanpa kode turunan wilayah; UI menggunakan nama pohon (jika ada), varietas, kebun asal, status, dan umur/tanggal tanam. |
+| **Kode & NIK Pohon (`tree_code`, `tree_identity_number`)** | `trees.tree_code VARCHAR(100) NOT NULL` (`UNIQUE(garden_id, tree_code)`) dan `tree_identity_number VARCHAR(50) NULL` berformat lama yang dibuat oleh `TreeIdentityNumberService`. | Kode identifikasi tampilan ringkas: `[KODE_DESA]-[NO_KEBUN_DI_DESA]-[NO_POHON]-[KODE_VARIETAS]`, contoh `D02-07-012-BW`. Bukan ID internal, foreign key, atau token QR. |
 | **Pembuatan awal Kebun oleh Petani** | `AddGardenWizardModal` meminta nama Kebun dan nama Desa; `GardenRequest` menerima `draft_village_name`, dan `GardenController` menyimpan record Draft tanpa `block_id`. | Petani hanya memasukkan **Nama Kebun**. Record kebun langsung dibuat tanpa status Draft dan tanpa teks Desa sementara. Lokasi dilengkapi kemudian melalui fitur yang sudah ada; izin operasi sebelum lengkap masih perlu diputuskan. |
 | **Katalog wilayah dan daftar Desa/Blok Admin** | `referenceCatalog()` saat ini statis untuk Banyumas; endpoint Desa/Blok sudah dipaginasi, tetapi Desa tidak difilter berdasarkan pemakaian dan halaman Blok memuat opsi Desa maksimal 100. Desa otomatis membuat 30 Blok dan command backfill memproses seluruh Desa. | Katalog referensi mencakup Indonesia dan dipilih secara bertingkat tanpa memuat semua data sekaligus. Desa yang mulai digunakan mendapat minimal 30 Blok secara lazy/idempoten. Dashboard Admin menampilkan Desa/Blok yang sudah dipakai kebun saja. Lihat [`NATIONAL_TERRITORY_CATALOG_SPEC.md`](./NATIONAL_TERRITORY_CATALOG_SPEC.md). |
 | **Fitur "Lengkapi data" di Dashboard Petani** | Seksi **Perlu dilengkapi** (`PetaniDashboardView`) memeriksa kekosongan `area_m2`/`area_hectares` dan `address`/`description`, lalu mengarahkan ke banner/modal **Lengkapi Data Kebun** (`PetaniGardenDashboard` & `GardenDetailPage`) yang saat ini hanya memuat dropdown `Desa`, `Blok`, `Nama Kebun`, `Luas (m²)`, dan `Patokan/Deskripsi`. | **Digunakan kembali dan diperluas tanpa alur duplikat**: pengingat **Perlu dilengkapi** dan modal **Lengkapi Data Kebun** menangani **Provinsi → Kabupaten/Kota → Kecamatan → Desa kanonik → Blok**, luas (`m²`), dan patokan/deskripsi. Kebun tercatat segera; pelengkapan memperbarui lokasi. |
@@ -63,21 +63,36 @@ Tabel berikut memisahkan fakta implementasi yang sudah berjalan pada repository 
      - Kode tampilan Desa (`village_code`) diperbarui.
 3. **Peran dan batas visibilitas**:
    - ID hash menjadi kunci relasi internal pada database (`PK`/`FK`), parameter resource pada endpoint terautentikasi (`/api/v1`), kunci referensi pada cache SQLite serta delta/tombstone sinkronisasi mobile, dan penunjuk record pada `audit_logs`.
-   - ID hash **bukan kode operasional pengguna**: tidak ditampilkan pada kartu, kolom tabel, label cetak identitas pohon, pengingat dashboard, maupun respons halaman/API QR publik.
+   - ID hash **bukan kode operasional pengguna**: tidak ditampilkan pada kartu, kolom tabel, label cetak, pengingat dashboard, maupun respons halaman/API QR publik. Kode identifikasi tampilan pohon terpisah dan boleh ditampilkan/dicetak secara internal.
 
-### 2.2 Aturan Kode Tampilan (Hanya untuk Desa)
+### 2.2 Aturan Kode Wilayah dan Kode Identifikasi Pohon
 
-1. **Eksklusivitas kode tampilan**: Di antara keempat entitas wilayah dan tanaman (`Desa`, `Blok`, `Kebun`, `Pohon`), kode tampilan khusus **hanya digunakan pada Desa** (`villages.village_code`).
+1. **Kode wilayah**: Kode wilayah administratif disimpan pada Desa (`villages.village_code`). Kode ini menjadi komponen kode identifikasi pohon; bukan bagian dari ID internal Desa atau entitas turunannya.
 2. **Tanpa kode pada entitas turunan**:
    - **Blok** hanya merupakan pengelompokan di bawah Desa dan ditampilkan dengan nama blok (misalnya `Blok 01` atau nama blok lokal) serta konteks Desa.
    - **Kebun** hanya merupakan entitas/pengelompokan di bawah Blok dan Desa, ditampilkan dengan nama kebun dan konteks wilayahnya.
-   - **Pohon** hanya merupakan entitas tanaman yang terikat ke satu Kebun, ditampilkan dengan nama pohon (bila diisi), varietas, kebun asal, dan atribut tanam/status.
-3. **Isolasi penuh kode Desa**:
-   - `village_code` **tidak disertakan** di dalam ID internal maupun atribut kode apa pun pada Blok, Kebun, atau Pohon.
-   - Perubahan `village_code` pada master Desa hanya memperbarui record Desa tersebut dan **tidak memicu perhitungan ulang (*cascade*)** pada tabel `blocks`, `gardens`, maupun `trees`.
+   - **Pohon** memiliki kode identifikasi tampilan ringkas `[KODE_DESA]-[NO_KEBUN_DI_DESA]-[NO_POHON]-[KODE_VARIETAS]` selain nama pohon (bila diisi), varietas, kebun asal, dan atribut tanam/status. Kode adalah label turunan yang diperbarui mengikuti varietas/lokasi.
+3. **Isolasi kode Desa**:
+   - `village_code` tidak disertakan dalam ID internal atau atribut Blok/Kebun. Kode pohon tampilan mengambil kode Desa dari relasi saat dirender atau diperbarui.
+   - Perubahan kode Desa tidak mengubah ID internal. Kode identifikasi tampilan pohon terkait mengikuti kode Desa terbaru.
 4. **Larangan kode rekaan**: Record Desa atau referensi lokasi yang belum terverifikasi terhadap wilayah administratif lengkap tidak boleh diberi `village_code` sementara/sekuensial buatan aplikasi; nilai kode dibiarkan `NULL` (ditampilkan sebagai *Kode desa belum tersedia* pada antarmuka admin bila relevan) sampai terhubung ke referensi kode desa nasional yang sah (`OD-02`).
 
-### 2.3 Struktur Relasi dan Pengelompokan Target
+### 2.3 Aturan Kode Identifikasi Pohon Ringkas
+
+Kode identifikasi pohon target mengikuti format `[KODE_DESA]-[NO_KEBUN_DI_DESA]-[NO_POHON]-[KODE_VARIETAS]`, contoh `D02-07-012-BW`.
+
+1. **Komponen kode**:
+   - `KODE_DESA`: kode wilayah Desa yang terverifikasi.
+   - `NO_KEBUN_DI_DESA`: nomor urut kebun dalam Desa tersebut; bukan kode input yang diminta dari Petani.
+   - `NO_POHON`: nomor identifikasi pohon yang ditetapkan sistem. Nomor ini tetap melekat pada ID pohon dan tidak berubah ketika pohon dipindahkan.
+   - `KODE_VARIETAS`: kode varietas yang dipilih pada data pohon.
+2. **Perubahan kode**: perubahan varietas memperbarui segmen terakhir. Pemindahan pohon ke kebun/Desa lain memperbarui segmen Desa dan nomor kebun berdasarkan lokasi barunya, namun mempertahankan nomor pohon. Setiap pembaruan tidak mengubah `trees.id`, histori, relasi pengukuran/aktivitas/panen, atau token QR.
+3. **Pembentukan otomatis**: Petani tidak mengisi kode atau nomor urut. Sistem membentuk kode dari data wilayah, urutan kebun, nomor pohon, dan kode varietas yang tersimpan. Format panjang segmen mempertahankan nol di depan secara konsisten; contoh di atas ilustratif dan panjang final mengikuti sumber kode serta aturan sequence yang diverifikasi.
+4. **Data belum lengkap**: jika Desa, nomor kebun, atau kode varietas belum tersedia/terverifikasi, jangan membuat kode sementara. Tampilkan status **Kode belum tersedia** hanya pada detail internal yang memerlukan identifikasi; ID hash tetap menjadi kunci relasi.
+5. **QR**: QR menggunakan `public_token` acak yang terpisah dari kode identifikasi. Perubahan kode tampilan tidak meregenerasi token QR dan QR lama yang masih aktif tetap menunjuk ke pohon yang sama.
+6. **Keunikan nomor**: implementasi wajib menetapkan sequence yang aman dari duplikasi dan penggunaan ulang. Kode tampilan tidak boleh menjadi satu-satunya constraint identitas atau relasi. Nomor pohon yang melekat saat perpindahan perlu diperiksa terhadap kemungkinan benturan tampilan di kebun tujuan, tanpa mengubah ID pohon.
+
+### 2.4 Struktur Relasi dan Pengelompokan Target
 
 Hierarki konseptual produk tetap **Desa → Blok → Kebun → Pohon**, dengan seluruh keterkaitan dijaga oleh foreign key berbasis ID hash:
 
@@ -86,7 +101,7 @@ flowchart LR
     V["Desa (villages)<br/>PK: id (hash)<br/>Kode tampilan: village_code"]
     B["Blok (blocks)<br/>PK: id (hash)<br/>FK: village_id (hash)<br/>Tanpa kode tampilan"]
     G["Kebun (gardens)<br/>PK: id (hash)<br/>FK target: block_id (hash, nullable saat belum lengkap)<br/>Tanpa kode tampilan"]
-    T["Pohon (trees)<br/>PK: id (hash)<br/>FK: garden_id (hash)<br/>Tanpa kode tampilan"]
+    T["Pohon (trees)<br/>PK: id (hash)<br/>FK: garden_id (hash)<br/>Kode identifikasi: turunan"]
     Q["QR Pohon (tree_qr_codes)<br/>FK: tree_id (hash)<br/>Publik: public_token acak terpisah"]
 
     V -->|"1 : N"| B
@@ -234,7 +249,7 @@ Penyesuaian spesifik antarmuka:
 3. **Kontrak referensi wilayah bertingkat**:
    - Endpoint opsi wilayah registrasi/pelengkapan perlu menyediakan query bertingkat (`provinsi` → `kabupaten/kota` → `kecamatan` → `desa` → `blok`) atau pencarian desa berpaginasi dengan konteks wilayah penuh agar klien web dan mobile tidak menarik ratusan ribu baris wilayah nasional dalam satu respons `registrationOptions()`.
 4. **Kontrak endpoint Pohon**:
-   - `POST /api/v1/trees` dan `PUT /api/v1/trees/{id}` tidak lagi menerima, mewajibkan, atau mengembalikan `tree_code` / `tree_identity_number` sebagai atribut operasional pada skema target.
+   - `POST /api/v1/trees` tidak meminta kode dari klien; sistem membentuk kode identifikasi setelah relasi Kebun, Desa, dan Varietas tervalidasi. Resource pohon mengembalikan kode tampilan terpisah dari ID internal. `PUT /api/v1/trees/{id}` memperbarui kode tampilan otomatis bila varietas/lokasi berubah, tanpa menerima kode manual.
 5. **Payload Resource JSON**:
    - `GardenResource` menyertakan indikator kelengkapan lokasi yang eksplisit (mis. `is_location_complete` / `location_status`) serta objek konteks wilayah yang aman terhadap `block = null`; tidak ada nama Desa sementara dari form awal.
 
@@ -252,7 +267,7 @@ Berdasarkan inventaris `DATA_DICTIONARY.md` dan migrasi terbaru (`care_activitie
 
 Ketentuan skema dan migrasi database:
 1. **Kolasi dan indeks**: Jika format ID hash yang dipilih pada `OD-01` bersifat *case-sensitive* (mis. `base62` atau `base64url`), seluruh kolom PK dan FK wajib menggunakan charset/collation biner (`ascii_bin`) di MariaDB agar dua hash yang berbeda huruf besar/kecil tidak memicu `Duplicate entry` dan agar foreign key constraint valid secara identik. Jika memakai `hex` lowercase atau `base32` satu-kasus, `ascii_general_ci` / `ascii_bin` sama-sama aman dan lebih hemat indeks dibanding `utf8mb4` (1 byte vs 4 byte per karakter).
-2. **Constraint tabel `trees`**: Kolom `trees.tree_code` saat ini `NOT NULL` dengan `UNIQUE(garden_id, tree_code)`. Pada migrasi skema, kolom ini wajib diubah menjadi `NULL`-able terlebih dahulu (sebelum akhirnya dipensiunkan sesuai `OD-05`) agar penambahan pohon baru tanpa kode tampilan tidak gagal di level database.
+2. **Constraint tabel `trees`**: Runtime mewajibkan `trees.tree_code` dan membatasi keunikan per kebun. Pada target, tentukan apakah kolom ini dipetakan menjadi kode tampilan baru atau kode tampilan dihitung dari atribut sequence tersimpan; jangan menghapus/mengubah constraint sebelum seluruh data lama direkonsiliasi dan kode target dapat dibentuk. Kode tampilan bukan PK/FK.
 3. **Aturan anti-duplikasi (`TerritoryDuplicateGuard`)**:
    - Keunikan nama Desa yang terverifikasi harus dievaluasi pada lingkup **`province + regency + district + name`** (atau `village_code` nasional), bukan hanya `district + name`, karena nama kecamatan yang sama lazim ditemukan di kabupaten berbeda.
    - Keunikan nama Kebun tetap diperiksa per `block_id` (termasuk terhadap record di Trash Bin / `withTrashed()`) saat `block_id` dipilih atau diperbarui melalui **Lengkapi data**. Kebijakan duplikasi nama sebelum lokasi diketahui perlu ditentukan tanpa mengandalkan nama Desa sementara yang tidak dikumpulkan.
@@ -271,14 +286,15 @@ Ketentuan skema dan migrasi database:
 3. **Penyesuaian tampilan publik (`PublicTreePresenter`) dan cetak label**:
    - Field `tree_code` dikeluarkan dari whitelist default/presentasi publik target; identitas pohon pada halaman publik menggunakan `tree_name` (jika tersedia), `variety`, `garden.name`, umur/tanggal tanam, status, pengukuran terakhir, foto publik, dan `general_location` sesuai konfigurasi `public_fields`.
    - Resolusi `general_location` (`Desa, Kecamatan, Kabupaten/Kota, Provinsi`) wajib dibuat *null-safe*: apabila pohon berada pada kebun yang lokasinya masih **Belum lengkap** (`block` belum terisi), halaman publik menampilkan informasi wilayah sejauh yang telah terverifikasi atau menyembunyikan baris lokasi umum tanpa melempar error server.
-   - Pada fitur cetak stiker/unduh QR di aplikasi internal, label pendamping di bawah gambar QR menampilkan nama pohon/varietas dan nama kebun (bukan `tree_code` atau ID hash; lihat juga catatan transisi `OD-05`).
+   - Pada fitur cetak stiker/unduh QR di aplikasi internal, label pendamping menampilkan kode identifikasi ringkas, nama pohon/varietas, dan nama kebun. ID hash dan token QR mentah tidak dicetak sebagai teks.
+   - Petani dapat mencetak satu lembar QR dari Dashboard Kebun. Hasil hanya mencakup pohon dalam kebun yang dipilih dan berada dalam scope akses Petani; template mengikuti lembar QR admin yang ada.
 
 ### 4.8 Dampak terhadap Aplikasi Mobile Offline-First dan Sinkronisasi
 
 1. **Skema dan migrasi SQLite (`durian_farm_offline.db`)**:
    - Kolom `id` dan kolom relasi (`village_id`, `block_id`, `garden_id`, `tree_id`) pada SQLite bertipe `TEXT`, sehingga secara penyimpanan dasar kompatibel dengan string ID hash, tetapi memerlukan kenaikan `currentVersion` (dari versi `2` ke versi berikutnya secara aditif sesuai aturan `MOBILE_SQLITE_SCHEMA.md`) untuk:
      - Menjadikan atribut lokasi kebun di tabel lokal `gardens` mendukung kebun yang belum memiliki `block_id` dan menyimpan indikator kelengkapan yang diperlukan;
-     - Melepas kewajiban `tree_code` pada tabel lokal `trees` dan model Dart;
+     - Menyediakan kode identifikasi tampilan yang dibentuk server pada model lokal `trees`, terpisah dari ID pohon;
      - Memperbarui indeks lokal bila ada perubahan kolom pencarian.
    - Query pembacaan daftar kebun lokal di repository Flutter (`gardens` → `blocks` → `villages`) wajib menggunakan `LEFT JOIN` agar kebun dengan lokasi belum lengkap tetap tampil di perangkat mobile dan tidak dianggap hilang.
 2. **Bootstrap dan Delta Pull (`/api/v1/sync/bootstrap`, `/sync/changes`, `/sync/pull`)**:
@@ -319,12 +335,11 @@ Dashboard menandai kelengkapan lokasi secara terpisah dari status siklus hidup k
 ### OD-04 — Pemicu Penyediaan Minimal 30 Blok Awal
 **Keputusan produk:** setiap Desa yang mulai digunakan untuk kebun harus memiliki minimal 30 Blok awal (`Blok 01`–`Blok 30`). Sediakan Blok secara lazy dan idempoten saat Desa pertama kali dipakai dalam alur **Lengkapi data**. Jangan membuat Blok untuk seluruh katalog nasional saat import. Blok tambahan boleh ditambahkan sesuai kebutuhan dan permission. Implementasi harus memastikan retry/permintaan bersamaan tidak menimbulkan duplikasi.
 
-### OD-05 — Penanganan Kode Lama (`village_code` lokal, `block_code`, `garden_code`, `tree_code`, `tree_identity_number`)
+### OD-05 — Penanganan Kode Lama dan Migrasi Kode Pohon
 - **Hal yang perlu diputuskan**:
   1. Perlakuan atas nilai kode lama yang sudah tersimpan pada database berjalan:
      - Apakah dipertahankan sementara pada kolom legacy *read-only* (disembunyikan dari UI reguler, namun tersimpan untuk jejak audit dan referensi rekonsiliasi) lalu dihapus pada migrasi fase berikutnya, atau langsung diarsipkan ke tabel histori migrasi.
-  2. Dampak operasional lapangan untuk **Pohon tanpa kode tampilan**:
-     - Apabila terdapat plakat fisik lama di kebun yang sebelumnya mencantumkan `tree_code` / NIK tertulis selain QR, apakah diperlukan masa transisi pencarian internal bagi admin/pemilik, dan apakah untuk pohon baru yang tidak diberi `tree_name` diperlukan atribut bantu non-kode (seperti catatan posisi/baris opsional) guna memudahkan identifikasi kasatmata sebelum QR dipindai.
+  2. Migrasi kode lama menjadi kode tampilan target: tetapkan strategi backfill, nomor kebun dalam Desa, nomor pohon permanen yang unik, rekonsiliasi kode lama duplikat, dan kompatibilitas pencarian selama transisi. Jangan mengubah ID internal atau token QR saat kode tampilan diperbarui.
 
 ---
 
@@ -337,8 +352,8 @@ Dashboard menandai kelengkapan lokasi secara terpisah dari status siklus hidup k
 
 ### 6.2 Kriteria Penerimaan Target (Saat Implementasi Dilakukan)
 - [ ] `villages.id`, `blocks.id`, `gardens.id`, dan `trees.id` menggunakan ID hash acak yang unik, *opaque*, dan tidak pernah berubah saat nama, parent, varietas, atau status lokasi berubah.
-- [ ] Hanya Desa yang menampilkan kode tampilan (`village_code`); Blok, Kebun, dan Pohon tidak menampilkan kode tampilan maupun ID hash di UI.
-- [ ] Kode Desa tidak disisipkan ke dalam ID maupun atribut Blok, Kebun, atau Pohon, dan perubahan kode Desa tidak memicu *cascade* ke entitas turunan.
+- [ ] Kode identifikasi pohon ditampilkan dengan format `[KODE_DESA]-[NO_KEBUN_DI_DESA]-[NO_POHON]-[KODE_VARIETAS]`; ID hash internal tetap terpisah dan tidak ditampilkan.
+- [ ] Kode pohon berubah saat varietas atau lokasi pohon berubah, tetapi `trees.id`, histori, relasi, dan token QR tetap sama.
 - [ ] Petani dapat membuat kebun baru dengan hanya mengisi **Nama Kebun**; record langsung tercatat tanpa status Draft dan tanpa nama Desa sementara.
 - [ ] Dashboard menampilkan kebun dengan penanda **Lokasi belum lengkap** sampai data lokasi wajib diisi melalui fitur **Lengkapi data** yang sudah tersedia.
 - [ ] Penyelesaian Provinsi, Kabupaten/Kota, Kecamatan, Desa, dan Blok memakai kembali pengingat **Perlu dilengkapi** dan fitur **Lengkapi data** yang sudah tersedia di dashboard/detail kebun Petani tanpa alur pelengkapan duplikat.

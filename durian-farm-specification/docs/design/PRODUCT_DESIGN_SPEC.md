@@ -141,7 +141,7 @@ Bagian utama: nama, luas, alamat/lokasi sesuai izin, desa, blok, pemilik aktif, 
 - Status pohon ditulis sebagai label dan teks; jangan menyandarkan arti pada warna saja.
 - Buat/ubah pohon mengelompokkan identitas, varietas/tanggal tanam, status/lokasi, dan media. Field tidak terpakai tidak ditampilkan.
 - ID hash otomatis bersifat internal dan tidak ditampilkan sebagai kode operasional.
-- Hanya kode Desa ditampilkan. Blok, Kebun, dan Pohon dikenali melalui nama dan konteks relasi; perubahan lokasi/varietas tidak mengganti ID pohon.
+- ID internal pohon tidak ditampilkan. Kode identifikasi pohon ringkas dapat ditampilkan di detail pohon dan label QR; formatnya `[KODE_DESA]-[NO_KEBUN_DI_DESA]-[NO_POHON]-[KODE_VARIETAS]`. Kode berubah mengikuti varietas/lokasi, sedangkan ID internal pohon tetap stabil.
 - Pengukuran adalah aksi **Tambah pengukuran** yang menghasilkan histori, bukan form untuk menimpa nilai lama. Minimal satu ukuran harus diisi.
 
 ### Varietas dan foto
@@ -162,6 +162,8 @@ Bagian utama: nama, luas, alamat/lokasi sesuai izin, desa, blok, pemilik aktif, 
 - Regenerasi menjelaskan bahwa QR lama tidak lagi menjadi rujukan, lalu meminta konfirmasi karena efeknya nyata.
 - Pengelolaan kode Desa dan QR tampil sebagai tugas admin terpisah, bukan tombol di form pohon. Sebelum mulai, tunjukkan jenis operasi dan cakupan pilihan; setelah selesai tampilkan jumlah berhasil/gagal dan tautan ke hasil per item bila tersedia.
 - Hasil cetak/unduhan memiliki QR dengan kontras tinggi, ruang kosong pemindaian yang cukup, label kebun/pohon seperlunya, dan tanpa token privat yang dapat diedit secara tak sengaja.
+- Dari Dashboard Kebun Petani, aksi **Cetak label QR** menghasilkan lembar berisi label QR pohon dalam kebun aktif saja. Gunakan template cetak QR internal yang sama dengan panel admin agar ukuran dan keterbacaan konsisten, tetapi query harus menerapkan scope akses Petani. Beri pratinjau jumlah label/kebun sebelum membuka dialog cetak; sediakan keadaan kosong saat kebun belum memiliki pohon dan keadaan error yang dapat dicoba ulang.
+- Kartu pohon yang data tanamnya belum lengkap menampilkan ikon dan label teks **Data tanam belum lengkap** secara konsisten pada daftar pohon Dashboard Kebun dan Dashboard Pohon; kartu tetap membuka detail pohon untuk melengkapi datanya.
 - Halaman publik QR tidak menampilkan navigasi admin, PII, koordinat presisi, atau ID internal. Error token netral dan tidak membocorkan status privat pohon.
 
 ## 7. Aktivitas perkebunan

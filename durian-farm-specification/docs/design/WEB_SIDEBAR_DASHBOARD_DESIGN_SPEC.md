@@ -63,7 +63,7 @@ Dashboard Kebun mengikuti kebun aktif yang dipilih dari kartu kebun. Dashboard P
 - Dokumen ini hanya menetapkan UI role Petani. UI Super Admin tidak diubah.
 - Petani hanya melihat kebun dan data operasional dalam scope akun.
 - Dashboard Petani global tidak menampilkan panel cuaca; cuaca mengikuti kebun aktif di Dashboard Kebun.
-- Petani membuka QR dari detail pohon; tidak ada Pusat QR massal pada navigasi Petani.
+- Petani membuka QR dari detail pohon dan dapat mencetak lembar QR per kebun dari Dashboard Kebun; tidak ada Pusat QR global pada navigasi Petani.
 - Status sinkronisasi yang tampil adalah status akun/perangkat Petani sendiri; log audit/sinkronisasi global tidak ditampilkan.
 - Route langsung tetap memeriksa izin di backend dan menolak akses tanpa membocorkan data.
 - Route yang dibuka langsung tanpa izin menampilkan pesan akses ditolak tanpa membocorkan data.
@@ -121,9 +121,11 @@ Gunakan ringkasan yang mudah dipindai. Hindari pengulangan angka, kartu bersaran
 - Tampilkan bagian **Pohon perlu diperhatikan** untuk pohon Sakit/Dipantau dan pohon tanpa tanggal tanam maupun umur tanam. Setiap item menampilkan identitas pohon, nama kebun, dan status/alasan.
 - Sediakan pencarian serta filter kebun, varietas, status, dan data tanam belum lengkap; filter daftar tidak mengubah nilai ringkasan agregat.
 - Tampilkan daftar kartu pohon yang dapat dibuka.
-- Kartu pohon menampilkan nama pohon bila ada, nama kebun asal, varietas, status, serta umur/tanggal tanam jika tersedia. Nama kebun wajib terlihat; kode pohon tidak ditampilkan.
+- Kartu pohon menampilkan nama pohon bila ada, nama kebun asal, varietas, status, serta umur/tanggal tanam jika tersedia. Nama kebun wajib terlihat; ID hash internal tidak ditampilkan. Kode identifikasi ringkas dapat ditampilkan pada detail dan lembar QR.
 - Jika tanggal tanam dan umur tanam sama-sama tidak tersedia, kartu menampilkan badge **Data tanam belum lengkap** dengan tautan langsung ke detail pohon.
-- Detail pohon memuat identitas melalui nama/konteks, pengukuran & riwayat, QR sesuai izin, serta riwayat pemupukan/perawatan dan panen untuk pohon itu. Jangan menampilkan ID hash atau kode pohon.
+- Gunakan penanda **Data tanam belum lengkap** yang sama pada daftar pohon di Dashboard Kebun dan Dashboard Pohon, dengan ikon plus teks; jangan memakai warna saja sebagai penanda.
+- Detail pohon memuat identitas melalui kode tampilan ringkas/nama/konteks, pengukuran & riwayat, QR sesuai izin, serta riwayat pemupukan/perawatan dan panen untuk pohon itu. Jangan menampilkan ID hash.
+- Dashboard Kebun Petani menyediakan **Cetak label QR** untuk mencetak pohon di kebun terpilih saja. Ikuti template lembar QR panel admin, dengan pratinjau jumlah label dan state kebun kosong/error. Semua data harus dibatasi oleh akses Petani ke kebun itu.
 - Dari Dashboard Kebun, shortcut Pohon tetap membatasi daftar pada kebun aktif; dashboard lintas kebun tidak boleh menghilangkan label kebun asal.
 
 ### 3.6 Form tambah pohon
@@ -278,7 +280,7 @@ Gunakan ringkasan yang mudah dipindai. Hindari pengulangan angka, kartu bersaran
 
 - Tabel varietas dapat memiliki kolom **Kode** dan **Nama Varietas** bila kode varietas memang tersedia. Kode varietas terpisah dari kode wilayah dan tidak menjadi bagian kode tampilan pohon.
 - Kode varietas kosong menampilkan **Kode belum tersedia**. UI tidak mengarang kode.
-- Pohon tidak menampilkan Kode Pohon atau NIK sebagai identitas UI. Gunakan nama pohon bila tersedia, varietas, kebun asal, status, dan konteks desa/blok.
+- Kode identifikasi pohon ringkas dapat ditampilkan pada detail pohon dan label QR. Kartu daftar tetap berfokus pada nama pohon bila tersedia, varietas, kebun asal, status, dan konteks; ID hash internal tidak ditampilkan.
 - Setiap status pohon memakai semantic color token bersama teks status dan indikator nonwarna. Pemetaan token yang direkomendasikan:
 
 | Status | Token | Label yang terlihat |

@@ -75,7 +75,7 @@ Menu administrasi dan master data tidak ditentukan pada revisi UI Petani ini. Ja
 Semua tujuan berikut berada dalam konteks kebun aktif dan hanya menampilkan data yang diizinkan bagi akun Petani:
 
 - **Ringkasan & Cuaca** dan **Info Kebun** berada pada Dashboard Kebun.
-- **Pohon → Detail Pohon → Pengukuran & riwayat / QR**. QR dibuka dari detail pohon, bukan pusat QR massal.
+- **Pohon → Detail Pohon → Pengukuran & riwayat / QR**. QR tersedia dari detail pohon dan lembar QR massal per kebun tersedia pada Dashboard Kebun Petani.
 - **Aktivitas/Perawatan** adalah satu tujuan Petani untuk Penyiraman, Pemupukan, dan Pruning; pilihan per pohon/per kebun tersedia pada form. Penyemprotan, Pembungaan, dan Perkembangan buah yang sudah ada tetap dapat diakses.
 - **Panen** memuat Sesi & catatan panen dan Laporan; hasil tetap berkaitan dengan sesi, pohon, dan kebun.
 
@@ -128,7 +128,7 @@ Jangan memilih cuaca berdasarkan kebun lain atau lokasi global. Jika Petani berp
 - Form aktivitas mempertahankan konteks kebun dan pohon jika aktivitas terkait pohon. Produk pertanian dipilih dari dalam form Pemupukan/Penyemprotan, bukan melalui menu master Petani.
 - Histori catatan menampilkan jenis, tanggal, kebun/pohon terkait, pencatat, status simpan/sinkron, serta foto bila tersedia.
 - **Panen** berisi sesi dan catatan panen per pohon; **Laporan** berada di dalam Panen, mengikuti kebun dan periode terpilih. Ekspor hanya tersedia bila permission mengizinkan.
-- QR diakses dari detail pohon. Pusat QR massal bukan bagian dari UI Petani pada revisi ini.
+- QR tersedia dari Detail Pohon. Dari Dashboard Kebun, Petani juga dapat mencetak lembar QR untuk seluruh pohon di kebun tersebut; fitur ini tidak membuka pusat QR global dan tidak mengubah panel admin.
 
 ### 6.4 Dashboard Pohon Petani
 
@@ -137,16 +137,18 @@ Jangan memilih cuaca berdasarkan kebun lain atau lokasi global. Jika Petani berp
 - Sediakan bagian **Pohon perlu diperhatikan** yang mengutamakan pohon berstatus Sakit/Dipantau dan pohon dengan data tanam belum dilengkapi. Setiap item menunjukkan nama pohon bila tersedia, kebun asal, status/alasan, dan membuka detail pohon.
 - Sediakan pencarian nama pohon serta filter kebun, varietas, status, dan data tanam belum lengkap. Filter tidak boleh mengubah ringkasan agregat seluruh scope.
 - Tampilkan daftar pohon dalam kartu yang dapat dibuka.
-- Setiap kartu pohon menampilkan nama pohon bila tersedia, nama kebun asal, varietas, status, serta umur/tanggal tanam hanya jika tersedia. Nama kebun selalu tampak agar Petani mengetahui lokasi pohon; ID hash/kode pohon tidak ditampilkan.
+- Setiap kartu pohon menampilkan nama pohon bila tersedia, nama kebun asal, varietas, status, serta umur/tanggal tanam hanya jika tersedia. Nama kebun selalu tampak agar Petani mengetahui lokasi pohon; ID hash internal tidak ditampilkan. Kode identifikasi ringkas dapat ditampilkan pada detail/label QR sesuai `ID_AND_TERRITORY_CODE_SPEC.md`.
 - Tandai kartu dengan label **Data tanam belum lengkap** bila tanggal tanam dan umur tanam sama-sama tidak tersedia; jangan mengarang umur/tanggal.
+- Terapkan penanda **Data tanam belum lengkap** yang sama pada kartu pohon dalam Dashboard Kebun, bukan hanya Dashboard Pohon. Penanda berupa teks dan ikon/aksen yang jelas, tidak mengandalkan warna saja, dan kartu membuka detail pohon untuk tindakan **Lengkapi data pohon**.
 - Detail pohon menampilkan data identitas yang relatif tetap, pengukuran/riwayat, QR sesuai izin, serta riwayat aktivitas/panen yang berkaitan dengan pohon.
+- Dari Dashboard Kebun, sediakan aksi **Cetak label QR** untuk mencetak lembar QR semua pohon dalam kebun terpilih. Gunakan template, ukuran, kontras, dan perilaku cetak yang konsisten dengan lembar QR di panel admin; batasi data berdasarkan akses Petani ke kebun tersebut. Fitur ini hanya tersedia di panel Petani dalam lingkup perubahan ini dan tidak mengubah panel admin.
 - Pemupukan dan panen adalah catatan historis yang berubah seiring waktu; jangan menyajikannya sebagai atribut statis pohon atau mencampur riwayat pohon lain.
 - Dari konteks Dashboard Kebun, tautan Pohon membuka daftar yang difilter ke kebun aktif; dari navigasi Petani, Dashboard Pohon menampilkan semua pohon dalam scope Petani.
 
 ### 6.5 Tambah pohon
 
 - Form awal hanya meminta **Kebun** dan **Varietas**, lalu Petani menyimpan pohon.
-- Sistem membuat ID hash pohon secara otomatis di internal. ID tidak diminta sebagai input dan tidak ditampilkan sebagai kode.
+- Sistem membuat ID hash internal dan kode identifikasi tampilan pohon secara otomatis. Keduanya tidak diminta sebagai input; ID hash tidak ditampilkan sebagai kode.
 - Data penanaman dan kelengkapan pohon dipindahkan ke tindakan **Lengkapi data pohon** di detail pohon agar form awal singkat dan mengurangi isian yang tidak selalu diperlukan.
 - Runtime saat ini masih memvalidasi kode pohon. Saat migrasi ID, field/validasi legacy itu harus ditinjau agar form target tidak mensyaratkan kode tampilan; audit kedua form tetap diperlukan.
 
@@ -195,6 +197,8 @@ Jangan memilih cuaca berdasarkan kebun lain atau lokasi global. Jika Petani berp
 - [ ] Form tambah pohon hanya meminta kebun dan varietas; ID hash pohon dibuat secara internal dan data penanaman dilengkapi kemudian.
 - [ ] Data pohon, aktivitas, dan panen hanya berasal dari kebun aktif; pergantian kebun memperbarui seluruh konten dan filter.
 - [ ] Detail Pohon memberi akses ke pengukuran/riwayat dan QR sesuai permission.
+- [ ] Kartu pohon yang data tanamnya belum lengkap ditandai konsisten pada Dashboard Pohon dan Dashboard Kebun serta membuka detail pohon yang tepat.
+- [ ] Petani dapat mencetak satu lembar label QR untuk pohon dalam kebun terpilih; pohon di luar scope kebun tidak ikut tercetak.
 - [ ] Aktivitas/Perawatan Petani menyediakan Penyiraman, Pemupukan, dan Pruning, sasaran per pohon/per kebun, filter terkelompok, histori, dan pagination.
 - [ ] Penyemprotan, Pembungaan, dan Perkembangan Buah yang sudah ada tetap dapat diakses dan tidak kehilangan histori.
 - [ ] Produk dipilih dari form aktivitas; UI Petani tidak menampilkan halaman master produk.

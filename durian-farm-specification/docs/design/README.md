@@ -7,7 +7,7 @@ Dokumen rancangan UX/UI Durian Farm. Semua berstatus `DRAFT` kecuali dinyatakan 
 - [`WEB_SIDEBAR_DASHBOARD_DESIGN_SPEC.md`](./WEB_SIDEBAR_DASHBOARD_DESIGN_SPEC.md) — Rancangan accordion sidebar, dashboard cuaca, metrik scope-aware, state, dan aksesibilitas web.
 - [`TERRITORY_GARDEN_DARKMODE_DESIGN_SPEC.md`](./TERRITORY_GARDEN_DARKMODE_DESIGN_SPEC.md) — Rancangan detail Desa/Blok/Kebun, peta, alur pilihan wilayah, soft delete/restore, dan palet dark mode yang diperbarui.
 - [`LANDING_PAGE_DESIGN_SPEC.md`](./LANDING_PAGE_DESIGN_SPEC.md) — Rancangan landing page publik Durian Farm.
-- [`ID_AND_TERRITORY_CODE_SPEC.md`](./ID_AND_TERRITORY_CODE_SPEC.md) — Rancangan target ID hash, kode Desa, pengelompokan wilayah, alur pelengkapan lokasi, dan dampak migrasi.
+- [`ID_AND_TERRITORY_CODE_SPEC.md`](./ID_AND_TERRITORY_CODE_SPEC.md) — Rancangan target ID hash, kode wilayah dan kode identifikasi pohon ringkas, pengelompokan wilayah, alur pelengkapan lokasi, dan dampak migrasi.
 - [`NATIONAL_TERRITORY_CATALOG_SPEC.md`](./NATIONAL_TERRITORY_CATALOG_SPEC.md) — Katalog referensi wilayah nasional, aturan minimal 30 Blok lazy per Desa yang mulai dipakai, dan daftar operasional Desa/Blok Admin.
 - [`TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md`](./TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md) — Filter ringkas dengan satu tombol **Filter**, opsi wilayah operasional terpakai saja, pemilih Desa tanpa kode, serta tampilan referensi Admin.
 - [`FARMER_GARDEN_CREATION_FLOW_SPEC.md`](./FARMER_GARDEN_CREATION_FLOW_SPEC.md) — Alur pembuatan kebun Petani tanpa Draft dan penggunaan fitur **Lengkapi data** yang sudah ada.

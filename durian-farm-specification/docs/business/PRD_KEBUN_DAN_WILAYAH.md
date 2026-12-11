@@ -165,7 +165,7 @@ Data luas, umur, status, varietas, relasi owner, serta garden list/detail telah 
 - [ ] Tahap awal meminta Nama Kebun saja; kebun langsung tercatat tanpa status Draft dan tanpa Desa sementara.
 - [ ] Dashboard menandai lokasi belum lengkap sampai wilayah kanonik, Blok yang benar, dan luas m² tersimpan. Kebijakan akses operasi sebelum lengkap sudah disepakati.
 - [ ] Petani dapat menyelesaikan data administrasi dan Blok melalui alur **Lengkapi data** yang sudah tersedia.
-- [ ] Kode tampilan hanya tersedia untuk Desa; kode/nomor Blok, Kebun, dan Pohon tidak ditampilkan.
+- [ ] Kode wilayah Desa menjadi komponen kode identifikasi pohon ringkas; kode/nomor Blok dan Kebun tidak diminta sebagai input. Detail aturan kode pohon mengacu ke `ID_AND_TERRITORY_CODE_SPEC.md`.
 - [ ] Form pembuatan kebun Petani tidak menampilkan longitude/latitude.
 - [ ] Setelah kebun berhasil dibuat, notifikasi singkat muncul dan Petani tetap di dashboard; kartu kebun memberi akses **Lengkapi data**.
 - [ ] Luas kebun memakai satuan meter persegi sesuai keputusan penyimpanan yang disepakati.

@@ -34,7 +34,7 @@ Penghapusan data perlu dapat dipulihkan melalui soft delete dan pusat pemulihan 
 - Menampilkan ringkasan turunan yang relevan pada detail wilayah dan informasi lengkap kebun.
 - Menampilkan peta dan penanda lokasi dari koordinat yang tersedia, dengan kejelasan apakah titiknya presisi atau perkiraan.
 - Menargetkan soft delete yang dapat dipulihkan oleh `super_admin`, dengan audit dan dependency guard.
-- Menggunakan ID hash internal yang stabil dan hanya menampilkan kode Desa; Blok, Kebun, dan Pohon adalah pengelompokan/entitas tanpa kode tampilan.
+- Menggunakan ID hash internal yang stabil; kode wilayah berada pada Desa dan kode identifikasi pohon ringkas mengikuti keputusan pada [`ID_AND_TERRITORY_CODE_SPEC.md`](../design/ID_AND_TERRITORY_CODE_SPEC.md). Blok/Kebun tidak memerlukan kode input tersendiri.
 - Menyediakan pencarian dan filter wilayah yang konsisten pada halaman Desa, Blok, dan Kebun tanpa memuat seluruh katalog nasional ke browser.
 - Memperbarui warna dark mode di seluruh aplikasi tanpa mengubah susunan dan perilaku UI.
 
@@ -145,7 +145,7 @@ Pengguna dapat memakai preferensi tema aplikasi atau mengikuti preferensi perang
 ## 6. Data, ID, dan Katalog Wilayah
 
 - Runtime saat ini masih memakai UUID serta generator kode untuk Desa/Blok/Kebun/Pohon; ini catatan baseline, bukan target produk.
-- Target mengubah ID empat entitas menjadi ID hash acak stabil dan menghapus kode tampilan Blok/Kebun/Pohon. Hanya Desa mempunyai kode tampilan; sumber/format nasionalnya belum diputuskan.
+- Target mengubah ID empat entitas menjadi ID hash acak stabil, menghapus kode tampilan Blok/Kebun, dan membentuk kode pohon ringkas dari kode Desa, nomor kebun, nomor pohon, serta kode varietas. Sumber/format nasional kode Desa tetap mengikuti keputusan di spesifikasi kode.
 - Referensi administratif harus memiliki metadata sumber, versi, waktu sinkronisasi, relasi parent, serta proses untuk menandai perubahan/pemekaran. Jangan menanam enum tak terversi yang sulit diperbarui.
 - Pola filter operasional dan kolom tampilan Katalog Referensi Admin mengikuti [`TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md`](../design/TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md); tampilan ringkas tidak menghapus metadata provenance atau kode induk dari penyimpanan internal.
 - Definisi aktif/terpakai untuk pilihan wilayah adalah relasi operasional: Blok memiliki Kebun yang tidak dihapus dan Desa memiliki Blok terpakai. Status katalog atau persetujuan bukan pengganti definisi tersebut.

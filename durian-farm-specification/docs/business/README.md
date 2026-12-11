@@ -13,7 +13,7 @@
 - Kebutuhan filter Desa/Blok/Kebun serta tampilan kode dan jalur parent katalog Admin dirinci pada [`TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md`](../design/TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md), berstatus `DRAFT` dan belum diterapkan.
 - [`PRD_WEB_SIDEBAR_DASHBOARD_REDESIGN.md`](./PRD_WEB_SIDEBAR_DASHBOARD_REDESIGN.md) — PRD `DRAFT` untuk perubahan struktur sidebar web dan susunan dashboard, tanpa mengubah aturan permission atau sumber data.
 - [`PRD_TERRITORY_GARDEN_DARKMODE_UPDATE.md`](./PRD_TERRITORY_GARDEN_DARKMODE_UPDATE.md) — PRD `DRAFT` untuk pilihan administrasi wilayah nasional, detail Desa/Blok/Kebun, soft delete dan restore, ID hash/kode Desa target, serta pembaruan warna dark mode.
-- [`../design/ID_AND_TERRITORY_CODE_SPEC.md`](../design/ID_AND_TERRITORY_CODE_SPEC.md) — Rancangan target ID hash, kode tampilan Desa saja, lokasi kebun yang dapat dilengkapi bertahap, dan dampak migrasi lintas API/database/mobile.
+- [`../design/ID_AND_TERRITORY_CODE_SPEC.md`](../design/ID_AND_TERRITORY_CODE_SPEC.md) — Rancangan target ID hash, kode wilayah dan kode identifikasi pohon ringkas, lokasi kebun yang dapat dilengkapi bertahap, dan dampak migrasi lintas API/database/mobile.
 
 ## Sumber Bukti Utama
 
