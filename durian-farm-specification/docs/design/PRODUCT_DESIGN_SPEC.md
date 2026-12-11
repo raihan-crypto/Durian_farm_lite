@@ -8,6 +8,7 @@
 - **Landing page publik**: [`LANDING_PAGE_DESIGN_SPEC.md`](./LANDING_PAGE_DESIGN_SPEC.md)
 - **ID dan kode wilayah target**: [`ID_AND_TERRITORY_CODE_SPEC.md`](./ID_AND_TERRITORY_CODE_SPEC.md)
 - **Panduan proyek**: [`UI_UX_GUIDELINES.md`](../../../durian-farm-api/docs/UI_UX_GUIDELINES.md)
+- **Workspace Admin**: [`ADMIN_WORKSPACE_UX_DESIGN_SPEC.md`](./ADMIN_WORKSPACE_UX_DESIGN_SPEC.md) — target khusus penyederhanaan UX Admin; verifikasi permission dan route terhadap runtime.
 
 > Dokumen ini menjelaskan perilaku layar dan interaksi untuk kapabilitas dalam PRD. Gunakan design system dasar untuk palet, tipografi, aksesibilitas, dan dark mode. Semua aksi tetap tunduk pada permission dan territorial scope server.
 

@@ -1,0 +1,96 @@
+# PRD — Penyederhanaan UX Workspace Admin Durian Farm
+
+- **ID**: `FEAT-ADMIN-WORKSPACE-UX-01`
+- **Status**: `DRAFT` — target produk; belum diterapkan atau diverifikasi pada runtime
+- **Versi**: 1.0
+- **Tanggal**: 2026-12-11
+- **Cakupan**: UX/UI web untuk role administrasi (`super_admin` sesuai role yang dirujuk spesifikasi saat ini): navigasi, dashboard, daftar, detail, dan form
+- **Design Spec**: [`ADMIN_WORKSPACE_UX_DESIGN_SPEC.md`](../design/ADMIN_WORKSPACE_UX_DESIGN_SPEC.md)
+- **Design spec terkait**: [`PRODUCT_DESIGN_SPEC.md`](../design/PRODUCT_DESIGN_SPEC.md), [`WEB_SIDEBAR_DASHBOARD_DESIGN_SPEC.md`](../design/WEB_SIDEBAR_DASHBOARD_DESIGN_SPEC.md), [`TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md`](../design/TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md)
+- **PRD terkait**: [`PRD_SISTEM_DURIAN_FARM.md`](./PRD_SISTEM_DURIAN_FARM.md), [`PRD_WEB_SIDEBAR_DASHBOARD_REDESIGN.md`](./PRD_WEB_SIDEBAR_DASHBOARD_REDESIGN.md)
+
+> PRD Sidebar/Dashboard Web yang ada berfokus pada Petani dan menyatakan UI `super_admin` di luar cakupannya. Dokumen ini berdiri sebagai rancangan terpisah untuk workspace Admin; tidak mengganti cakupan PRD Petani.
+
+## 1. Latar Belakang
+
+Pengguna merasa UI Admin saat ini terlalu padat. Contoh pada halaman daftar Blok memperlihatkan pencarian, kontrol Wilayah, status, serta pilihan tingkat wilayah tampil bersamaan. Ini menambah beban visual sebelum Admin mulai bekerja.
+
+Admin membutuhkan workspace yang mudah dipindai, membuat tugas penting mudah ditemukan, dan menyajikan detail sesuai kebutuhan. Penyederhanaan harus menjaga semua fungsi dan akses yang sah; UI yang lebih sederhana tidak boleh menghilangkan kemampuan administrasi atau mengubah otorisasi.
+
+## 2. Tujuan
+
+- Mengurangi kepadatan informasi dan kontrol yang tampil bersamaan.
+- Membantu Admin mengenali tugas prioritas dan membuka modul yang tepat dengan cepat.
+- Menyatukan pola navigasi, pencarian, filter, tabel, detail, form, dan feedback.
+- Menjaga readability pada desktop dan perangkat layar sempit.
+- Mempertahankan seluruh aturan bisnis, permission, scope data, dan kemampuan yang sudah berjalan.
+
+## 3. Bukan Tujuan
+
+- Mengubah role, permission, otorisasi server, kepemilikan, atau territorial scope.
+- Menghapus atau mengganti fungsi bisnis hanya untuk mengurangi elemen visual.
+- Mengubah API, database, kontrak sinkronisasi, atau sumber data sebagai bagian dari redesign visual.
+- Mengubah pengalaman Petani, mobile, atau landing page pada dokumen ini.
+- Mengarang metrik, notifikasi, tugas tertunda, atau data yang tidak tersedia dari sumber resmi.
+- Menampilkan semua wilayah katalog nasional sebagai pilihan filter operasional Admin.
+
+## 4. Pengguna dan Prinsip Akses
+
+Target utama adalah pengguna administrasi web yang dirujuk spesifikasi sebagai `super_admin`. Nama role, daftar route, izin tiap tindakan, dan scope data wajib diverifikasi terhadap implementasi sebelum desain diterapkan.
+
+Navigasi, tombol, angka ringkasan, hasil pencarian, filter, detail, dan aksi tulis harus mengikuti permission dan scope server yang berlaku. Menyembunyikan atau menampilkan kontrol di UI bukan pengganti pemeriksaan backend.
+
+## 5. Kebutuhan Produk
+
+| ID | Kebutuhan |
+|---|---|
+| `FR-AUX-01` | Workspace Admin menggunakan hirarki informasi yang konsisten dan mengelompokkan menu berdasarkan pekerjaan, tanpa membuat route/fungsi baru yang belum ada. |
+| `FR-AUX-02` | Sidebar hanya menampilkan tujuan yang tersedia dan boleh diakses role. Setiap tujuan memiliki satu lokasi navigasi yang jelas; grup dapat dibuka/tutup dan halaman aktif mudah dikenali. |
+| `FR-AUX-03` | Dashboard menonjolkan tindakan yang perlu perhatian dan ringkasan kecil yang bermakna. Metrik hanya ditampilkan jika sumber datanya tersedia, terdefinisi, dan berada dalam scope Admin. |
+| `FR-AUX-04` | Halaman daftar menampilkan pencarian dan satu tombol **Filter** sebagai kontrol utama; filter lanjutan berada dalam panel sampai diminta. |
+| `FR-AUX-05` | Filter wilayah Desa/Blok/Kebun mengikuti [`TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md`](../design/TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md), termasuk opsi wilayah terpakai saja pada daftar operasional. |
+| `FR-AUX-06` | Tabel memprioritaskan kolom inti, pencarian, pagination, status yang relevan, serta aksi yang diizinkan. Kolom tambahan tidak boleh menimbulkan scroll horizontal yang tidak perlu. |
+| `FR-AUX-07` | Detail menyajikan informasi berjenjang dengan konteks dan relasi yang jelas. ID hash dan identifier teknis tidak menjadi konten utama UI. |
+| `FR-AUX-08` | Aksi utama terlihat konsisten dan aksi jarang/destruktif berada pada area sekunder dengan permission serta konfirmasi sesuai kebijakan. |
+| `FR-AUX-09` | Loading, kosong, hasil tidak ditemukan, gagal, sukses, dan akses ditolak memiliki pesan serta tindakan lanjut yang sesuai. Data/isian tidak hilang saat validasi atau request gagal. |
+| `FR-AUX-10` | Workspace mendukung keyboard, pembaca layar, kontras memadai, ukuran teks terbaca, dan layout responsif. |
+| `FR-AUX-11` | Perubahan visual tidak mengubah perilaku domain, kontrak API, atau akses data. Setiap perubahan implementasi yang ternyata membutuhkan perubahan tersebut mengikuti proses persetujuan/impact analysis terpisah. |
+
+## 6. Ukuran Keberhasilan UX
+
+Evaluasi target menggunakan walkthrough tugas Admin yang sudah ada, misalnya membuka daftar operasional, mencari record, menyaring wilayah, memeriksa detail, lalu melakukan aksi yang diizinkan. Kriteria review:
+
+- Admin dapat mengenali lokasi halaman dan aksi utama tanpa membaca seluruh layar.
+- Filter lanjutan tidak memenuhi area kerja sebelum diminta.
+- Navigasi tidak mengulang item yang menuju tujuan sama.
+- Data penting tetap terlihat dan label tidak bergantung pada warna saja.
+- Pengguna dapat menyelesaikan tugas utama melalui keyboard dan layout layar sempit.
+- Tidak ada kebocoran data lintas permission/scope atau klaim metrik dari sumber yang tidak tersedia.
+
+Nilai baseline atau target waktu numerik perlu ditentukan setelah walkthrough kondisi saat ini; dokumen ini tidak mengarang angka performa UX.
+
+## 7. Ketergantungan dan Batas Implementasi
+
+Sebelum implementasi, inventarisasi route/menu, permission, komponen UI, sumber angka dashboard, perilaku tabel, dan state request yang benar-benar berjalan. Susun peta kesenjangan runtime terhadap target ini. Gunakan komponen dan design token yang tersedia sebelum menambah pola visual baru.
+
+Panduan dari `modern-web-guidance-plugin` atau alat desain lain dapat dipakai sebagai masukan review, tetapi bukan sumber kebenaran untuk aturan bisnis, akses, data, atau kontrak API. Jika plugin tidak tersedia pada lingkungan kerja, lanjutkan audit berdasarkan kode, spesifikasi, dan walkthrough; jangan mengklaim sudah memakai plugin.
+
+## 8. Kriteria Penerimaan
+
+- [ ] Navigasi Admin dikelompokkan mengikuti tugas dan hanya memuat route yang benar-benar tersedia serta diizinkan.
+- [ ] Dashboard tidak dipenuhi kartu metrik yang setara; hanya ringkasan yang mendukung tindakan Admin dan memiliki sumber tepercaya yang ditampilkan.
+- [ ] Halaman daftar mempertahankan pencarian sebagai kontrol utama dan menyimpan filter lanjutan dalam satu panel **Filter**.
+- [ ] Filter wilayah mengikuti definisi wilayah terpakai dan aturan scope Admin yang telah ditetapkan.
+- [ ] Detail dan form menggunakan hirarki visual yang konsisten, feedback jelas, serta menjaga data/isian saat gagal.
+- [ ] Layout dapat digunakan pada desktop, tablet, dan mobile web tanpa kontrol penting tertutup atau scroll horizontal halaman yang tidak perlu.
+- [ ] Permission, scope akses, dan aturan bisnis tetap sama; UI tidak menjadi satu-satunya kontrol keamanan.
+- [ ] Seluruh perbedaan target dengan runtime dicatat sebelum implementasi dimulai.
+
+## 9. Keputusan yang Perlu Divalidasi
+
+1. Tugas Admin apa yang paling sering dan paling mendesak dalam penggunaan sehari-hari?
+2. Metrik dan antrean tindakan mana yang benar-benar tersedia dari API/runtime saat ini?
+3. Modul/route Admin mana yang paling padat dan sebaiknya menjadi halaman pilot setelah audit?
+4. Breakpoint dan pola tabel responsif apa yang sudah dipakai komponen web saat ini?
+
+Pertanyaan ini tidak menghalangi penyusunan arah visual awal, tetapi jawabannya diperlukan untuk memfinalkan prioritas dashboard dan urutan implementasi.

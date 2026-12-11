@@ -5,6 +5,7 @@ Dokumen rancangan UX/UI Durian Farm. Semua berstatus `DRAFT` kecuali dinyatakan 
 - [`PRODUCT_DESIGN_SPEC.md`](./PRODUCT_DESIGN_SPEC.md) — Rancangan UX/UI menyeluruh per role dan modul, termasuk web, mobile offline-first, dark mode, aksesibilitas, dan state antarmuka.
 - [`GOOGLE_STITCH_HANDOFF.md`](./GOOGLE_STITCH_HANDOFF.md) — Ringkasan produk siap dibagikan ke Google Stitch, termasuk fitur per halaman web/mobile dan Design Spec inti.
 - [`WEB_SIDEBAR_DASHBOARD_DESIGN_SPEC.md`](./WEB_SIDEBAR_DASHBOARD_DESIGN_SPEC.md) — Rancangan accordion sidebar, dashboard cuaca, metrik scope-aware, state, dan aksesibilitas web.
+- [`ADMIN_WORKSPACE_UX_DESIGN_SPEC.md`](./ADMIN_WORKSPACE_UX_DESIGN_SPEC.md) — Rancangan DRAFT UX/UI workspace Admin yang berfokus pada navigasi berbasis tugas, dashboard ringkas, daftar, filter, detail, dan form.
 - [`TERRITORY_GARDEN_DARKMODE_DESIGN_SPEC.md`](./TERRITORY_GARDEN_DARKMODE_DESIGN_SPEC.md) — Rancangan detail Desa/Blok/Kebun, peta, alur pilihan wilayah, soft delete/restore, dan palet dark mode yang diperbarui.
 - [`LANDING_PAGE_DESIGN_SPEC.md`](./LANDING_PAGE_DESIGN_SPEC.md) — Rancangan landing page publik Durian Farm.
 - [`ID_AND_TERRITORY_CODE_SPEC.md`](./ID_AND_TERRITORY_CODE_SPEC.md) — Rancangan target ID hash, kode Desa, pengelompokan wilayah, alur pelengkapan lokasi, dan dampak migrasi.
