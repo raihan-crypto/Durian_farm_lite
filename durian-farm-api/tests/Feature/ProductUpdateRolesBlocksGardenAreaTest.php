@@ -103,7 +103,7 @@ class ProductUpdateRolesBlocksGardenAreaTest extends TestCase
 
         $this->assertSame(27, Block::where('village_id', $village->id)->count());
 
-        Artisan::call('durian:backfill-village-blocks');
+        Artisan::call('durian:backfill-village-blocks', ['--all' => true]);
         $this->assertSame(30, Block::where('village_id', $village->id)->count());
     }
 

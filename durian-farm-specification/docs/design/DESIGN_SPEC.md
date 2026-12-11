@@ -142,7 +142,7 @@ Gunakan status item yang terlihat dan konsisten: **Menunggu sinkronisasi**, **Te
 - Satu kolom per baris pada ponsel; label selalu di atas field dan tetap terlihat saat field diisi. Placeholder hanya contoh, bukan pengganti label.
 - Tandai wajib secara tekstual, misalnya **Wajib**; tandai opsional seperlunya. Jangan menandai semua field dengan simbol yang tidak dijelaskan.
 - Gunakan keyboard numerik untuk jumlah/ukuran; tampilkan satuan di label atau suffix yang tidak ikut tersimpan sebagai angka.
-- Gunakan pilihan dengan pencarian untuk daftar panjang dan nama yang deskriptif, bukan kode internal saja. Tampilkan kode sebagai informasi sekunder bila membantu identifikasi.
+- Gunakan pilihan dengan pencarian untuk daftar panjang dan nama yang deskriptif, bukan kode internal saja. Pengecualian wilayah: pilihan Desa Petani menampilkan/mencari nama saja setelah parent dipilih; Kode Referensi ditampilkan pada tabel Katalog Referensi Admin sesuai [`TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md`](./TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md), bukan sebagai label pemilih.
 - Validasi dekat field, setelah pengguna selesai mengisi atau saat submit; ringkas masalah di bagian atas bila ada lebih dari satu. Fokuskan ke kesalahan pertama tanpa menghapus input lain.
 - Pertahankan draft ketika aplikasi berpindah latar, jaringan putus, validasi gagal, atau foto gagal.
 - Jangan menanyakan ulang data yang sudah dapat diturunkan dari konteks. Tampilkan ringkasan konteks sebelum simpan sebagai pemeriksaan, bukan sebagai langkah form tambahan.

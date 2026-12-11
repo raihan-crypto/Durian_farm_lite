@@ -5,6 +5,11 @@ import { AddGardenWizardModal } from '../components/AddGardenWizardModal';
 import { AdminLayout } from '../components/AdminLayout';
 import { ModalDialog } from '../components/ModalDialog';
 import { PetaniGardenCard, PetaniSummaryCards } from '../components/PetaniSharedCards';
+import {
+  EMPTY_TERRITORY_FILTER,
+  TerritoryFilterControl,
+  type TerritoryFilterValue,
+} from '../components/TerritoryFilterControl';
 import { ROUTES } from '../router';
 import type {
   GardenItem,
@@ -49,9 +54,8 @@ export function GardensPage({ onNavigate }: GardensPageProps) {
 
   const [search, setSearch] = useState('');
   const [appliedSearch, setAppliedSearch] = useState('');
-  const [filterVillageId, setFilterVillageId] = useState('');
-  const [filterBlockId, setFilterBlockId] = useState('');
-  const [showFilters, setShowFilters] = useState(false);
+  const [territoryFilter, setTerritoryFilter] = useState<TerritoryFilterValue>(EMPTY_TERRITORY_FILTER);
+  const [filterLocationStatus, setFilterLocationStatus] = useState('');
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -143,17 +147,20 @@ export function GardensPage({ onNavigate }: GardensPageProps) {
     return () => controller.abort();
   }, [loadTerritoryOptions]);
 
-  const visibleFilterBlocks = filterVillageId
-    ? blocks.filter((b) => b.village_id === filterVillageId)
-    : blocks;
-
   const editBlocksForVillage = useMemo(
     () => (editVillageId ? blocks.filter((b) => b.village_id === editVillageId) : []),
     [blocks, editVillageId],
   );
 
-  const activeFilterCount = (filterVillageId ? 1 : 0) + (filterBlockId ? 1 : 0);
-  const hasSearchOrFilter = Boolean(appliedSearch || filterVillageId || filterBlockId);
+  const hasSearchOrFilter = Boolean(
+    appliedSearch ||
+      territoryFilter.provinceName ||
+      territoryFilter.regencyName ||
+      territoryFilter.districtName ||
+      territoryFilter.villageId ||
+      territoryFilter.blockId ||
+      filterLocationStatus,
+  );
 
   const loadGardens = useCallback(
     async (signal?: AbortSignal) => {
@@ -164,8 +171,12 @@ export function GardensPage({ onNavigate }: GardensPageProps) {
         const res = await apiClient.gardens(
           {
             search: appliedSearch || undefined,
-            village_id: filterVillageId || undefined,
-            block_id: filterBlockId || undefined,
+            province: territoryFilter.provinceName || undefined,
+            regency: territoryFilter.regencyName || undefined,
+            district: territoryFilter.districtName || undefined,
+            village_id: territoryFilter.villageId || undefined,
+            block_id: territoryFilter.blockId || undefined,
+            location_status: (filterLocationStatus as 'complete' | 'incomplete') || undefined,
             page,
             per_page: 15,
           },
@@ -199,7 +210,16 @@ export function GardensPage({ onNavigate }: GardensPageProps) {
         }
       }
     },
-    [appliedSearch, filterVillageId, filterBlockId, page],
+    [
+      appliedSearch,
+      territoryFilter.provinceName,
+      territoryFilter.regencyName,
+      territoryFilter.districtName,
+      territoryFilter.villageId,
+      territoryFilter.blockId,
+      filterLocationStatus,
+      page,
+    ],
   );
 
   useEffect(() => {
@@ -208,18 +228,16 @@ export function GardensPage({ onNavigate }: GardensPageProps) {
     return () => controller.abort();
   }, [loadGardens]);
 
-  function handleSearchSubmit(e: FormEvent) {
-    e.preventDefault();
-    setAppliedSearch(search.trim());
+  function resetPanelFilters() {
+    setTerritoryFilter(EMPTY_TERRITORY_FILTER);
+    setFilterLocationStatus('');
     setPage(1);
   }
 
   function clearSearchAndFilters() {
     setSearch('');
     setAppliedSearch('');
-    setFilterVillageId('');
-    setFilterBlockId('');
-    setPage(1);
+    resetPanelFilters();
   }
 
   function openEdit(item: GardenItem) {
@@ -366,117 +384,43 @@ export function GardensPage({ onNavigate }: GardensPageProps) {
             </p>
           </div>
 
-          <div className="page-header-actions">
-            <form onSubmit={handleSearchSubmit} className="search-form" role="search">
-              <label htmlFor="gardens-search-input" className="sr-only">
-                Cari kebun
-              </label>
-              <input
-                id="gardens-search-input"
-                type="search"
-                className="field-input search-input"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Nama kebun atau lokasi"
-              />
-              {search && (
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-compact"
-                  onClick={() => {
-                    setSearch('');
-                    setAppliedSearch('');
-                    setPage(1);
-                  }}
-                >
-                  Bersihkan
-                </button>
-              )}
-            </form>
-
+          {canManage && (
             <button
               type="button"
-              className="btn btn-secondary"
-              aria-expanded={showFilters}
-              onClick={() => setShowFilters((prev) => !prev)}
+              className="btn btn-primary"
+              onClick={() => setShowCreateWizard(true)}
             >
-              Filter{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
+              Tambah Kebun
             </button>
-
-            {canManage && (
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => setShowCreateWizard(true)}
-              >
-                Tambah Kebun
-              </button>
-            )}
-          </div>
+          )}
         </div>
 
-        {showFilters && (
-          <div className="filter-panel" aria-label="Filter daftar kebun">
-            <div className="field">
-              <label htmlFor="filter-village" className="field-label">
-                Desa
-              </label>
-              <select
-                id="filter-village"
-                className="field-input"
-                value={filterVillageId}
-                onChange={(e) => {
-                  setFilterVillageId(e.target.value);
-                  setFilterBlockId('');
-                  setPage(1);
-                }}
-              >
-                <option value="">Semua Desa</option>
-                {villages.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="field">
-              <label htmlFor="filter-block" className="field-label">
-                Blok
-              </label>
-              <select
-                id="filter-block"
-                className="field-input"
-                value={filterBlockId}
-                onChange={(e) => {
-                  setFilterBlockId(e.target.value);
-                  setPage(1);
-                }}
-              >
-                <option value="">Semua Blok</option>
-                {visibleFilterBlocks.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {activeFilterCount > 0 && (
-              <button
-                type="button"
-                className="btn btn-outline btn-compact"
-                onClick={() => {
-                  setFilterVillageId('');
-                  setFilterBlockId('');
-                  setPage(1);
-                }}
-              >
-                Reset filter
-              </button>
-            )}
-          </div>
-        )}
+        <div style={{ marginTop: 14 }}>
+          <TerritoryFilterControl
+            idPrefix="gardens"
+            maxLevel="block"
+            searchValue={search}
+            searchPlaceholder="Cari nama kebun…"
+            searchAriaLabel="Cari nama kebun"
+            onSearchChange={setSearch}
+            territory={territoryFilter}
+            onTerritoryChange={(next) => {
+              setTerritoryFilter(next);
+              setPage(1);
+            }}
+            statusValue={filterLocationStatus}
+            statusLabel="Status"
+            statusOptions={[
+              { value: 'complete', label: 'Lokasi Lengkap' },
+              { value: 'incomplete', label: 'Lokasi Belum Lengkap' },
+            ]}
+            onStatusChange={(next) => {
+              setFilterLocationStatus(next);
+              setPage(1);
+            }}
+            onResetFilters={resetPanelFilters}
+          />
+        </div>
 
         {feedback && (
           <div className="alert-box alert-box--info" role="status" style={{ marginTop: 16 }}>

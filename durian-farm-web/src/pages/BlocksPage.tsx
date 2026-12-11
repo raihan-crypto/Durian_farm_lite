@@ -3,6 +3,11 @@ import { apiClient, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { AdminLayout } from '../components/AdminLayout';
 import { ModalDialog } from '../components/ModalDialog';
+import {
+  EMPTY_TERRITORY_FILTER,
+  TerritoryFilterControl,
+  type TerritoryFilterValue,
+} from '../components/TerritoryFilterControl';
 import { ROUTES } from '../router';
 import type { BlockItem, PaginationMeta, VillageItem } from '../types/api';
 import { formatDecimalId, formatNumberId } from '../utils/format';
@@ -62,7 +67,8 @@ export function BlocksPage({ onNavigate }: BlocksPageProps) {
   });
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [filterVillageId, setFilterVillageId] = useState('');
+  const [territoryFilter, setTerritoryFilter] = useState<TerritoryFilterValue>(EMPTY_TERRITORY_FILTER);
+  const [filterApprovalStatus, setFilterApprovalStatus] = useState('');
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -93,7 +99,7 @@ export function BlocksPage({ onNavigate }: BlocksPageProps) {
   const loadVillageOptions = useCallback(async (signal?: AbortSignal) => {
     setVillagesError(null);
     try {
-      const res = await apiClient.villages({ per_page: 100 }, signal);
+      const res = await apiClient.villages({ per_page: 50 }, signal);
       if (!signal?.aborted) {
         setVillages(res?.items ?? []);
       }
@@ -122,7 +128,11 @@ export function BlocksPage({ onNavigate }: BlocksPageProps) {
         const res = await apiClient.blocks(
           {
             search: debouncedSearch || undefined,
-            village_id: filterVillageId || undefined,
+            province: territoryFilter.provinceName || undefined,
+            regency: territoryFilter.regencyName || undefined,
+            district: territoryFilter.districtName || undefined,
+            village_id: territoryFilter.villageId || undefined,
+            approval_status: filterApprovalStatus || undefined,
             page,
             per_page: 15,
           },
@@ -155,7 +165,15 @@ export function BlocksPage({ onNavigate }: BlocksPageProps) {
         }
       }
     },
-    [debouncedSearch, filterVillageId, page],
+    [
+      debouncedSearch,
+      territoryFilter.provinceName,
+      territoryFilter.regencyName,
+      territoryFilter.districtName,
+      territoryFilter.villageId,
+      filterApprovalStatus,
+      page,
+    ],
   );
 
   useEffect(() => {
@@ -166,7 +184,7 @@ export function BlocksPage({ onNavigate }: BlocksPageProps) {
 
   function openCreate() {
     setEditing(null);
-    setVillageId(filterVillageId || (villages.length === 1 ? villages[0].id : ''));
+    setVillageId(territoryFilter.villageId || (villages.length === 1 ? villages[0].id : ''));
     setName('');
     setAreaHectares('');
     setDescription('');
@@ -260,7 +278,26 @@ export function BlocksPage({ onNavigate }: BlocksPageProps) {
     }
   }
 
-  const hasSearchOrFilter = Boolean(debouncedSearch || filterVillageId);
+  const hasSearchOrFilter = Boolean(
+    debouncedSearch ||
+      territoryFilter.provinceName ||
+      territoryFilter.regencyName ||
+      territoryFilter.districtName ||
+      territoryFilter.villageId ||
+      filterApprovalStatus,
+  );
+
+  function resetPanelFilters() {
+    setTerritoryFilter(EMPTY_TERRITORY_FILTER);
+    setFilterApprovalStatus('');
+    setPage(1);
+  }
+
+  function resetAllFilters() {
+    setSearch('');
+    setDebouncedSearch('');
+    resetPanelFilters();
+  }
 
   return (
     <AdminLayout
@@ -276,39 +313,39 @@ export function BlocksPage({ onNavigate }: BlocksPageProps) {
               Total {formatNumberId(pagination.total)} blok pada cakupan wilayah Anda.
             </p>
           </div>
-          <div className="page-header-actions">
-            <select
-              aria-label="Filter berdasarkan desa"
-              className="field-input filter-select"
-              value={filterVillageId}
-              onChange={(e) => {
-                setFilterVillageId(e.target.value);
-                setPage(1);
-              }}
-            >
-              <option value="">Semua Desa</option>
-              {villages.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.name}
-                </option>
-              ))}
-            </select>
+          {(canManage || canRequest) && (
+            <button type="button" className="btn btn-primary" onClick={openCreate}>
+              {canRequest ? 'Ajukan Blok Baru' : 'Tambah Blok'}
+            </button>
+          )}
+        </div>
 
-            <input
-              type="search"
-              aria-label="Cari blok"
-              className="field-input search-input"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari nama atau kode blok…"
-            />
-
-            {(canManage || canRequest) && (
-              <button type="button" className="btn btn-primary" onClick={openCreate}>
-                {canRequest ? 'Ajukan Blok Baru' : 'Tambah Blok'}
-              </button>
-            )}
-          </div>
+        <div style={{ marginTop: 14 }}>
+          <TerritoryFilterControl
+            idPrefix="blocks"
+            maxLevel="village"
+            searchValue={search}
+            searchPlaceholder="Cari nama blok…"
+            searchAriaLabel="Cari nama blok"
+            onSearchChange={setSearch}
+            territory={territoryFilter}
+            onTerritoryChange={(next) => {
+              setTerritoryFilter(next);
+              setPage(1);
+            }}
+            statusValue={filterApprovalStatus}
+            statusLabel="Status"
+            statusOptions={[
+              { value: 'approved', label: 'Disetujui' },
+              { value: 'pending_addition', label: 'Menunggu Persetujuan' },
+              { value: 'pending_deletion', label: 'Pengajuan Hapus' },
+            ]}
+            onStatusChange={(next) => {
+              setFilterApprovalStatus(next);
+              setPage(1);
+            }}
+            onResetFilters={resetPanelFilters}
+          />
         </div>
 
         {feedback && (
@@ -359,12 +396,7 @@ export function BlocksPage({ onNavigate }: BlocksPageProps) {
                   <button
                     type="button"
                     className="btn btn-secondary"
-                    onClick={() => {
-                      setSearch('');
-                      setDebouncedSearch('');
-                      setFilterVillageId('');
-                      setPage(1);
-                    }}
+                    onClick={resetAllFilters}
                   >
                     Reset pencarian &amp; filter
                   </button>

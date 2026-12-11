@@ -6,6 +6,7 @@
 - **Tanggal**: 2026-12-05
 - **PRD terkait**: [`PRD_KEBUN_DAN_WILAYAH.md`](./PRD_KEBUN_DAN_WILAYAH.md), [`PRD_SISTEM_DURIAN_FARM.md`](./PRD_SISTEM_DURIAN_FARM.md)
 - **Design Spec**: [`TERRITORY_GARDEN_DARKMODE_DESIGN_SPEC.md`](../design/TERRITORY_GARDEN_DARKMODE_DESIGN_SPEC.md)
+- **Filter dan tampilan referensi wilayah**: [`TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md`](../design/TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md)
 - **Aturan runtime terverifikasi**: [`BUSINESS_RULES.md`](./BUSINESS_RULES.md), [`DATA_DICTIONARY.md`](../database/DATA_DICTIONARY.md), [`RBAC_AND_SECURITY_MATRIX.md`](../security/RBAC_AND_SECURITY_MATRIX.md)
 - **Target ID/kode wilayah**: [`ID_AND_TERRITORY_CODE_SPEC.md`](../design/ID_AND_TERRITORY_CODE_SPEC.md)
 - **Repository yang mungkin terdampak saat implementasi**: specification, API, web, mobile; tinjau dampak sebelum mengubah kontrak atau skema
@@ -27,11 +28,14 @@ Penghapusan data perlu dapat dipulihkan melalui soft delete dan pusat pemulihan 
 ### Tujuan
 
 - Menggunakan pilihan/pencarian administratif nasional Provinsi → Kabupaten/Kota → Kecamatan → Desa untuk melengkapi wilayah.
+- Memisahkan katalog referensi wilayah seluruh Indonesia dari daftar operasional Admin. Dashboard Admin menampilkan Desa/Blok yang sudah digunakan kebun; katalog nasional tetap dapat dicari untuk memilih lokasi baru.
+- Menjamin minimal 30 Blok awal pada Desa yang mulai digunakan secara lazy/idempoten, tanpa membuat Blok untuk seluruh Desa saat import katalog.
 - Membuka halaman detail saat pengguna memilih baris Desa, Blok, atau Kebun; perubahan data hanya dimulai dari tombol **Edit**.
 - Menampilkan ringkasan turunan yang relevan pada detail wilayah dan informasi lengkap kebun.
 - Menampilkan peta dan penanda lokasi dari koordinat yang tersedia, dengan kejelasan apakah titiknya presisi atau perkiraan.
 - Menargetkan soft delete yang dapat dipulihkan oleh `super_admin`, dengan audit dan dependency guard.
 - Menggunakan ID hash internal yang stabil dan hanya menampilkan kode Desa; Blok, Kebun, dan Pohon adalah pengelompokan/entitas tanpa kode tampilan.
+- Menyediakan pencarian dan filter wilayah yang konsisten pada halaman Desa, Blok, dan Kebun tanpa memuat seluruh katalog nasional ke browser.
 - Memperbarui warna dark mode di seluruh aplikasi tanpa mengubah susunan dan perilaku UI.
 
 ### Bukan Tujuan
@@ -65,7 +69,11 @@ Role aplikasi pada versi ini hanya `super_admin` dan `petani`.
 - Setiap pilihan membatasi pilihan berikutnya. Kabupaten, kecamatan, dan desa bukan input bebas jika datanya tersedia di katalog referensi.
 - Super Admin tetap dapat memakai form administrasi bertingkat saat katalog tersedia. Petani tidak diwajibkan mengisi seluruh tingkatan sebelum membuat Kebun.
 - Pencarian pada pilihan desa panjang harus tersedia, mempertahankan pilihan sebelumnya, dan tidak menampilkan opsi anak yang tidak sesuai parent.
-- Nama Desa yang sama tidak otomatis menggabungkan record; pilihan harus dibedakan dengan konteks administratif. Kode tampilan khusus hanya untuk Desa dan format/sumbernya mengikuti keputusan target.
+- Pada alur Petani, setelah parent administratif dipilih, opsi Desa menampilkan nama Desa saja dan pencarian hanya berdasarkan nama; jangan menampilkan atau mencari dengan kode Desa. Relasi tetap memakai ID referensi yang tepat sehingga nama sama pada parent berbeda tidak digabung.
+- Area utama daftar hanya menampilkan pencarian nama dan satu tombol **Filter**. Panel Filter memuat wilayah bertingkat dan Status bila status domain yang relevan memang tersedia; pilihan aktif tampak sebagai chip dan tombol Filter menunjukkan jumlah filter aktif.
+- Opsi wilayah filter operasional hanya memuat Provinsi/Kabupaten/Kota/Kecamatan/Desa/Blok yang mempunyai data operasional terpakai dan terlihat dalam scope Admin. Blok terpakai memiliki Kebun yang tidak dihapus; Desa terpakai memiliki Blok terpakai. Blok awal kosong tidak membuat wilayah tampil.
+- Kebun tanpa relasi wilayah valid tetap dapat ditemukan melalui daftar atau pencarian nama tanpa filter wilayah, tetapi tidak menambahkan opsi wilayah. Penghapusan, pemindahan, dan pemulihan Kebun memperbarui opsi aktif/terpakai.
+- Untuk tabel Katalog Referensi Admin, tampilkan **Kode Referensi** tunggal, **Nama Wilayah**, **Tingkat**, dan **Wilayah Administratif** berupa nama parent. Sembunyikan **Kode Induk** dan **Sumber / Versi** pada tabel utama tanpa menghapus metadata internal untuk relasi, audit, dan pemeliharaan dataset.
 - Sumber data resmi, lisensi, versi, tanggal efektif, dan alur pembaruan katalog harus disepakati sebelum implementasi.
 
 ### 4.2 Lihat dan edit Desa
@@ -131,12 +139,16 @@ Pengguna dapat memakai preferensi tema aplikasi atau mengikuti preferensi perang
 | `FR-TG-13` | Dark mode seluruh aplikasi memakai palet baru pada Design Spec, dengan struktur visual dan perilaku tetap. |
 | `FR-TG-14` | Semua status, peta, input, tabel/list, dialog, fokus, toast, chart, dan state disabled/error memiliki warna dark-mode yang konsisten dan terbaca. |
 | `FR-TG-15` | Permission dan scope diperiksa pada setiap API operation; penyembunyian tombol di UI bukan pengganti otorisasi server. |
+| `FR-TG-16` | Daftar operasional Desa, Blok, dan Kebun menampilkan pencarian dan satu tombol Filter; panelnya menyediakan filter wilayah bertingkat dan Status bila relevan. Opsi wilayah hanya berasal dari data operasional terpakai yang terlihat di scope Admin, dimuat server-side sesuai parent. |
+| `FR-TG-17` | Pemilih Desa Petani menampilkan dan mencari nama Desa saja setelah parent dipilih; kode tidak ditampilkan/dicari. Tabel Katalog Referensi Admin menampilkan satu Kode Referensi dan Wilayah Administratif, sementara Kode Induk dan Sumber/Versi tidak tampil pada tabel utama namun tetap dipelihara sebagai metadata internal. |
 
 ## 6. Data, ID, dan Katalog Wilayah
 
 - Runtime saat ini masih memakai UUID serta generator kode untuk Desa/Blok/Kebun/Pohon; ini catatan baseline, bukan target produk.
 - Target mengubah ID empat entitas menjadi ID hash acak stabil dan menghapus kode tampilan Blok/Kebun/Pohon. Hanya Desa mempunyai kode tampilan; sumber/format nasionalnya belum diputuskan.
 - Referensi administratif harus memiliki metadata sumber, versi, waktu sinkronisasi, relasi parent, serta proses untuk menandai perubahan/pemekaran. Jangan menanam enum tak terversi yang sulit diperbarui.
+- Pola filter operasional dan kolom tampilan Katalog Referensi Admin mengikuti [`TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md`](../design/TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md); tampilan ringkas tidak menghapus metadata provenance atau kode induk dari penyimpanan internal.
+- Definisi aktif/terpakai untuk pilihan wilayah adalah relasi operasional: Blok memiliki Kebun yang tidak dihapus dan Desa memiliki Blok terpakai. Status katalog atau persetujuan bukan pengganti definisi tersebut.
 - Data runtime dan dokumen berstatus `VERIFIED` hanya diperbarui setelah migrasi benar-benar diterapkan dan diverifikasi.
 - Skema yang tersedia mencatat latitude/longitude pada Kebun dan Pohon. Ketersediaan koordinat pada Desa/Blok belum dikonfirmasi pada kamus data ini; peta pada detail Desa/Blok bergantung pada verifikasi model, API, dan proses input koordinat.
 - Koordinat peta harus memiliki validasi rentang dan status akurasi/sumber. Peta gagal dimuat tidak boleh menggagalkan bagian informasi lain.
@@ -158,12 +170,20 @@ Sebelum implementasi, inventarisasi semua entitas yang dapat dihapus, relasi par
 ## 9. Kriteria Penerimaan
 
 - [ ] Pilihan wilayah tersusun Provinsi → Kabupaten/Kota → Kecamatan → Desa dan tidak memungkinkan kombinasi parent-child yang tidak valid.
+- [ ] Halaman Desa, Blok, dan Kebun hanya menampilkan pencarian serta satu tombol Filter; panel filter memuat wilayah dan status yang relevan.
+- [ ] Opsi wilayah hanya menampilkan tingkatan yang memiliki data terpakai dalam scope Admin; Blok kosong tidak membuat wilayah tampil.
+- [ ] Kebun tanpa lokasi valid tetap dapat ditemukan melalui daftar/pencarian tanpa filter wilayah, tetapi tidak menambah pilihan wilayah.
+- [ ] Menghapus, memindahkan, atau memulihkan Kebun memperbarui pilihan wilayah terpakai secara konsisten.
+- [ ] Pemilih Desa Petani menampilkan nama saja dan tidak menerima pencarian kode; kode referensi tetap terlihat pada tabel katalog Admin sebagai satu kolom.
+- [ ] Tabel katalog Admin mengganti Kode Induk dan Sumber/Versi dengan Wilayah Administratif; metadata internal tetap tersedia untuk relasi dan tata kelola dataset.
 - [ ] Dataset nasional punya sumber, versi, dan tanggal pembaruan yang jelas sebelum digunakan.
+- [ ] Dashboard Admin hanya menampilkan Desa dan Blok yang telah dipakai kebun; pemilihan Petani tetap dapat mencari semua Desa dari katalog nasional.
+- [ ] Desa yang mulai digunakan memiliki minimal 30 Blok awal; import katalog tidak membuat Blok kosong nasional.
 - [ ] Klik baris Desa, Blok, atau Kebun membuka detail; hanya aksi **Edit** membuka form edit.
 - [ ] Detail Desa dan Blok menampilkan jumlah turunan sesuai scope dan definisi hitung yang disepakati.
 - [ ] Peta hanya menyatakan lokasi yang didukung koordinat; lokasi perkiraan diberi label dan memiliki alternatif teks.
 - [ ] Detail Kebun memuat data, pohon, aktivitas, dan laporan panen sesuai izin.
-- [ ] Hanya kode Desa ditampilkan; ID hash tidak tampil dan tidak berubah saat lokasi/parent berubah.
+- [ ] Kode Desa hanya ditampilkan pada konteks administrasi yang memang membutuhkannya, termasuk satu kolom Kode Referensi di katalog Admin; kode tidak muncul/dipakai untuk mencari Desa pada alur pilih Petani. ID hash tidak tampil dan tidak berubah saat lokasi/parent berubah.
 - [ ] Kebun dapat dibuat sebelum wilayah/Blok lengkap dan dilengkapi dari dashboard Petani yang sudah ada.
 - [ ] Hapus oleh pengguna berizin menghasilkan soft delete; hanya `super_admin` dapat memulihkan; restore memeriksa konflik dan menulis audit.
 - [ ] Perubahan dark mode hanya memengaruhi warna, tidak mengubah layout atau perilaku fitur.

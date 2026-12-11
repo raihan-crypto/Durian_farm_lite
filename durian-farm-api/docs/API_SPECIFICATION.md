@@ -103,7 +103,7 @@ Route domain berikut adalah rancangan kontrak, bukan daftar endpoint yang sudah 
 - `PUT /gardens/{id}` untuk **Lengkapi data** menerima `name`, `province`, `regency`, `district`, `village_id`, `block_id`, `area_m2`, serta `address`/`description` opsional.
 - **Target pelengkapan:** `PUT /gardens/{id}` mengaitkan wilayah kanonik dan Blok serta menyimpan luas; respons perlu memuat indikator kelengkapan lokasi yang disepakati. Tidak ada transisi status Draft→Aktif pada rancangan terbaru.
 - Kebijakan menerima/menolak endpoint operasional untuk kebun dengan lokasi belum lengkap belum diputuskan.
-- Siapkan 30 Blok `Blok 01`–`Blok 30` secara lazy/idempoten hanya untuk Desa yang dipakai. Query/kartu/grouping menggunakan FK; jangan mencocokkan nama Desa.
+- Pada target, setiap Desa yang mulai digunakan menyediakan minimal 30 Blok awal secara lazy/idempoten; jangan membuat Blok untuk seluruh katalog nasional saat import. Daftar Admin hanya memuat Desa/Blok yang sudah memiliki kebun, dengan pagination dan filter server-side. Query/grouping menggunakan FK; jangan mencocokkan nama Desa. Lihat [`NATIONAL_TERRITORY_CATALOG_SPEC.md`](../../durian-farm-specification/docs/design/NATIONAL_TERRITORY_CATALOG_SPEC.md).
 - Migrasi runtime harus mempertahankan kebun existing sebagai Aktif. Perubahan lifecycle memerlukan migrasi schema yang additive/aman; kontrak ini rancangan target sampai implementasi runtime diverifikasi.
 
 ### Pohon dan pengukuran

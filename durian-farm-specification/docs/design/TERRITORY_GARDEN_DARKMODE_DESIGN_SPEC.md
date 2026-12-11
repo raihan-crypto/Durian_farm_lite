@@ -5,6 +5,7 @@
 - **Tanggal**: 2026-12-05
 - **Platform**: Web dan Android mobile; komponen mengikuti design system yang sudah ada
 - **Design system dasar**: [`DESIGN_SPEC.md`](./DESIGN_SPEC.md), [`PRODUCT_DESIGN_SPEC.md`](./PRODUCT_DESIGN_SPEC.md)
+- **Rujukan filter wilayah dan katalog referensi**: [`TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md`](./TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md)
 
 > Perubahan dark mode dalam dokumen ini hanya menyentuh warna. Jangan mengubah layout, ukuran, tipografi, urutan konten, ikon, atau perilaku halaman sebagai bagian dari pembaruan palet.
 
@@ -24,14 +25,14 @@
 - Tombol berlabel **Edit** menjadi kontrol terpisah dan hanya tampil jika user memiliki permission.
 - Jangan membuat seluruh baris sebagai tombol edit. Hindari edit-on-click, double-click tersembunyi, atau hanya mengandalkan ikon pensil tanpa label aksesibel.
 - Aksi hapus berada di menu aksi sekunder yang memiliki label. Jangan sejajarkan dengan aksi utama **Lihat detail**.
-- Tampilkan nama, konteks parent, dan kode Desa bila tersedia agar record dengan nama mirip dapat dibedakan. Jangan tampilkan ID hash.
+- Pada daftar operasional, tampilkan nama entitas dan konteks parent yang berguna; jangan tampilkan ID hash. Kode Desa tidak diperlukan pada alur pilih wilayah Petani. Aturan kode pada katalog Admin mengikuti [`TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md`](./TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md).
 - Empty, loading, no-search-results, permission denied, dan network error harus memiliki state yang berbeda.
 
 ### Detail Desa
 
 Urutan informasi:
 
-1. Breadcrumb dan nama Desa, kode Desa bila tersedia, serta konteks administratif.
+1. Breadcrumb dan nama Desa serta konteks administratif. Kode Referensi ditampilkan pada tabel Katalog Referensi Admin sesuai spec katalog; bukan pada pemilih Desa Petani.
 2. Kecamatan dan Kabupaten/Kota.
 3. Ringkasan tiga angka: **Blok**, **Kebun**, **Pohon**.
 4. Peta lokasi jika koordinat valid tersedia, lalu lokasi tekstual sebagai alternatif.
@@ -43,7 +44,7 @@ Jumlah hanya menghitung data dalam cakupan user. Label angka tidak boleh menyira
 
 Urutan informasi:
 
-1. Breadcrumb Desa → Blok dan nama Blok; kode Desa boleh tampil pada konteks Desa, tanpa kode Blok.
+1. Breadcrumb Desa → Blok dan nama Blok; tidak menampilkan kode Blok. Kode Desa tidak dibutuhkan sebagai label di alur pilihan wilayah.
 2. Status persetujuan bila berlaku dan diizinkan.
 3. Nama Desa induk.
 4. Ringkasan **Kebun** dan **Pohon** pada Blok.
@@ -74,7 +75,8 @@ Desktop dapat menggunakan tab bagian jika struktur halaman existing memang sudah
 - Urutan pilihan mengikuti hirarki. Field berikutnya disabled sampai nilai parent terpilih dan opsi tersedia.
 - Ketika parent berubah, nilai anak yang tidak lagi cocok dihapus dan pengguna diberi pesan singkat bahwa pilihan lanjutan perlu dipilih ulang.
 - Dataset panjang memakai pencarian dalam pilihan, bukan dropdown sangat panjang yang perlu digulir terus.
-- Nama Desa ditampilkan dengan konteks kecamatan/kabupaten/provinsi agar nama yang sama dapat dibedakan. Pencarian nama Desa dapat menjadi pintu masuk satu-field yang menampilkan pilihan lengkap.
+- Dalam alur **Lengkapi data** Petani, tingkat parent dipilih berturut-turut sehingga opsi Desa menampilkan nama Desa saja; pencarian Desa hanya berdasarkan nama dan tidak mencari kode. ID/parent administratif membedakan record bernama sama.
+- Daftar operasional Desa, Blok, dan Kebun hanya menampilkan pencarian serta tombol **Filter**. Panel filter memuat pilihan wilayah bertingkat dari data operasional terpakai saja, status bila relevan, chip filter aktif, dan Reset. Detail definisi wilayah aktif ada pada [`TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md`](./TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md).
 - Jika katalog gagal dimuat, tampilkan **Daftar wilayah belum dapat dimuat** dengan tombol coba lagi; jangan membuka input bebas sebagai fallback diam-diam.
 - Kode tampilan khusus hanya untuk Desa. Jangan meminta pengguna memasukkan ID hash atau kode Blok/Kebun/Pohon.
 
@@ -83,7 +85,8 @@ Desktop dapat menggunakan tab bagian jika struktur halaman existing memang sudah
 - Alur awal Petani hanya meminta nama Kebun dan langsung mencatat kebun tanpa status Draft atau teks Desa sementara.
 - Gunakan satu alur **Lengkapi data** untuk Provinsi, Kabupaten/Kota, Kecamatan, Desa kanonik, Blok, dan luas m². Tandai kebun dengan lokasi belum lengkap sampai data tersimpan; patokan/deskripsi opsional.
 - Kebijakan akses fitur operasional sebelum lokasi lengkap belum diputuskan dan perlu ditetapkan sebelum implementasi.
-- Relasi Desa/Blok harus memakai ID. Tidak ada nama Desa bebas untuk dihubungkan otomatis atau dipakai sebagai grouping. Kebijakan Blok awal mengikuti keputusan target yang disepakati.
+- Relasi Desa/Blok harus memakai ID. Tidak ada nama Desa bebas untuk dihubungkan otomatis atau dipakai sebagai grouping.
+- Katalog pilihan wilayah mencakup Indonesia secara bertingkat; halaman Admin menampilkan Desa/Blok yang sudah digunakan oleh kebun. Setiap Desa yang mulai digunakan menyediakan minimal 30 Blok awal secara lazy/idempoten.
 - Blok dipilih sebagai pengelompokan setelah konteks Desa lengkap. Mengganti Desa membersihkan pilihan Blok yang tidak cocok dan memberi penjelasan.
 - Jangan meminta atau menampilkan nomor/kode Kebun.
 - Longitude/latitude tidak ditampilkan pada alur Petani versi ini.
@@ -186,7 +189,9 @@ Jangan mengklaim keberhasilan sebelum server mengonfirmasi. Pertahankan input pa
 - [ ] Form hirarki Desa mencegah kombinasi wilayah yang salah.
 - [ ] Kebun dapat dibuat langsung dengan Nama Kebun saja tanpa status Draft; dashboard menandai lokasi belum lengkap.
 - [ ] Lengkapi data memuat wilayah kanonik, Blok yang benar, dan luas m²; penyimpanan memperbarui indikator kelengkapan.
-- [ ] Hanya kode Desa yang tampil; ID hash dan kode Blok/Kebun/Pohon tidak tampil.
+- [ ] Pemilih wilayah Petani menampilkan nama Desa saja dan tidak mencari dengan kode; tabel Katalog Referensi Admin menampilkan Kode Referensi tunggal dan Wilayah Administratif tanpa Kode Induk/Sumber-Versi.
+- [ ] Filter Desa, Blok, dan Kebun mengikuti pola bertingkat yang sesuai per halaman dan tidak memuat seluruh opsi nasional sekaligus.
+- [ ] ID hash dan kode Blok/Kebun/Pohon tidak ditampilkan.
 - [ ] Setelah kebun dibuat, toast singkat tampil dan Petani tetap di dashboard; kartu kebun membuka alur **Lengkapi data**.
 - [ ] Detail Kebun menyediakan akses ke daftar Pohon, Aktivitas, dan Hasil Panen.
 - [ ] Hapus dan restore memiliki state konfirmasi, sukses, dependency error, dan konflik.

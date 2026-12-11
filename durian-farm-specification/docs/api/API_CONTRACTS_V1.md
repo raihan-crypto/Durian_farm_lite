@@ -49,6 +49,7 @@
 
 ### 2.3 Territory, Ownership & Assignments (40 Endpoint — `auth:sanctum`)
 - `GET /api/v1/my-assignments` — `FarmerController@myAssignments` *(tanpa `permission:` middleware)*
+- `GET /api/v1/territory/catalog` — `VillageController@catalog` (`permission:gardens.manage,territory.view`, query bertingkat `level`, `parent_code`, `search`, `per_page`)
 - `GET /api/v1/territory/completion-options` — `VillageController@completionOptions` (`permission:gardens.manage,territory.view`)
 - `POST /api/v1/territory/resolve-village-blocks` — `VillageController@resolveVillageBlocks` (`permission:gardens.manage,territory.manage`)
 - `GET|POST /api/v1/villages`, `GET|PUT|DELETE /api/v1/villages/{id}` — `VillageController` (`territory.view` / `territory.manage`)

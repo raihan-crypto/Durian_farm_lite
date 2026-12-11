@@ -3,9 +3,14 @@ import { apiClient, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { AdminLayout } from '../components/AdminLayout';
 import { ModalDialog } from '../components/ModalDialog';
+import {
+  EMPTY_TERRITORY_FILTER,
+  TerritoryFilterControl,
+  type TerritoryFilterValue,
+} from '../components/TerritoryFilterControl';
 import { VillageCatalogModal } from '../components/VillageCatalogModal';
 import { ROUTES } from '../router';
-import type { PaginationMeta, VillageItem } from '../types/api';
+import type { PaginationMeta, TerritoryCatalogItem, VillageItem } from '../types/api';
 import { formatNumberId } from '../utils/format';
 
 interface VillagesPageProps {
@@ -25,7 +30,18 @@ export function VillagesPage({ onNavigate }: VillagesPageProps) {
   });
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [territoryFilter, setTerritoryFilter] = useState<TerritoryFilterValue>(EMPTY_TERRITORY_FILTER);
   const [page, setPage] = useState(1);
+  const [viewMode, setViewMode] = useState<'operational' | 'catalog'>('operational');
+  const [catalogLevel, setCatalogLevel] = useState<'province' | 'regency' | 'district' | 'village'>('village');
+  const [catalogItems, setCatalogItems] = useState<TerritoryCatalogItem[]>([]);
+  const [catalogPagination, setCatalogPagination] = useState<PaginationMeta>({
+    current_page: 1,
+    last_page: 1,
+    per_page: 25,
+    total: 0,
+  });
+  const [catalogPage, setCatalogPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isForbidden, setIsForbidden] = useState(false);
@@ -53,8 +69,32 @@ export function VillagesPage({ onNavigate }: VillagesPageProps) {
       setError(null);
       setIsForbidden(false);
       try {
+        if (viewMode === 'catalog') {
+          const res = await apiClient.territoryCatalog(
+            {
+              level: catalogLevel,
+              search: debouncedSearch || undefined,
+              page: catalogPage,
+              per_page: 25,
+            },
+            signal,
+          );
+          if (!signal?.aborted) {
+            setCatalogItems(res?.items ?? []);
+            if (res?.pagination) setCatalogPagination(res.pagination);
+          }
+          return;
+        }
+
         const res = await apiClient.villages(
-          { search: debouncedSearch || undefined, page, per_page: 15 },
+          {
+            search: debouncedSearch || undefined,
+            province: territoryFilter.provinceName || undefined,
+            regency: territoryFilter.regencyName || undefined,
+            district: territoryFilter.districtName || undefined,
+            page,
+            per_page: 15,
+          },
           signal,
         );
         if (!signal?.aborted) {
@@ -84,7 +124,16 @@ export function VillagesPage({ onNavigate }: VillagesPageProps) {
         }
       }
     },
-    [debouncedSearch, page],
+    [
+      viewMode,
+      catalogLevel,
+      catalogPage,
+      debouncedSearch,
+      territoryFilter.provinceName,
+      territoryFilter.regencyName,
+      territoryFilter.districtName,
+      page,
+    ],
   );
 
   useEffect(() => {
@@ -129,30 +178,112 @@ export function VillagesPage({ onNavigate }: VillagesPageProps) {
       <section className="card">
         <div className="page-header-row">
           <div>
-            <h1 className="page-title">Daftar Desa</h1>
+            <h1 className="page-title">
+              {viewMode === 'catalog' ? 'Katalog Referensi Wilayah' : 'Desa Operasional'}
+            </h1>
             <p className="text-body text-secondary">
-              Total {formatNumberId(pagination.total)} desa terdaftar pada cakupan wilayah Anda.
+              {viewMode === 'catalog'
+                ? `Menampilkan ${formatNumberId(catalogPagination.total)} entri referensi wilayah (terpisah dari desa operasional).`
+                : `Total ${formatNumberId(pagination.total)} desa operasional yang memiliki blok dan kebun aktif.`}
             </p>
           </div>
           <div className="page-header-actions">
-            <label className="sr-only" htmlFor="village-search">
-              Cari desa
-            </label>
-            <input
-              id="village-search"
-              type="search"
-              className="field-input search-input"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari nama desa, kecamatan, kabupaten…"
-            />
-            {canManage && (
-              <button type="button" className="btn btn-primary" onClick={openCreate}>
-                Tambah Desa
+            <div className="tab-strip" role="tablist" aria-label="Mode tampilan desa">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewMode === 'operational'}
+                className={viewMode === 'operational' ? 'tab-btn is-active' : 'tab-btn'}
+                onClick={() => {
+                  setViewMode('operational');
+                  setPage(1);
+                }}
+              >
+                Desa Operasional
               </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewMode === 'catalog'}
+                className={viewMode === 'catalog' ? 'tab-btn is-active' : 'tab-btn'}
+                onClick={() => {
+                  setViewMode('catalog');
+                  setCatalogPage(1);
+                }}
+              >
+                Katalog Referensi
+              </button>
+            </div>
+            {viewMode === 'catalog' && (
+              <>
+                <label className="sr-only" htmlFor="village-search">
+                  Cari referensi wilayah
+                </label>
+                <input
+                  id="village-search"
+                  type="search"
+                  className="field-input search-input"
+                  value={search}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setCatalogPage(1);
+                  }}
+                  placeholder="Cari nama atau kode referensi wilayah…"
+                />
+              </>
             )}
           </div>
         </div>
+
+        {viewMode === 'operational' ? (
+          <div style={{ marginTop: 14 }}>
+            <TerritoryFilterControl
+              idPrefix="villages"
+              maxLevel="district"
+              searchValue={search}
+              searchPlaceholder="Cari nama desa…"
+              searchAriaLabel="Cari nama desa"
+              onSearchChange={setSearch}
+              territory={territoryFilter}
+              onTerritoryChange={(next) => {
+                setTerritoryFilter(next);
+                setPage(1);
+              }}
+              onResetFilters={() => {
+                setTerritoryFilter(EMPTY_TERRITORY_FILTER);
+                setPage(1);
+              }}
+              extraActions={
+                canManage ? (
+                  <button type="button" className="btn btn-primary" onClick={openCreate}>
+                    Tambah Desa
+                  </button>
+                ) : undefined
+              }
+            />
+          </div>
+        ) : (
+          <div style={{ marginTop: 14, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <label htmlFor="catalog-level-select" className="field-label" style={{ margin: 0 }}>
+              Tingkat wilayah:
+            </label>
+            <select
+              id="catalog-level-select"
+              className="field-input"
+              style={{ maxWidth: 220 }}
+              value={catalogLevel}
+              onChange={(e) => {
+                setCatalogLevel(e.target.value as 'province' | 'regency' | 'district' | 'village');
+                setCatalogPage(1);
+              }}
+            >
+              <option value="province">Provinsi</option>
+              <option value="regency">Kabupaten/Kota</option>
+              <option value="district">Kecamatan</option>
+              <option value="village">Desa / Kelurahan</option>
+            </select>
+          </div>
+        )}
 
         {feedback && (
           <div className="alert-box alert-box--info" role="status" style={{ marginTop: 16 }}>
@@ -194,14 +325,79 @@ export function VillagesPage({ onNavigate }: VillagesPageProps) {
 
         {loading ? (
           <p className="text-body text-secondary" style={{ marginTop: 20 }}>
-            Memuat daftar desa…
+            {viewMode === 'catalog' ? 'Memuat katalog wilayah…' : 'Memuat daftar desa…'}
           </p>
+        ) : viewMode === 'catalog' ? (
+          catalogItems.length === 0 ? (
+            <div className="empty-state" style={{ marginTop: 20 }}>
+              <strong>Tidak ada entri katalog yang cocok</strong>
+              <p>Ubah kata kunci pencarian atau pilih tingkat wilayah lain.</p>
+            </div>
+          ) : (
+            <>
+              <div className="table-wrap" tabIndex={0} role="region" aria-label="Katalog referensi wilayah" style={{ marginTop: 20 }}>
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Kode Referensi</th>
+                      <th>Nama Wilayah</th>
+                      <th>Tingkat</th>
+                      <th>Wilayah Administratif</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {catalogItems.map((row) => (
+                      <tr key={row.id}>
+                        <td><code>{row.code}</code></td>
+                        <td><strong>{row.name}</strong></td>
+                        <td>
+                          {row.level === 'province'
+                            ? 'Provinsi'
+                            : row.level === 'regency'
+                              ? 'Kabupaten/Kota'
+                              : row.level === 'district'
+                                ? 'Kecamatan'
+                                : 'Desa / Kelurahan'}
+                        </td>
+                        <td className="text-sm text-secondary">
+                          {row.administrative_path || '—'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="pagination-row">
+                <span className="text-sm text-secondary">
+                  Halaman {catalogPagination.current_page} dari {catalogPagination.last_page}
+                </span>
+                <div className="pagination-buttons">
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={catalogPagination.current_page <= 1}
+                    onClick={() => setCatalogPage((p) => Math.max(1, p - 1))}
+                  >
+                    Sebelumnya
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={catalogPagination.current_page >= catalogPagination.last_page}
+                    onClick={() => setCatalogPage((p) => p + 1)}
+                  >
+                    Berikutnya
+                  </button>
+                </div>
+              </div>
+            </>
+          )
         ) : items.length === 0 ? (
           <div className="empty-state" style={{ marginTop: 20 }}>
-            {debouncedSearch ? (
+            {debouncedSearch || territoryFilter.provinceName || territoryFilter.regencyName || territoryFilter.districtName ? (
               <>
-                <strong>Tidak ada desa yang cocok</strong>
-                <p>Periksa kembali kata kunci pencarian nama desa atau kecamatan Anda.</p>
+                <strong>Tidak ada desa operasional yang cocok</strong>
+                <p>Periksa kembali kata kunci pencarian atau filter wilayah Anda.</p>
                 <div style={{ marginTop: 12 }}>
                   <button
                     type="button"
@@ -209,19 +405,20 @@ export function VillagesPage({ onNavigate }: VillagesPageProps) {
                     onClick={() => {
                       setSearch('');
                       setDebouncedSearch('');
+                      setTerritoryFilter(EMPTY_TERRITORY_FILTER);
                       setPage(1);
                     }}
                   >
-                    Hapus pencarian
+                    Hapus filter
                   </button>
                 </div>
               </>
             ) : (
               <>
-                <strong>Belum ada data untuk ditampilkan.</strong>
+                <strong>Belum ada desa operasional</strong>
                 <p>
-                  Desa baru akan muncul saat ditambahkan dari katalog wilayah resmi atau saat Pemilik
-                  Kebun mendaftar.
+                  Desa akan muncul di daftar utama setelah memiliki sekurang-kurangnya satu Blok
+                  yang digunakan oleh kebun aktif.
                 </p>
               </>
             )}

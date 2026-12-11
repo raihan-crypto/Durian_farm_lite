@@ -5,6 +5,7 @@
 - **Tanggal**: 2026-11-27
 - **PRD**: [`PRD_WEB_SIDEBAR_DASHBOARD_REDESIGN.md`](../business/PRD_WEB_SIDEBAR_DASHBOARD_REDESIGN.md)
 - **Target ID/kode wilayah**: [`ID_AND_TERRITORY_CODE_SPEC.md`](./ID_AND_TERRITORY_CODE_SPEC.md)
+- **Filter wilayah dan Katalog Referensi Admin**: [`TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md`](./TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md)
 - **PRD induk**: [`PRD_SISTEM_DURIAN_FARM.md`](../business/PRD_SISTEM_DURIAN_FARM.md)
 - **Design system**: [`DESIGN_SPEC.md`](./DESIGN_SPEC.md) dan [`PRODUCT_DESIGN_SPEC.md`](./PRODUCT_DESIGN_SPEC.md)
 
@@ -220,6 +221,9 @@ Gunakan ringkasan yang mudah dipindai. Hindari pengulangan angka, kartu bersaran
 - Form awal **Daftarkan kebun** hanya meminta nama kebun; record langsung dibuat tanpa status Draft. **Lengkapi data** memuat lokasi administratif, Desa kanonik, Blok, dan luas m²; patokan/deskripsi opsional.
 - Kebijakan tampilan/akses fitur operasional saat lokasi kebun belum lengkap perlu mengikuti keputusan produk yang masih terbuka.
 - Desa kanonik dan Blok dikelompokkan melalui relasi ID. Nama Desa tidak diminta pada pembuatan awal dan tidak boleh dipakai untuk menggabungkan atau mengelompokkan kebun.
+- Daftar Desa Admin hanya berisi Desa yang memiliki Blok terpakai oleh kebun; daftar Blok Admin hanya berisi Blok dengan kebun yang tidak dihapus. Katalog nasional tetap tersedia sebagai pencarian pilihan wilayah, tetapi tidak dimuat seluruhnya di dashboard.
+- Pencarian daftar operasional dan filter Provinsi/Kabupaten/Kecamatan diproses server-side dan dipaginasi. Jangan memuat semua opsi Desa ke dropdown; gunakan pencarian bertingkat sesuai konteks wilayah.
+- Untuk Desa yang mulai digunakan pada **Lengkapi data**, sediakan minimal 30 Blok awal secara lazy/idempoten. Jangan backfill Blok untuk seluruh dataset Indonesia.
 - Hanya kebun Aktif yang dapat dipilih pada Pohon, Aktivitas/Perawatan, Panen, QR, dan fitur operasional lainnya.
 - Dashboard menyediakan maksimal satu kebun terakhir, aktivitas terbaru dengan nama kebun asal, dan pengingat hanya untuk data belum lengkap yang terverifikasi.
 - Bagian Perlu dilengkapi memiliki penanda perhatian berupa ikon, label, dan jumlah jika tersedia; status jelas tanpa warna.

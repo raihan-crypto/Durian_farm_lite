@@ -27,6 +27,7 @@ class Village extends Model
     protected $fillable = [
         'name',
         'village_code',
+        'reference_code',
         'district',
         'regency',
         'province',

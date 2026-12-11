@@ -26,7 +26,9 @@
 - Desa, Blok, Kebun, dan Pohon memiliki ID hash acak internal yang stabil, tidak berasal dari nama atau data parent. Algoritma/encoding/panjang ID masih harus diputuskan.
 - Hanya Desa memiliki kode tampilan. Blok, Kebun, dan Pohon tidak memakai kode tampilan; gunakan nama dan konteks relasi.
 - Desa dan Blok adalah pengelompokan relasional; kode Desa tidak disisipkan ke ID atau kode entitas anak. Perubahan parent tidak mengubah ID anak atau memicu cascade kode.
-- Setiap Desa kanonik yang dipakai memiliki 30 record Blok awal (`Blok 01`–`Blok 30`), disiapkan secara lazy dan idempoten; tidak digenerate untuk seluruh katalog nasional.
+- Katalog wilayah referensi mencakup Indonesia; Petani memilih Provinsi → Kabupaten/Kota → Kecamatan → Desa melalui pilihan dinamis dari database, bukan SQL `ENUM`.
+- Setiap Desa yang mulai digunakan menyediakan minimal 30 Blok awal (`Blok 01`–`Blok 30`) secara lazy dan idempoten. Import katalog nasional tidak membuat Blok untuk semua Desa.
+- Blok tampil sebagai aktif/terpakai pada daftar utama Admin setelah memiliki kebun yang tidak dihapus. Desa tampil aktif/terpakai setelah memiliki Blok yang digunakan oleh kebun. Daftar utama Admin dipaginasi dan tidak menampilkan seluruh katalog nasional.
 - Luas kebun menggunakan meter persegi (`m²`) untuk input, penyimpanan, API, dan tampilan. Migrasi nilai runtime hektare mengalikan nilai lama dengan 10.000 sebelum menyimpan nilai kanonik m².
 - Total persentase kepemilikan aktif pada satu kebun maksimal 100% bila persentase kepemilikan digunakan.
 - Cakupan kerja Petani dapat berlaku pada kebun atau blok; cakupan blok mengikuti kebun di dalam blok.
@@ -36,7 +38,7 @@
 
 ## 3. Pengelolaan Blok versi produk
 
-Super Admin mengelola master Desa dan Blok. Blok mengelompokkan Kebun melalui relasi ID di bawah satu Desa dan tidak mempunyai kode tampilan terpisah. Kebijakan jumlah Blok awal mengikuti keputusan produk yang masih perlu disepakati. Petani memilih Blok pada alur **Lengkapi data** setelah kebun tercatat.
+Super Admin mengelola wilayah operasional dan Blok. Katalog referensi nasional dibedakan dari daftar Desa/Blok yang telah dipakai. Blok mengelompokkan Kebun melalui relasi ID di bawah satu Desa dan tidak mempunyai kode tampilan terpisah. Setiap Desa yang mulai digunakan menyediakan minimal 30 Blok awal. Petani memilih Blok pada alur **Lengkapi data** setelah kebun tercatat.
 - Form awal kebun hanya meminta **Nama Kebun**. Record kebun langsung dibuat tanpa status Draft dan tanpa Desa sementara.
 - Pada **Lengkapi data**, Petani melengkapi Provinsi, Kabupaten/Kota, Kecamatan, Desa kanonik, Blok yang merupakan anak dari Desa tersebut, dan luas m². Patokan/deskripsi opsional.
 - Dashboard menandai kebun dengan lokasi belum lengkap sampai pelengkapan selesai. Kebijakan operasi domain sebelum lokasi lengkap belum diputuskan.

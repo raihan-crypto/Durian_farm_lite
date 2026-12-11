@@ -1,27 +1,40 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { apiClient, ApiError } from '../api/client';
 import type {
   GardenItem,
   RegistrationBlockOption,
-  TerritoryCompletionProvince,
+  TerritoryCatalogItem,
 } from '../types/api';
 import { resolveAreaM2 } from '../utils/format';
 import { ModalDialog } from './ModalDialog';
+import {
+  TerritoryHierarchyFields,
+  type TerritorySelection,
+} from './TerritoryHierarchyFields';
 
 interface CompleteGardenModalProps {
   open: boolean;
   garden: GardenItem | null;
   mode: 'complete' | 'edit';
   onClose: () => void;
-  onSaved: (updated: GardenItem, wasDraft: boolean) => void;
+  onSaved: (updated: GardenItem, wasIncomplete: boolean) => void;
 }
 
+const EMPTY_SELECTION: TerritorySelection = {
+  provinceCode: '',
+  provinceName: '',
+  regencyCode: '',
+  regencyName: '',
+  districtCode: '',
+  districtName: '',
+  villageCode: '',
+  villageName: '',
+};
+
 /**
- * Single unified "Lengkapi data" / "Edit Info Kebun" modal per PRD_KEBUN_DAN_WILAYAH §4.2:
- * - Collects Nama Kebun, Provinsi, Kabupaten/Kota, Kecamatan, Desa kanonik, Blok (01–30), Luas (m²),
- *   and optional Patokan / Deskripsi.
- * - Never auto-links draft_village_name by name alone; requires explicit hierarchy confirmation.
- * - Lazily & idempotently resolves 30 blocks for the selected canonical Desa.
+ * Single unified "Lengkapi data" / "Edit Info Kebun" modal:
+ * - Uses shared TerritoryHierarchyFields backed by `/api/v1/territory/catalog`.
+ * - Resolves selected Desa and lazily/idempotently prepares 30 initial blocks (Blok 01–30).
  */
 export function CompleteGardenModal({
   open,
@@ -32,21 +45,14 @@ export function CompleteGardenModal({
 }: CompleteGardenModalProps) {
   const nameRef = useRef<HTMLInputElement>(null);
 
-  const [provinces, setProvinces] = useState<TerritoryCompletionProvince[]>([]);
-  const [catalogLoading, setCatalogLoading] = useState(false);
-  const [catalogError, setCatalogError] = useState<string | null>(null);
-
-  const [name, setName] = useState('');
-  const [province, setProvince] = useState('');
-  const [regency, setRegency] = useState('');
-  const [district, setDistrict] = useState('');
-  const [villageName, setVillageName] = useState('');
-  const [villageId, setVillageId] = useState<string | null>(null);
-  const [blockId, setBlockId] = useState('');
+  const [territory, setTerritory] = useState<TerritorySelection>(EMPTY_SELECTION);
   const [blocks, setBlocks] = useState<RegistrationBlockOption[]>([]);
   const [blocksLoading, setBlocksLoading] = useState(false);
   const [resetNotice, setResetNotice] = useState<string | null>(null);
 
+  const [name, setName] = useState('');
+  const [villageId, setVillageId] = useState<string | null>(null);
+  const [blockId, setBlockId] = useState('');
   const [areaM2, setAreaM2] = useState('');
   const [address, setAddress] = useState('');
   const [description, setDescription] = useState('');
@@ -55,22 +61,10 @@ export function CompleteGardenModal({
 
   const isIncompleteLocation = Boolean(garden && !garden.block_id);
 
-  const loadCatalog = useCallback(async () => {
-    setCatalogLoading(true);
-    setCatalogError(null);
-    try {
-      const res = await apiClient.territoryCompletionOptions();
-      setProvinces(res.provinces ?? []);
-    } catch {
-      setCatalogError('Daftar wilayah belum dapat dimuat. Coba lagi.');
-    } finally {
-      setCatalogLoading(false);
-    }
-  }, []);
-
   const loadBlocksForVillage = useCallback(
     async (params: {
       village_id?: string | null;
+      reference_code?: string | null;
       province?: string;
       regency?: string;
       district?: string;
@@ -86,9 +80,7 @@ export function CompleteGardenModal({
       } catch (err) {
         setBlocks([]);
         setError(
-          err instanceof ApiError
-            ? err.message
-            : 'Daftar blok desa belum dapat dimuat.',
+          err instanceof ApiError ? err.message : 'Daftar blok desa belum dapat dimuat.',
         );
         return [];
       } finally {
@@ -108,64 +100,33 @@ export function CompleteGardenModal({
     setDescription(garden.description ?? '');
     setResetNotice(null);
     setError(null);
+    setTerritory(EMPTY_SELECTION);
 
     const existingVillage = garden.block?.village;
     if (existingVillage) {
-      setProvince(existingVillage.province ?? '');
-      setRegency(existingVillage.regency ?? '');
-      setDistrict(existingVillage.district ?? '');
-      setVillageName(existingVillage.name ?? '');
       setVillageId(existingVillage.id);
       setBlockId(garden.block_id ?? '');
       void loadBlocksForVillage({ village_id: existingVillage.id });
     } else {
-      setProvince('');
-      setRegency('');
-      setDistrict('');
-      setVillageName('');
       setVillageId(null);
       setBlockId('');
       setBlocks([]);
     }
+  }, [open, garden, loadBlocksForVillage]);
 
-    void loadCatalog();
-  }, [open, garden, loadCatalog, loadBlocksForVillage]);
-
-  const regencies = useMemo(
-    () => provinces.find((p) => p.name === province)?.regencies ?? [],
-    [provinces, province],
-  );
-
-  const districts = useMemo(
-    () => regencies.find((r) => r.name === regency)?.districts ?? [],
-    [regencies, regency],
-  );
-
-  const villages = useMemo(
-    () => districts.find((d) => d.name === district)?.villages ?? [],
-    [districts, district],
-  );
-
-  const matchingDraftHint: string | null = null;
-
-  async function handleSelectVillage(nextVillageName: string) {
-    setVillageName(nextVillageName);
+  async function handleVillageSelected(selected: TerritoryCatalogItem | null) {
     setBlockId('');
     setBlocks([]);
     setVillageId(null);
-    if (!nextVillageName) return;
+    if (!selected) return;
 
-    const matched = villages.find((v) => v.name === nextVillageName);
-    const loadedBlocks = await loadBlocksForVillage(
-      matched?.id
-        ? { village_id: matched.id }
-        : {
-            province,
-            regency,
-            district,
-            village_name: nextVillageName,
-          },
-    );
+    const loadedBlocks = await loadBlocksForVillage({
+      reference_code: selected.code,
+      province: territory.provinceName,
+      regency: territory.regencyName,
+      district: territory.districtName,
+      village_name: selected.name,
+    });
     if (loadedBlocks.length > 0) {
       setBlockId(loadedBlocks[0].id);
     }
@@ -181,7 +142,12 @@ export function CompleteGardenModal({
       nameRef.current?.focus();
       return;
     }
-    if (!province || !regency || !district || !villageName) {
+    if (
+      !territory.provinceName ||
+      !territory.regencyName ||
+      !territory.districtName ||
+      !territory.villageName
+    ) {
       setError('Provinsi, Kabupaten/Kota, Kecamatan, dan Desa wajib dipilih.');
       return;
     }
@@ -201,11 +167,11 @@ export function CompleteGardenModal({
     try {
       const updated = await apiClient.updateGarden(garden.id, {
         name: trimmedName,
-        province,
-        regency,
-        district,
+        province: territory.provinceName,
+        regency: territory.regencyName,
+        district: territory.districtName,
         village_id: villageId,
-        village_name: villageName,
+        village_name: territory.villageName,
         block_id: blockId,
         area_m2: parsedArea,
         address: address.trim(),
@@ -236,19 +202,6 @@ export function CompleteGardenModal({
           ? 'Lengkapi Provinsi, Kabupaten/Kota, Kecamatan, Desa kanonik, Blok, dan luas kebun (m²).'
           : 'Perbarui identitas, lokasi administratif, luas (m²), dan patokan kebun.'}
       </p>
-
-      {catalogError && (
-        <div className="alert-box alert-box--error" role="alert" style={{ marginTop: 12 }}>
-          <span>{catalogError}</span>
-          <button
-            type="button"
-            className="btn btn-secondary btn-compact"
-            onClick={() => void loadCatalog()}
-          >
-            Coba lagi
-          </button>
-        </div>
-      )}
 
       {error && (
         <div className="alert-box alert-box--error" role="alert" style={{ marginTop: 12 }}>
@@ -299,118 +252,25 @@ export function CompleteGardenModal({
           </div>
         </div>
 
-        <div className="form-grid-2">
-          <div className="field">
-            <label htmlFor="cgm-province" className="field-label">
-              Provinsi <span aria-hidden="true">*</span>
-            </label>
-            <select
-              id="cgm-province"
-              className="field-input"
-              value={province}
-              disabled={saving || catalogLoading}
-              onChange={(e) => {
-                setProvince(e.target.value);
-                setRegency('');
-                setDistrict('');
-                setVillageName('');
-                setVillageId(null);
-                setBlockId('');
-                setBlocks([]);
-                setResetNotice('Kabupaten/Kota, Kecamatan, Desa, dan Blok perlu dipilih ulang.');
-              }}
-            >
-              <option value="">{catalogLoading ? 'Memuat provinsi…' : '-- Pilih provinsi --'}</option>
-              {provinces.map((p) => (
-                <option key={p.name} value={p.name}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="field">
-            <label htmlFor="cgm-regency" className="field-label">
-              Kabupaten/Kota <span aria-hidden="true">*</span>
-            </label>
-            <select
-              id="cgm-regency"
-              className="field-input"
-              value={regency}
-              disabled={!province || saving}
-              onChange={(e) => {
-                setRegency(e.target.value);
-                setDistrict('');
-                setVillageName('');
-                setVillageId(null);
-                setBlockId('');
-                setBlocks([]);
-                setResetNotice('Kecamatan, Desa, dan Blok perlu dipilih ulang.');
-              }}
-            >
-              <option value="">-- Pilih kabupaten/kota --</option>
-              {regencies.map((r) => (
-                <option key={r.name} value={r.name}>
-                  {r.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        <div className="form-grid-2">
-          <div className="field">
-            <label htmlFor="cgm-district" className="field-label">
-              Kecamatan <span aria-hidden="true">*</span>
-            </label>
-            <select
-              id="cgm-district"
-              className="field-input"
-              value={district}
-              disabled={!regency || saving}
-              onChange={(e) => {
-                setDistrict(e.target.value);
-                setVillageName('');
-                setVillageId(null);
-                setBlockId('');
-                setBlocks([]);
-                setResetNotice('Desa dan Blok perlu dipilih ulang.');
-              }}
-            >
-              <option value="">-- Pilih kecamatan --</option>
-              {districts.map((d) => (
-                <option key={d.name} value={d.name}>
-                  {d.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="field">
-            <label htmlFor="cgm-village" className="field-label">
-              Desa <span aria-hidden="true">*</span>
-            </label>
-            <select
-              id="cgm-village"
-              className="field-input"
-              value={villageName}
-              disabled={!district || saving}
-              onChange={(e) => void handleSelectVillage(e.target.value)}
-            >
-              <option value="">-- Pilih desa --</option>
-              {villages.map((v) => (
-                <option key={v.name} value={v.name}>
-                  {v.village_code ? `${v.name} (${v.village_code})` : v.name}
-                </option>
-              ))}
-            </select>
-            {matchingDraftHint && !villageName && (
-              <span className="field-hint">
-                Desa sementara Anda cocok dengan <strong>{matchingDraftHint}</strong> di kecamatan ini.
-              </span>
-            )}
-          </div>
-        </div>
+        <TerritoryHierarchyFields
+          idPrefix="cgm"
+          open={open}
+          disabled={saving}
+          initialNames={
+            garden?.block?.village
+              ? {
+                  province: garden.block.village.province,
+                  regency: garden.block.village.regency,
+                  district: garden.block.village.district,
+                  village: garden.block.village.name,
+                }
+              : undefined
+          }
+          value={territory}
+          onChange={setTerritory}
+          onVillageSelected={(selected) => void handleVillageSelected(selected)}
+          onResetNotice={setResetNotice}
+        />
 
         <div className="field">
           <label htmlFor="cgm-block" className="field-label">
@@ -420,7 +280,7 @@ export function CompleteGardenModal({
             id="cgm-block"
             className="field-input"
             value={blockId}
-            disabled={!villageName || blocksLoading || saving}
+            disabled={!territory.villageCode || blocksLoading || saving}
             onChange={(e) => setBlockId(e.target.value)}
           >
             <option value="">

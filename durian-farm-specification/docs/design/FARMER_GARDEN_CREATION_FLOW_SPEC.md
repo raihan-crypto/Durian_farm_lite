@@ -63,7 +63,7 @@ Pernyataan “langsung menjadi kebun” menetapkan bahwa record kebun langsung d
 1. Apakah Petani boleh menambahkan pohon, aktivitas, pengukuran, dan panen saat lokasi kebun belum lengkap.
 2. Jika fungsi operasional dibatasi, pembatasan mana yang berlaku dan bagaimana kebun tetap mudah ditemukan untuk dilengkapi.
 3. Field minimum selain Nama Kebun yang diperlukan database/runtime sebelum kebun tanpa `block_id` dapat disimpan.
-4. Apakah kebijakan 30 Blok awal per Desa tetap digunakan, diubah, atau ditunda; pembuatan kebun tidak boleh memicu penciptaan Desa/Blok tanpa konteks Desa yang dipilih.
+4. Ketika Petani memilih Desa dalam **Lengkapi data**, sistem menyediakan minimal 30 Blok secara lazy/idempoten sesuai keputusan pada [`NATIONAL_TERRITORY_CATALOG_SPEC.md`](./NATIONAL_TERRITORY_CATALOG_SPEC.md). Pembuatan awal kebun tanpa wilayah tetap tidak membuat Desa/Blok.
 
 Jangan mengubah keputusan terbuka ini menjadi asumsi implementasi. Kondisi runtime saat ini tetap tercatat pada dokumen `VERIFIED` dan harus dibedakan dari target ini.
 

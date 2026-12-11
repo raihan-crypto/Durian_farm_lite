@@ -10,6 +10,7 @@
 - **Design spec**: [`DESIGN_SPEC.md`](../design/DESIGN_SPEC.md)
 - **Aturan terverifikasi**: [`BUSINESS_RULES.md`](BUSINESS_RULES.md), [`RBAC_AND_SECURITY_MATRIX.md`](../security/RBAC_AND_SECURITY_MATRIX.md), [`API_CONTRACTS_V1.md`](../api/API_CONTRACTS_V1.md)
 - **Target ID/kode wilayah**: [`ID_AND_TERRITORY_CODE_SPEC.md`](../design/ID_AND_TERRITORY_CODE_SPEC.md)
+- **Pola filter dan tampilan referensi**: [`TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md`](../design/TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md)
 
 > Dokumen ini adalah PRD fitur tambahan untuk kebutuhan Kebun dan Wilayah. Dokumen ini tidak mengubah PRD dasar sampai ditinjau dan disetujui. Status `DRAFT` juga berarti dampak pada role, kontrak API, dan onboarding perlu dianalisis sebelum implementasi.
 
@@ -69,7 +70,7 @@ Pada tahap awal, satu-satunya isian wajib adalah **Nama Kebun**. Kebun langsung 
 
 Setelah tersimpan, kebun tetap merupakan kebun dan ditandai **Lokasi belum lengkap** sampai data wajib dilengkapi. Tampilkan notifikasi singkat bahwa kebun berhasil dibuat dan arahkan Petani ke **Lengkapi data**; Petani tetap berada di dashboard tanpa layar sukses terpisah atau pilihan **Nanti saja**. Kartu kebun menyediakan akses untuk melengkapi data sekarang atau nanti. Gunakan kembali satu alur **Lengkapi data** untuk menetapkan Provinsi, Kabupaten/Kota, Kecamatan, Desa kanonik, Blok, luas (`m²`), serta patokan/deskripsi. Longitude/latitude tidak diminta pada versi ini. Kebijakan akses ke operasi kebun sebelum lokasi lengkap belum ditetapkan; lihat [`FARMER_GARDEN_CREATION_FLOW_SPEC.md`](../design/FARMER_GARDEN_CREATION_FLOW_SPEC.md).
 
-Kebun hanya dapat dikelompokkan pada Blok yang memiliki `village_id` sama dengan Desa kanonik terpilih. Kebijakan membuat 30 Blok awal otomatis per Desa masih terbuka dan tidak menjadi efek samping pembuatan kebun.
+Petani memilih Desa dari katalog nasional bertingkat Provinsi → Kabupaten/Kota → Kecamatan → Desa. Untuk Desa yang mulai digunakan, sistem memastikan sedikitnya 30 Blok awal tersedia secara lazy dan idempoten; katalog nasional tidak dibackfill dengan Blok kosong. Kebun hanya dapat dikelompokkan pada Blok yang `village_id`-nya sama dengan Desa kanonik terpilih. Blok tampil aktif pada daftar utama Admin setelah memiliki kebun yang tidak dihapus; Desa tampil aktif setelah memiliki Blok terpakai. Rincian pemisahan katalog dan data operasional ada di [`NATIONAL_TERRITORY_CATALOG_SPEC.md`](../design/NATIONAL_TERRITORY_CATALOG_SPEC.md).
 
 Kebun dengan lokasi belum lengkap harus tetap terlihat dan dapat dibuka untuk melanjutkan pelengkapan. Izin terhadap pembuatan pohon, QR, pengukuran, aktivitas/perawatan, panen, laporan, dan operasi lain sebelum lokasi lengkap merupakan keputusan terbuka dan tidak boleh diasumsikan mengikuti aturan Draft runtime.
 
@@ -123,7 +124,8 @@ Cuaca hanya ditampilkan di Dashboard Kebun berdasarkan kebun yang sedang dibuka;
 | `FR-GW-25` | Kartu kebun pada Dashboard Petani dan halaman Kebun memakai komponen yang sama; tampilkan nama dan konteks wilayah/status lokasi, tanpa kode/nomor kebun. Seluruh kartu menjadi target buka kebun. |
 | `FR-GW-26` | Aksi Edit dan Hapus kebun berada pada detail kebun, bukan kartu daftar; penghapusan tetap tunduk pada izin, konfirmasi, dan dependency guard. |
 | `FR-GW-27` | Izin operasi pohon, QR, pengukuran, aktivitas, panen, laporan, dan operasi domain lain untuk kebun dengan lokasi belum lengkap ditentukan sebelum implementasi. |
-| `FR-GW-28` | Kebun dikelompokkan melalui FK Blok→Desa, bukan teks nama. Kebijakan jumlah dan pembuatan Blok awal per Desa masih perlu disepakati. |
+| `FR-GW-28` | Kebun dikelompokkan melalui FK Blok→Desa, bukan teks nama. Desa yang mulai digunakan memiliki minimal 30 Blok awal yang disiapkan lazy/idempoten; daftar Admin hanya menampilkan Desa/Blok yang memiliki kebun. |
+| `FR-GW-29` | Halaman Kebun menampilkan pencarian nama dan satu tombol Filter. Panel filter memakai wilayah Desa → Blok dengan opsi hanya dari Kebun yang tidak dihapus, berlokasi valid, dan berada dalam scope akses; perubahan Desa membersihkan pilihan Blok. Kebun tanpa lokasi lengkap tetap dapat ditemukan di daftar/pencarian tanpa filter wilayah. |
 
 ## 6. Kebutuhan Data untuk Tampilan
 
@@ -174,6 +176,8 @@ Data luas, umur, status, varietas, relasi owner, serta garden list/detail telah 
 - [ ] Owner A tidak dapat memperoleh daftar/detail/mengubah/menghapus kebun owner B bila tidak memiliki relasi kepemilikan aktif ke kebun tersebut.
 - [ ] Dua owner yang sama-sama tercatat aktif pada satu kebun dapat melihat kebun itu sesuai izin masing-masing.
 - [ ] Search dan filter tidak mengembalikan data di luar scope dan dapat digunakan pada viewport mobile dan desktop.
+- [ ] Halaman Kebun hanya menampilkan pencarian nama dan satu tombol **Filter**; panelnya menyediakan pilihan Desa → Blok yang aktif/terpakai dan opsi kelengkapan lokasi bila status itu tersedia.
+- [ ] Kebun tanpa lokasi lengkap tetap bisa ditemukan tanpa filter wilayah, tetapi tidak muncul sebagai pilihan wilayah.
 - [ ] Ubah/hapus/add mengikuti permission server; penghapusan kebun dengan pohon terdaftar ditolak dengan penjelasan yang berguna.
 - [ ] Kegagalan memuat, menyimpan, mengubah, atau menghapus memberikan status yang jelas tanpa kehilangan input atau membocorkan data.
 

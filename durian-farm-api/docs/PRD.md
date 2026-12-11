@@ -70,7 +70,7 @@ Pada versi ini hanya ada dua role aplikasi: **Super Admin** dan **Petani**. Pemi
 - Desa, Blok, Kebun, dan Pohon memiliki ID internal acak berbentuk hash yang stabil; algoritma dan bentuk teknisnya mengikuti keputusan spesifikasi target sebelum migrasi.
 - Hanya Desa memiliki kode tampilan khusus. Blok, Kebun, dan Pohon adalah pengelompokan/entitas relasional tanpa kode tampilan; kode Desa tidak digabung ke identitas anak.
 - Master Desa menyimpan nama serta konteks administratif nasional setelah dilengkapi. Record Desa dapat dimulai dengan nama saja dan dilengkapi dari dashboard Petani melalui alur **Lengkapi data** yang sudah ada.
-- Setiap Desa kanonik yang dipakai memiliki 30 record Blok awal (`Blok 01`–`Blok 30`) yang disiapkan secara lazy/idempoten; tidak dibuat untuk seluruh katalog wilayah. Pengelolaan master Desa dan Blok hanya tersedia untuk Super Admin.
+- Katalog wilayah mencakup Indonesia dan dipilih secara bertingkat. Setiap Desa yang mulai digunakan menyediakan minimal 30 Blok awal (`Blok 01`–`Blok 30`) secara lazy/idempoten; import katalog tidak membuat Blok untuk semua Desa. Dashboard Admin menampilkan Desa/Blok yang sudah dipakai kebun saja. Detail: [`NATIONAL_TERRITORY_CATALOG_SPEC.md`](../../durian-farm-specification/docs/design/NATIONAL_TERRITORY_CATALOG_SPEC.md).
 - Mengelola kebun dalam blok.
 - Mengelola pemilik kebun dengan relasi banyak-ke-banyak.
 - Mengelola profil petani dan cakupan kebun/blok yang relevan; penugasan adalah hubungan bisnis, bukan role tambahan.

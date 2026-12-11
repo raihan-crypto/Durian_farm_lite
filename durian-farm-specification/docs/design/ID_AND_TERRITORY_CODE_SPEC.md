@@ -15,6 +15,8 @@
   - [`WEB_SIDEBAR_DASHBOARD_DESIGN_SPEC.md`](./WEB_SIDEBAR_DASHBOARD_DESIGN_SPEC.md)
   - [`TERRITORY_GARDEN_DARKMODE_DESIGN_SPEC.md`](./TERRITORY_GARDEN_DARKMODE_DESIGN_SPEC.md)
   - [`FARMER_GARDEN_CREATION_FLOW_SPEC.md`](./FARMER_GARDEN_CREATION_FLOW_SPEC.md)
+  - [`NATIONAL_TERRITORY_CATALOG_SPEC.md`](./NATIONAL_TERRITORY_CATALOG_SPEC.md)
+  - [`TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md`](./TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md)
 - **Catatan kondisi runtime saat ini (`VERIFIED`)**:
   - [`BUSINESS_RULES.md`](../business/BUSINESS_RULES.md)
   - [`DATA_DICTIONARY.md`](../database/DATA_DICTIONARY.md)
@@ -35,10 +37,11 @@ Tabel berikut memisahkan fakta implementasi yang sudah berjalan pada repository 
 |---|---|---|
 | **ID internal Desa, Blok, Kebun, Pohon** | `CHAR(36)` UUID (`HasUuids` / `Str::uuid()`) pada `villages.id`, `blocks.id`, `gardens.id`, dan `trees.id`, divalidasi dengan aturan `'uuid'` di API. | Hash acak unik yang *opaque* dan stabil seumur hidup record; tidak diturunkan dari nama, parent, kode desa, varietas, atau urutan. Format spesifik menunggu keputusan (`OD-01`). |
 | **Kode Desa (`village_code`)** | `VARCHAR(10) NULL`; dibentuk oleh `TerritoryCodeService::villageCodeFor()` dari referensi lokal `BanyumasRegionData` (`[KodeKecamatan].[UrutDesa]`, mis. `06.05` atau fallback `00.xx`). | Satu-satunya kode tampilan wilayah pada sistem, mengacu kode desa nasional setelah sumber disepakati (`OD-02`). Berdiri sendiri pada entitas Desa, tidak diturunkan ke entitas anak, dan bernilai `NULL` saat lokasi desa belum terverifikasi. |
-| **Kode Blok (`block_code`)** | `VARCHAR(10) NULL`; dibentuk sebagai `[KodeDesa].[UrutBlok]` (mis. `06.05.01`) untuk blok awal (`Blok 01`–`Blok 30`), serta di-*cascade* ulang jika `village_code` berubah. | **Ditiadakan sebagai kode tampilan.** Blok menjadi pengelompokan relasional di bawah Desa tanpa prefix kode Desa. Kebijakan nama/jumlah Blok awal masih terbuka (`OD-04`). |
+| **Kode Blok (`block_code`)** | `VARCHAR(10) NULL`; dibentuk sebagai `[KodeDesa].[UrutBlok]` (mis. `06.05.01`) untuk blok awal (`Blok 01`–`Blok 30`), serta di-*cascade* ulang jika `village_code` berubah. | **Ditiadakan sebagai kode tampilan.** Blok menjadi pengelompokan relasional di bawah Desa tanpa prefix kode Desa. Desa yang mulai digunakan memiliki minimal 30 Blok awal; pemicunya dijelaskan pada `OD-04`. |
 | **Kode Kebun (`garden_code`)** | `VARCHAR(20) NULL`; nomor 3 digit manual (`001`–`999`) atau otomatis mulai `100` per blok (`TerritoryCodeService::gardenCodeFor()`), diminta pada modal buat kebun dan ditampilkan di UI. | **Ditiadakan sebagai kode tampilan dan input form.** Kebun merupakan pengelompokan/entitas terkait di bawah Blok/Desa yang dikenali lewat nama kebun, konteks wilayah, dan kepemilikan. |
 | **Kode & NIK Pohon (`tree_code`, `tree_identity_number`)** | `trees.tree_code VARCHAR(100) NOT NULL` (`UNIQUE(garden_id, tree_code)`) dan `tree_identity_number VARCHAR(50) NULL` berformat `[KodeBlok].[KodeKebun]-[Varietas]-[Urut 4 digit]` (`TreeIdentityNumberService`), ikut di-*cascade* saat kode wilayah berubah. | **Ditiadakan sebagai kode tampilan.** Pohon merupakan entitas terkait di dalam Kebun tanpa kode turunan wilayah; UI menggunakan nama pohon (jika ada), varietas, kebun asal, status, dan umur/tanggal tanam. |
 | **Pembuatan awal Kebun oleh Petani** | `AddGardenWizardModal` meminta nama Kebun dan nama Desa; `GardenRequest` menerima `draft_village_name`, dan `GardenController` menyimpan record Draft tanpa `block_id`. | Petani hanya memasukkan **Nama Kebun**. Record kebun langsung dibuat tanpa status Draft dan tanpa teks Desa sementara. Lokasi dilengkapi kemudian melalui fitur yang sudah ada; izin operasi sebelum lengkap masih perlu diputuskan. |
+| **Katalog wilayah dan daftar Desa/Blok Admin** | `referenceCatalog()` saat ini statis untuk Banyumas; endpoint Desa/Blok sudah dipaginasi, tetapi Desa tidak difilter berdasarkan pemakaian dan halaman Blok memuat opsi Desa maksimal 100. Desa otomatis membuat 30 Blok dan command backfill memproses seluruh Desa. | Katalog referensi mencakup Indonesia dan dipilih secara bertingkat tanpa memuat semua data sekaligus. Desa yang mulai digunakan mendapat minimal 30 Blok secara lazy/idempoten. Dashboard Admin menampilkan Desa/Blok yang sudah dipakai kebun saja. Lihat [`NATIONAL_TERRITORY_CATALOG_SPEC.md`](./NATIONAL_TERRITORY_CATALOG_SPEC.md). |
 | **Fitur "Lengkapi data" di Dashboard Petani** | Seksi **Perlu dilengkapi** (`PetaniDashboardView`) memeriksa kekosongan `area_m2`/`area_hectares` dan `address`/`description`, lalu mengarahkan ke banner/modal **Lengkapi Data Kebun** (`PetaniGardenDashboard` & `GardenDetailPage`) yang saat ini hanya memuat dropdown `Desa`, `Blok`, `Nama Kebun`, `Luas (m²)`, dan `Patokan/Deskripsi`. | **Digunakan kembali dan diperluas tanpa alur duplikat**: pengingat **Perlu dilengkapi** dan modal **Lengkapi Data Kebun** menangani **Provinsi → Kabupaten/Kota → Kecamatan → Desa kanonik → Blok**, luas (`m²`), dan patokan/deskripsi. Kebun tercatat segera; pelengkapan memperbarui lokasi. |
 | **Penanganan nama Desa yang sama** | `TerritoryDuplicateGuard` hanya memeriksa keunikan nama desa per `district` string lokal; belum ada alur input nama desa sementara lintas wilayah nasional. | Nama desa yang sama **tidak pernah otomatis digabung** (*no auto-merge*). Pencocokan ke master Desa memerlukan konfirmasi konteks administratif lengkap (`Provinsi`, `Kabupaten/Kota`, `Kecamatan`). |
 | **QR Publik Pohon** | `tree_qr_codes` memakai `public_token` acak 40 karakter alfanumerik (`TreeQrCodeService`) dengan URL `/t/{token}`; `PublicTreePresenter` menyertakan opsi `tree_code` dan membaca lokasi via `garden.block.village`. | Tetap memakai `public_token` acak terpisah (bukan ID hash pohon). ID hash dilarang tampil di publik, `tree_code` dilepas dari tampilan publik target, dan lokasi publik aman terhadap kebun yang lokasinya belum lengkap. |
@@ -144,7 +147,8 @@ flowchart TD
      3. **Kecamatan** *(aktif setelah Kabupaten/Kota dipilih)*
      4. **Desa** *(aktif setelah Kecamatan dipilih; Petani memilih Desa berdasarkan hierarki wilayah yang ditampilkan)*
      5. **Blok** *(aktif setelah Desa dipilih; menampilkan daftar nama Blok yang tersedia pada Desa tersebut tanpa kode tampilan)*
-   - Sebagai percepatan opsional di dalam form yang sama, field pencarian Desa boleh disediakan selama setiap hasil pencarian mencantumkan `Desa — Kecamatan, Kabupaten/Kota, Provinsi` secara utuh dan otomatis mengisi keempat tingkat wilayah di atas sebelum Petani memilih **Blok**.
+   - Field pencarian Desa mencari nama Desa saja dan hasilnya menampilkan nama Desa saja setelah parent administratif dipilih. Jangan menambahkan Kode Desa ke label atau mencocokkan kode pada pencarian Petani.
+   - Nama Desa yang sama pada parent berbeda tetap dibedakan oleh parent dan ID referensi yang dipilih; jangan menyatukan berdasarkan teks nama. Bila nama berulang di dalam parent pilihan yang sama, tampilkan konteks administratif terkecil yang membedakan tanpa menampilkan kode.
    - Field **Nama Kebun**, **Luas Kebun (m²)**, dan **Patokan / Deskripsi** tetap berada di modal **Lengkapi Data Kebun** yang sama. Nama kebun, Provinsi/Kabupaten/Kecamatan/Desa kanonik, Blok dalam Desa tersebut, dan luas m² wajib sebelum aktivasi. Patokan/deskripsi opsional.
 3. **Penyelesaian status**:
    - Setelah hierarki wilayah lengkap, Blok anak dari Desa terpilih, dan luas m² tersimpan, relasi lokasi kebun diperbarui dan indikator lokasi menjadi **Lengkap**. Kebun tidak menjalani transisi Draft ke Aktif pada rancangan ini.
@@ -161,7 +165,7 @@ flowchart TD
    - Saat Petani membuka **Lengkapi Data Kebun**, sistem boleh menampilkan petunjuk *"Ditemukan beberapa desa bernama Sidomulyo, pilih Provinsi, Kabupaten/Kota, dan Kecamatan yang sesuai"*, tetapi pemilihan wilayah lengkap wajib dikonfirmasi oleh pengguna.
 3. **Kesesuaian dengan batas role (Super Admin vs Petani)**:
    - Sesuai PRD, halaman pengelolaan master Desa dan master Blok tetap khusus untuk **Super Admin**.
-   - Pembuatan kebun hanya menyimpan nama kebun dan relasi kepemilikannya. **Lengkapi data** menetapkan konteks lokasi menggunakan referensi Desa/Blok kanonik. Dataset kode Desa tetap menunggu keputusan sumber (`OD-02`); strategi penyimpanan kebun tanpa Blok diputuskan di `OD-03`; kebijakan Blok awal masih terbuka (`OD-04`).
+   - Pembuatan kebun hanya menyimpan nama kebun dan relasi kepemilikannya. **Lengkapi data** menetapkan konteks lokasi menggunakan katalog Desa/Blok kanonik. Dataset kode Desa tetap menunggu keputusan sumber (`OD-02`); strategi penyimpanan kebun tanpa Blok diputuskan di `OD-03`; ketentuan minimal 30 Blok lazy/idempoten disepakati pada `OD-04`.
 
 ---
 
@@ -180,7 +184,7 @@ flowchart TD
    - Query yang menurunkan daftar Desa atau Blok yang dapat diakses pengguna dari daftar kebun (`gardens` join `blocks` join `villages`), serta query daftar kebun (`GardenController@index`, `GardenResource`), harus menggunakan relasi opsional (`LEFT JOIN` / null-safe eager loading `block?.village`) agar kebun dengan `block_id = NULL` tetap termuat utuh dan tidak terbuang oleh `INNER JOIN`.
    - Kebun dengan lokasi belum lengkap tetap berada dalam scope pemilik agar dapat dilengkapi. Izin operasi domain selama lokasi belum lengkap menunggu keputusan produk.
    - Pengelompokan wilayah harus melalui FK: pohon → kebun → blok → Desa kanonik. Tidak ada teks Desa sementara dari form awal yang dapat menjadi key grouping atau dasar auto-merge.
-   - Semua opsi Blok yang diberikan ke kebun harus berasal dari Desa kanonik yang dipilih. Kebijakan membuat Blok awal otomatis masih terbuka (`OD-04`).
+   - Semua opsi Blok yang diberikan ke kebun harus berasal dari Desa kanonik yang dipilih. Ketika Desa pertama kali digunakan, pastikan minimal 30 Blok awal tersedia secara lazy/idempoten. Jangan membuat Blok untuk seluruh katalog nasional saat import.
 
 ### 4.2 Dampak terhadap ID Entitas
 
@@ -213,7 +217,7 @@ Penyesuaian spesifik antarmuka:
 - **Pengingat "Perlu dilengkapi" (`PetaniDashboardView`)**:
    - Untuk kebun: mendeteksi status lokasi belum lengkap di samping luas (`m²`) dan patokan/deskripsi, dengan tombol aksi tetap mengarah ke alur **Lengkapi data kebun** yang sama.
   - Untuk pohon: mengganti judul pengingat yang saat ini memakai `Pohon ${tree_identity_number || tree_code}` menjadi nama pohon atau nama varietas beserta kebun asal.
-- **Pencarian & Filter**: kotak cari pada Kebun mencari berdasarkan nama kebun, nama desa, kecamatan/kabupaten, atau nama blok; kotak cari pada Pohon mencari berdasarkan nama pohon, nama varietas, atau nama kebun. Kode Desa tetap dapat dicari pada modul pengelolaan Desa milik Super Admin.
+  - **Pencarian & Filter**: daftar Desa, Blok, dan Kebun memakai pola filter Wilayah bertingkat sesuai halaman, dengan filter/pagination sisi server dan chip filter aktif. Pencarian entitas operasional menggunakan nama yang terlihat, bukan kode. Filter Kebun dapat memilih Desa lalu Blok; pencarian global Kebun/Pohon mengikuti nama entitas dan relasi nama yang ditetapkan pada kontrak pencarian. Detail interaksi ada pada [`TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md`](./TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md).
 
 ### 4.5 Dampak terhadap REST API (`/api/v1`)
 
@@ -312,8 +316,8 @@ Seluruh poin di bawah ini berstatus **`BELUM DIPUTUSKAN`** dan tidak boleh diasu
 
 Dashboard menandai kelengkapan lokasi secara terpisah dari status siklus hidup kebun. Apakah operasi domain diperbolehkan sebelum lokasi lengkap masih menjadi keputusan produk. Migrasi dari schema runtime `block_id NOT NULL` harus additive/terencana, mempertahankan kebun lama, dan tidak menghapus atau memindahkan data historis.
 
-### OD-04 — Kebijakan Blok Awal Otomatis per Desa
-**Belum diputuskan.** Tentukan apakah Desa perlu memperoleh 30 Blok awal (`Blok 01`–`Blok 30`) secara otomatis, Blok dibuat saat dibutuhkan, atau Petani/admin membuat label Blok sendiri. Pembuatan kebun yang hanya berisi Nama Kebun tidak boleh membuat Desa atau Blok secara otomatis. Jika Blok awal otomatis dipilih, tentukan cakupan pemicu dan syarat idempotensi sebelum implementasi.
+### OD-04 — Pemicu Penyediaan Minimal 30 Blok Awal
+**Keputusan produk:** setiap Desa yang mulai digunakan untuk kebun harus memiliki minimal 30 Blok awal (`Blok 01`–`Blok 30`). Sediakan Blok secara lazy dan idempoten saat Desa pertama kali dipakai dalam alur **Lengkapi data**. Jangan membuat Blok untuk seluruh katalog nasional saat import. Blok tambahan boleh ditambahkan sesuai kebutuhan dan permission. Implementasi harus memastikan retry/permintaan bersamaan tidak menimbulkan duplikasi.
 
 ### OD-05 — Penanganan Kode Lama (`village_code` lokal, `block_code`, `garden_code`, `tree_code`, `tree_identity_number`)
 - **Hal yang perlu diputuskan**:
@@ -329,7 +333,7 @@ Dashboard menandai kelengkapan lokasi secara terpisah dari status siklus hidup k
 ### 6.1 Aturan Penyelarasan Dokumen
 1. Dokumen ini (`ID_AND_TERRITORY_CODE_SPEC.md`) serta PRD/Design Spec bertanda `DRAFT` merepresentasikan rancangan target.
 2. Dokumen spesifikasi runtime berstatus `VERIFIED` (`DATA_DICTIONARY.md`, `API_CONTRACTS_V1.md`, `OFFLINE_SYNC_CONTRACT.md`, `MOBILE_SQLITE_SCHEMA.md`, `BUSINESS_RULES.md`) **wajib tetap merepresentasikan implementasi yang sedang berjalan** dan tidak boleh ditulis ulang seolah skema ID hash sudah aktif sebelum kode dan migrasi benar-benar diterapkan serta diverifikasi.
-3. Sesuai `AGENTS.md`, implementasi perubahan ini diklasifikasikan sebagai **`Breaking` / `Large`** dan wajib melewati persetujuan eksplisit pengguna atas kelima keputusan terbuka (`OD-01` s.d. `OD-05`) sebelum menyentuh migration database, endpoint `/api/v1`, atau skema SQLite mobile.
+3. Sesuai `AGENTS.md`, implementasi perubahan ini diklasifikasikan sebagai **`Breaking` / `Large`**. Keputusan `OD-04` (minimal 30 Blok untuk Desa yang mulai dipakai, dibuat lazy/idempoten) telah disepakati pengguna. Keputusan terbuka lainnya (`OD-01`, `OD-02`, `OD-03`, `OD-05`) tetap perlu ditangani sebelum perubahan migrasi database, endpoint `/api/v1`, atau skema SQLite mobile yang bergantung padanya.
 
 ### 6.2 Kriteria Penerimaan Target (Saat Implementasi Dilakukan)
 - [ ] `villages.id`, `blocks.id`, `gardens.id`, dan `trees.id` menggunakan ID hash acak yang unik, *opaque*, dan tidak pernah berubah saat nama, parent, varietas, atau status lokasi berubah.

@@ -124,8 +124,9 @@ Bagian utama: nama, luas, alamat/lokasi sesuai izin, desa, blok, pemilik aktif, 
 
 ### Desa dan blok
 
-- Desa list menampilkan nama, kode Desa bila tersedia, konteks administratif, dan ringkasan blok/kebun yang relevan. ID hash tidak ditampilkan.
+- Daftar operasional Desa menampilkan nama, konteks administratif, dan ringkasan Blok/Kebun yang relevan. Pemilih Desa Petani hanya menampilkan dan mencari nama setelah parent dipilih. Tabel Katalog Referensi Admin menampilkan satu kolom Kode Referensi dan Wilayah Administratif; ID hash tidak ditampilkan.
 - Blok list menampilkan nama, desa, status persetujuan, ringkasan kebun, dan penugasan bila diizinkan.
+- Daftar Desa, Blok, dan Kebun menampilkan pencarian serta satu tombol **Filter**. Panelnya menyediakan wilayah bertingkat dari data operasional terpakai dalam scope akses, opsi relevan sesuai halaman, chip yang dapat dihapus, dan Reset; detail ada di [`TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md`](./TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md).
 - Permintaan blok oleh pemerintah desa menampilkan status **Menunggu**, **Disetujui**, atau **Ditolak** dengan pemilik tindakan berikutnya (desa/admin) secara jelas.
 - Detail pengajuan memperlihatkan desa, nama blok, pemohon, tanggal pengajuan, dan aksi admin yang tersedia. Sebelum menyetujui penghapusan, tampilkan akibat soft delete. Untuk pengajuan penambahan yang ditolak, UI mengikuti aturan final setelah konflik pada PRD/BUSINESS_RULES diselesaikan; jangan menampilkan opsi permanent delete sebelum disetujui.
 - Perubahan nama/lokasi tidak mengganti ID. Hanya kode Desa yang dapat diperbarui sesuai sumber resminya; perubahan tidak mengubah kode turunan karena Blok/Kebun/Pohon tidak memiliki kode tampilan.

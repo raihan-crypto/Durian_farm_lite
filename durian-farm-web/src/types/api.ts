@@ -81,6 +81,17 @@ export interface RegistrationOptionsPayload {
   roles: RegistrationRoleOption[];
 }
 
+export interface TerritoryCatalogItem {
+  id: string;
+  level: 'province' | 'regency' | 'district' | 'village';
+  code: string;
+  parent_code?: string | null;
+  name: string;
+  administrative_path?: string | null;
+  source?: string | null;
+  version?: string | null;
+}
+
 export interface TerritoryCompletionVillage {
   id: string | null;
   name: string;

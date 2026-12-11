@@ -68,8 +68,32 @@ class BlockController extends Controller
             $query->whereIn('blocks.id', $accessibleBlockIds);
         }
 
+        // Operational filter: by default show only Blocks that have at least one non-deleted Garden
+        if ($request->boolean('operational_only', true)) {
+            $query->whereHas('gardens');
+        }
+
+        if ($request->filled('province')) {
+            $province = $request->string('province')->toString();
+            $query->whereHas('village', fn (Builder $q) => $q->where('province', 'like', "%{$province}%"));
+        }
+
+        if ($request->filled('regency')) {
+            $regency = $request->string('regency')->toString();
+            $query->whereHas('village', fn (Builder $q) => $q->where('regency', 'like', "%{$regency}%"));
+        }
+
+        if ($request->filled('district')) {
+            $district = $request->string('district')->toString();
+            $query->whereHas('village', fn (Builder $q) => $q->where('district', 'like', "%{$district}%"));
+        }
+
         if ($request->filled('village_id')) {
             $query->where('village_id', $request->string('village_id')->toString());
+        }
+
+        if ($request->filled('approval_status')) {
+            $query->where('approval_status', $request->string('approval_status')->toString());
         }
 
         if ($request->filled('search')) {

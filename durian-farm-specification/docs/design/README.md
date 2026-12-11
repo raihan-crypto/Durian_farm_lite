@@ -8,6 +8,9 @@ Dokumen rancangan UX/UI Durian Farm. Semua berstatus `DRAFT` kecuali dinyatakan 
 - [`TERRITORY_GARDEN_DARKMODE_DESIGN_SPEC.md`](./TERRITORY_GARDEN_DARKMODE_DESIGN_SPEC.md) — Rancangan detail Desa/Blok/Kebun, peta, alur pilihan wilayah, soft delete/restore, dan palet dark mode yang diperbarui.
 - [`LANDING_PAGE_DESIGN_SPEC.md`](./LANDING_PAGE_DESIGN_SPEC.md) — Rancangan landing page publik Durian Farm.
 - [`ID_AND_TERRITORY_CODE_SPEC.md`](./ID_AND_TERRITORY_CODE_SPEC.md) — Rancangan target ID hash, kode Desa, pengelompokan wilayah, alur pelengkapan lokasi, dan dampak migrasi.
+- [`NATIONAL_TERRITORY_CATALOG_SPEC.md`](./NATIONAL_TERRITORY_CATALOG_SPEC.md) — Katalog referensi wilayah nasional, aturan minimal 30 Blok lazy per Desa yang mulai dipakai, dan daftar operasional Desa/Blok Admin.
+- [`TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md`](./TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md) — Filter ringkas dengan satu tombol **Filter**, opsi wilayah operasional terpakai saja, pemilih Desa tanpa kode, serta tampilan referensi Admin.
+- [`FARMER_GARDEN_CREATION_FLOW_SPEC.md`](./FARMER_GARDEN_CREATION_FLOW_SPEC.md) — Alur pembuatan kebun Petani tanpa Draft dan penggunaan fitur **Lengkapi data** yang sudah ada.
 - [`DESIGN_SPEC.md`](./DESIGN_SPEC.md) — Design system dan pedoman UX/UI dasar, khusus Android/mobile, form, alur utama, aksesibilitas, dark mode, dan komponen.
 - [`../business/PRD_SISTEM_DURIAN_FARM.md`](../business/PRD_SISTEM_DURIAN_FARM.md) — PRD lintas teknologi yang menjadi dasar rancangan sistem menyeluruh.
 - [`../business/BUSINESS_RULES_PRODUCT_DRAFT.md`](../business/BUSINESS_RULES_PRODUCT_DRAFT.md) — Aturan bisnis usulan dan daftar keputusan yang belum diselaraskan dengan runtime terverifikasi.

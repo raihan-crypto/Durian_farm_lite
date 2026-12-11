@@ -91,6 +91,7 @@ Dashboard Petani mengutamakan ringkasan usaha tani dan akses ke kebun. Hilangkan
 - Panen memiliki pilihan tampilan **kg** atau **butir**. Keduanya merupakan jumlah yang dicatat terpisah dan tidak dikonversi satu sama lain.
 - Revenue diformat Rupiah. Jika nilai revenue belum tersedia dari sumber data, tampilkan **Belum tersedia**, bukan Rp0 atau nilai perkiraan.
 - Daftar kebun menggunakan kartu dan menampilkan nama kebun, konteks Desa/Blok bila tersedia, serta status kelengkapan lokasi. Jangan tampilkan kode/nomor kebun, luas, atau populasi pohon pada kartu.
+- Halaman administrasi Desa dan Blok menampilkan daftar operasional yang sudah digunakan kebun saja. Pencarian wilayah nasional untuk pilihan Petani tetap tersedia terpisah dari daftar utama Admin.
 - Kebun yang belum lengkap tetap tampil dan memberi akses ke **Lengkapi data**. Beri affordance fokus keyboard dan nama aksesibel. Kebijakan akses fungsi operasional sebelum lokasi lengkap belum diputuskan.
 - Aksi **Daftarkan kebun** hanya meminta nama kebun; data lokasi/detail lain dikumpulkan pada **Lengkapi data**. Bila belum ada kebun, tampilkan empty state dengan CTA tersebut.
 - **Lanjutkan kebun terakhir** menampilkan paling banyak satu kartu kebun yang terakhir dibuka, menggunakan format kartu kebun yang sama. Sembunyikan bagian ini jika belum ada riwayat.

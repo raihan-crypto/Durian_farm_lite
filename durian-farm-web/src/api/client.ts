@@ -72,6 +72,12 @@ export interface ListQueryParams {
   per_page?: number;
   village_id?: string;
   block_id?: string;
+  province?: string;
+  regency?: string;
+  district?: string;
+  operational_only?: boolean;
+  approval_status?: string;
+  location_status?: 'complete' | 'incomplete';
   garden_id?: string;
   tree_id?: string;
   variety_id?: string;
@@ -106,8 +112,8 @@ export interface ApiClient {
   villageReferenceCatalog(signal?: AbortSignal): Promise<VillageReferenceCatalogPayload>;
   villages(params?: ListQueryParams, signal?: AbortSignal): Promise<PaginatedResponse<VillageItem>>;
   villageDetail(id: string, signal?: AbortSignal): Promise<VillageItem>;
-  createVillage(payload: { name: string; district?: string; regency?: string; province?: string }): Promise<VillageItem>;
-  updateVillage(id: string, payload: { name: string; district?: string; regency?: string; province?: string }): Promise<VillageItem>;
+  createVillage(payload: { name: string; reference_code?: string; district?: string; regency?: string; province?: string }): Promise<VillageItem>;
+  updateVillage(id: string, payload: { name: string; reference_code?: string; district?: string; regency?: string; province?: string }): Promise<VillageItem>;
   deleteVillage(id: string): Promise<void>;
 
   // Blocks & Block Assignments
@@ -123,9 +129,34 @@ export interface ApiClient {
   removeBlockFarmer(blockId: string, assignmentId: string): Promise<void>;
 
   // Gardens, Ownerships & Farmer Assignments
+  territoryCatalog(
+    params: {
+      level: 'province' | 'regency' | 'district' | 'village';
+      parent_code?: string;
+      search?: string;
+      search_by?: 'name' | 'all';
+      page?: number;
+      per_page?: number;
+    },
+    signal?: AbortSignal,
+  ): Promise<PaginatedResponse<import('../types/api').TerritoryCatalogItem>>;
+  operationalTerritoryOptions(
+    params: {
+      level: 'province' | 'regency' | 'district' | 'village' | 'block';
+      province?: string;
+      regency?: string;
+      district?: string;
+      village_id?: string;
+      search?: string;
+      page?: number;
+      per_page?: number;
+    },
+    signal?: AbortSignal,
+  ): Promise<PaginatedResponse<{ id: string; value: string; name: string; village_id?: string }>>;
   territoryCompletionOptions(signal?: AbortSignal): Promise<import('../types/api').TerritoryCompletionOptionsPayload>;
   resolveVillageBlocks(payload: {
     village_id?: string | null;
+    reference_code?: string | null;
     province?: string;
     regency?: string;
     district?: string;
@@ -482,6 +513,20 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     },
 
     // Gardens & Territory Completion
+    territoryCatalog(params, signal) {
+      return request<PaginatedResponse<import('../types/api').TerritoryCatalogItem>>(
+        `/api/v1/territory/catalog${toQueryString(params)}`,
+        { method: 'GET', signal },
+        true,
+      );
+    },
+    operationalTerritoryOptions(params, signal) {
+      return request<PaginatedResponse<{ id: string; value: string; name: string; village_id?: string }>>(
+        `/api/v1/territory/operational-options${toQueryString(params)}`,
+        { method: 'GET', signal },
+        true,
+      );
+    },
     territoryCompletionOptions(signal?: AbortSignal) {
       return request<import('../types/api').TerritoryCompletionOptionsPayload>(
         '/api/v1/territory/completion-options',

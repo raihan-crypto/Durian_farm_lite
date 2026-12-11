@@ -369,18 +369,27 @@ class TerritoryCodeService
         string $province,
         string $regency,
         string $district,
-        string $villageName
+        string $villageName,
+        ?string $referenceCode = null
     ): ?Village {
         $p = trim($province);
         $r = trim($regency);
         $d = trim($district);
         $n = trim($villageName);
+        $ref = $referenceCode !== null && trim($referenceCode) !== '' ? trim($referenceCode) : null;
 
         if ($p === '' || $r === '' || $d === '' || $n === '') {
             return null;
         }
 
-        $village = DB::transaction(function () use ($p, $r, $d, $n): ?Village {
+        $village = DB::transaction(function () use ($p, $r, $d, $n, $ref): ?Village {
+            if ($ref !== null) {
+                $byRef = Village::query()->where('reference_code', $ref)->first();
+                if ($byRef) {
+                    return $byRef;
+                }
+            }
+
             $existing = Village::query()
                 ->whereRaw('LOWER(TRIM(province)) = ?', [mb_strtolower($p)])
                 ->whereRaw('LOWER(TRIM(regency)) = ?', [mb_strtolower($r)])
@@ -389,13 +398,26 @@ class TerritoryCodeService
                 ->first();
 
             if ($existing) {
+                if ($ref !== null && empty($existing->reference_code)) {
+                    $existing->reference_code = $ref;
+                    $existing->saveQuietly();
+                }
+
                 return $existing;
             }
 
-            // Check whether this combination exists in BanyumasRegionData
-            $isCanonicalReference = mb_strtolower($p) === mb_strtolower(BanyumasRegionData::PROVINCE)
+            $inCatalog = \App\Models\TerritoryReference::query()
+                ->where('level', 'village')
+                ->where('is_active', true)
+                ->when($ref !== null, fn ($q) => $q->where('code', $ref))
+                ->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower($n)])
+                ->exists();
+
+            $isCanonicalReference = $inCatalog || (
+                mb_strtolower($p) === mb_strtolower(BanyumasRegionData::PROVINCE)
                 && mb_strtolower($r) === mb_strtolower(BanyumasRegionData::REGENCY)
-                && BanyumasRegionData::findVillageCode($d, $n) !== null;
+                && BanyumasRegionData::findVillageCode($d, $n) !== null
+            );
 
             if (! $isCanonicalReference) {
                 return null;
@@ -403,6 +425,7 @@ class TerritoryCodeService
 
             return Village::create([
                 'name' => $n,
+                'reference_code' => $ref,
                 'district' => $d,
                 'regency' => $r,
                 'province' => $p,

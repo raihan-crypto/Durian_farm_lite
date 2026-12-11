@@ -19,6 +19,7 @@ class VillageRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:150'],
+            'reference_code' => ['nullable', 'string', 'max:30'],
             'district' => ['nullable', 'string', 'max:150'],
             'regency' => ['nullable', 'string', 'max:150'],
             'province' => ['nullable', 'string', 'max:150'],

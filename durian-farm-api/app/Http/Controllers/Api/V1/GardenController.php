@@ -63,6 +63,30 @@ class GardenController extends Controller
             });
         }
 
+        if ($request->filled('province')) {
+            $province = $request->string('province')->toString();
+            $query->whereHas('block.village', fn (Builder $q) => $q->where('province', 'like', "%{$province}%"));
+        }
+
+        if ($request->filled('regency')) {
+            $regency = $request->string('regency')->toString();
+            $query->whereHas('block.village', fn (Builder $q) => $q->where('regency', 'like', "%{$regency}%"));
+        }
+
+        if ($request->filled('district')) {
+            $district = $request->string('district')->toString();
+            $query->whereHas('block.village', fn (Builder $q) => $q->where('district', 'like', "%{$district}%"));
+        }
+
+        if ($request->filled('location_status')) {
+            $locationStatus = $request->string('location_status')->toString();
+            if ($locationStatus === 'complete') {
+                $query->whereNotNull('gardens.block_id');
+            } elseif ($locationStatus === 'incomplete') {
+                $query->whereNull('gardens.block_id');
+            }
+        }
+
         if ($request->filled('owner_id')) {
             $ownerId = $request->string('owner_id')->toString();
             $query->whereHas('gardenOwners', function (Builder $q) use ($ownerId) {
@@ -81,7 +105,6 @@ class GardenController extends Controller
             $search = $request->string('search')->toString();
             $query->where(function (Builder $q) use ($search) {
                 $q->where('gardens.name', 'like', "%{$search}%")
-                    ->orWhere('gardens.garden_code', 'like', "%{$search}%")
                     ->orWhere('gardens.address', 'like', "%{$search}%")
                     ->orWhere('gardens.description', 'like', "%{$search}%");
             });

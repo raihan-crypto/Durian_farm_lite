@@ -9,6 +9,7 @@ use App\Models\Block;
 use App\Models\Tree;
 use App\Models\User;
 use App\Models\Village;
+use App\Services\TerritoryCatalogService;
 use App\Services\TerritoryCodeService;
 use App\Services\TerritoryScopeService;
 use App\Support\BanyumasRegionData;
@@ -78,6 +79,160 @@ class VillageController extends Controller
     }
 
     /**
+     * Paginated, searchable, parent-scoped national territory catalog query.
+     * Prevents loading the entire national dataset into the browser at once.
+     */
+    public function catalog(Request $request, TerritoryCatalogService $catalogService): JsonResponse
+    {
+        $validated = $request->validate([
+            'level' => ['required', 'in:province,regency,district,village'],
+            'parent_code' => ['nullable', 'string', 'max:30'],
+            'search' => ['nullable', 'string', 'max:150'],
+            'search_by' => ['nullable', 'in:name,all'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
+        ]);
+
+        $paginator = $catalogService->queryLevel(
+            $validated['level'],
+            $validated['parent_code'] ?? null,
+            $validated['search'] ?? null,
+            (int) ($validated['per_page'] ?? 50),
+            ($validated['search_by'] ?? 'all') !== 'name'
+        );
+
+        $paths = $catalogService->administrativePaths($paginator->items());
+
+        return $this->successResponse([
+            'items' => collect($paginator->items())->map(fn ($item) => [
+                'id' => $item->id,
+                'level' => $item->level,
+                'code' => $item->code,
+                'parent_code' => $item->parent_code,
+                'name' => $item->name,
+                'administrative_path' => $paths[$item->id] ?? '—',
+                'source' => $item->source,
+                'version' => $item->version,
+            ])->values(),
+            'pagination' => [
+                'current_page' => $paginator->currentPage(),
+                'last_page' => $paginator->lastPage(),
+                'per_page' => $paginator->perPage(),
+                'total' => $paginator->total(),
+            ],
+        ], 'Katalog referensi wilayah berhasil dimuat');
+    }
+
+    /**
+     * Paginated, parent-scoped territory filter options restricted strictly to
+     * territories that have used operational gardens within the user's scope.
+     */
+    public function operationalFilterOptions(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'level' => ['required', 'in:province,regency,district,village,block'],
+            'province' => ['nullable', 'string', 'max:150'],
+            'regency' => ['nullable', 'string', 'max:150'],
+            'district' => ['nullable', 'string', 'max:150'],
+            'village_id' => ['nullable', 'uuid'],
+            'search' => ['nullable', 'string', 'max:150'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
+        ]);
+
+        $level = $validated['level'];
+        $perPage = (int) ($validated['per_page'] ?? 50);
+        $accessibleGardenIds = $this->territoryScope->getAccessibleGardenIds($request->user());
+
+        $scopeGardens = function (Builder $gq) use ($accessibleGardenIds): void {
+            if ($accessibleGardenIds !== null) {
+                $gq->whereIn('gardens.id', $accessibleGardenIds);
+            }
+        };
+
+        if ($level === 'block') {
+            $query = Block::query()->whereHas('gardens', $scopeGardens);
+
+            if (! empty($validated['village_id'])) {
+                $query->where('village_id', $validated['village_id']);
+            }
+            if (! empty($validated['province']) || ! empty($validated['regency']) || ! empty($validated['district'])) {
+                $query->whereHas('village', function (Builder $vq) use ($validated): void {
+                    if (! empty($validated['province'])) {
+                        $vq->where('province', $validated['province']);
+                    }
+                    if (! empty($validated['regency'])) {
+                        $vq->where('regency', $validated['regency']);
+                    }
+                    if (! empty($validated['district'])) {
+                        $vq->where('district', $validated['district']);
+                    }
+                });
+            }
+            if (! empty($validated['search'])) {
+                $query->where('blocks.name', 'like', '%'.trim($validated['search']).'%');
+            }
+
+            $paginator = $query->orderBy('blocks.block_code')->orderBy('blocks.name')->paginate($perPage);
+            $items = collect($paginator->items())->map(fn (Block $b) => [
+                'id' => $b->id,
+                'value' => $b->id,
+                'name' => $b->name,
+                'village_id' => $b->village_id,
+            ])->values();
+        } else {
+            $villageQuery = Village::query()
+                ->whereHas('blocks', fn (Builder $bq) => $bq->whereHas('gardens', $scopeGardens));
+
+            if (! empty($validated['province'])) {
+                $villageQuery->where('villages.province', $validated['province']);
+            }
+            if (! empty($validated['regency'])) {
+                $villageQuery->where('villages.regency', $validated['regency']);
+            }
+            if (! empty($validated['district'])) {
+                $villageQuery->where('villages.district', $validated['district']);
+            }
+
+            if ($level === 'village') {
+                if (! empty($validated['search'])) {
+                    $villageQuery->where('villages.name', 'like', '%'.trim($validated['search']).'%');
+                }
+                $paginator = $villageQuery->orderBy('villages.name')->paginate($perPage);
+                $items = collect($paginator->items())->map(fn (Village $v) => [
+                    'id' => $v->id,
+                    'value' => $v->id,
+                    'name' => $v->name,
+                ])->values();
+            } else {
+                $column = "villages.{$level}";
+                $villageQuery->whereNotNull($column)->where($column, '!=', '');
+                if (! empty($validated['search'])) {
+                    $villageQuery->where($column, 'like', '%'.trim($validated['search']).'%');
+                }
+                $paginator = $villageQuery
+                    ->select("{$column} as name")
+                    ->groupBy($column)
+                    ->orderBy($column)
+                    ->paginate($perPage);
+                $items = collect($paginator->items())->map(fn ($row) => [
+                    'id' => (string) $row->name,
+                    'value' => (string) $row->name,
+                    'name' => (string) $row->name,
+                ])->values();
+            }
+        }
+
+        return $this->successResponse([
+            'items' => $items,
+            'pagination' => [
+                'current_page' => $paginator->currentPage(),
+                'last_page' => $paginator->lastPage(),
+                'per_page' => $paginator->perPage(),
+                'total' => $paginator->total(),
+            ],
+        ], 'Opsi wilayah operasional berhasil dimuat');
+    }
+
+    /**
      * Hierarchical canonical territory options for Petani "Lengkapi data" flow
      * (Provinsi -> Kabupaten/Kota -> Kecamatan -> Desa).
      */
@@ -96,6 +251,7 @@ class VillageController extends Controller
     {
         $validated = $request->validate([
             'village_id' => ['nullable', 'uuid', 'exists:villages,id'],
+            'reference_code' => ['nullable', 'string', 'max:30'],
             'province' => ['required_without:village_id', 'nullable', 'string', 'max:150'],
             'regency' => ['required_without:village_id', 'nullable', 'string', 'max:150'],
             'district' => ['required_without:village_id', 'nullable', 'string', 'max:150'],
@@ -112,7 +268,8 @@ class VillageController extends Controller
                 (string) $validated['province'],
                 (string) $validated['regency'],
                 (string) $validated['district'],
-                (string) $validated['village_name']
+                (string) $validated['village_name'],
+                $validated['reference_code'] ?? null
             );
         }
 
@@ -157,6 +314,11 @@ class VillageController extends Controller
         $accessibleVillageIds = $this->territoryScope->getAccessibleVillageIds($user);
         if ($accessibleVillageIds !== null) {
             $query->whereIn('villages.id', $accessibleVillageIds);
+        }
+
+        // Operational filter: by default show only Villages that have at least one Block used by a non-deleted Garden
+        if ($request->boolean('operational_only', true)) {
+            $query->whereHas('gardens');
         }
 
         if ($request->filled('search')) {
