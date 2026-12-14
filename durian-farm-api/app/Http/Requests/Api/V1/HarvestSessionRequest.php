@@ -18,8 +18,8 @@ class HarvestSessionRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'season_id' => ['required', 'uuid', 'exists:harvest_seasons,id'],
-            'garden_id' => ['nullable', 'uuid', 'exists:gardens,id'],
+            'season_id' => ['nullable', 'uuid', 'exists:harvest_seasons,id'],
+            'garden_id' => ['required_without:season_id', 'nullable', 'uuid', 'exists:gardens,id'],
             'harvest_date' => ['required', 'date'],
             'session_name' => ['nullable', 'string', 'max:150'],
             'weather_condition' => ['nullable', 'string', 'max:100'],

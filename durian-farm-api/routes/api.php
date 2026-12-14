@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\V1\FruitDevelopmentRecordController;
 use App\Http\Controllers\Api\V1\GardenController;
 use App\Http\Controllers\Api\V1\HarvestRecordController;
 use App\Http\Controllers\Api\V1\HarvestReportController;
+use App\Http\Controllers\Api\V1\HarvestSaleController;
 use App\Http\Controllers\Api\V1\HarvestSeasonController;
 use App\Http\Controllers\Api\V1\HarvestSessionController;
 use App\Http\Controllers\Api\V1\IotDeviceController;
@@ -225,7 +226,9 @@ Route::prefix('v1')->group(function () {
 
         // Harvest seasons
         Route::get('/harvest-seasons', [HarvestSeasonController::class, 'index'])->middleware('permission:harvest.view');
-        Route::post('/harvest-seasons', [HarvestSeasonController::class, 'store'])->middleware('permission:harvest.manage');
+        // A user allowed to record harvest may create a season for an accessible garden.
+        // Update/delete remain reserved for harvest.manage.
+        Route::post('/harvest-seasons', [HarvestSeasonController::class, 'store'])->middleware('permission:harvest.manage,harvest.record');
         Route::get('/harvest-seasons/{id}', [HarvestSeasonController::class, 'show'])->middleware('permission:harvest.view');
         Route::put('/harvest-seasons/{id}', [HarvestSeasonController::class, 'update'])->middleware('permission:harvest.manage');
         Route::delete('/harvest-seasons/{id}', [HarvestSeasonController::class, 'destroy'])->middleware('permission:harvest.manage');
@@ -247,6 +250,12 @@ Route::prefix('v1')->group(function () {
         Route::get('/reports/harvest/summary', [HarvestReportController::class, 'summary'])->middleware('permission:reports.view,harvest.view');
         Route::get('/reports/harvest/comparison', [HarvestReportController::class, 'comparison'])->middleware('permission:reports.view,harvest.view');
         Route::get('/reports/harvest/export', [HarvestReportController::class, 'export'])->middleware('permission:reports.export');
+
+        // Harvest sales & gross revenue (least-privilege separate sales.* permissions)
+        Route::get('/harvest-sales', [HarvestSaleController::class, 'index'])->middleware('permission:sales.view');
+        Route::post('/harvest-sales', [HarvestSaleController::class, 'store'])->middleware('permission:sales.record');
+        Route::post('/harvest-sales/{id}/confirm', [HarvestSaleController::class, 'confirm'])->middleware('permission:sales.record');
+        Route::post('/harvest-sales/{id}/void', [HarvestSaleController::class, 'void'])->middleware('permission:sales.manage');
 
         // Offline-first mobile sync engine (SRS Bab 12 & 16.3)
         Route::get('/sync/bootstrap', [SyncController::class, 'bootstrap'])->middleware('permission:sync.access');

@@ -506,7 +506,7 @@ export function PetaniDashboardView({ onNavigate }: PetaniDashboardViewProps) {
         treesCount={totalTreesCount}
         harvestWeightKg={harvestWeightKg}
         harvestFruitCount={harvestFruitCount}
-        revenueIdr={null}
+        revenueIdr={typeof summary?.revenueGrossIdr === 'number' ? summary.revenueGrossIdr : null}
         loading={loading}
         ariaLabel="Ringkasan kebun dan panen Petani"
       />
@@ -697,7 +697,6 @@ export function PetaniDashboardView({ onNavigate }: PetaniDashboardViewProps) {
                       key={act.key}
                       type="button"
                       className="petani-activity-row-btn"
-                      aria-label={`Buka ${act.kindLabel} di ${act.gardenName} tanggal ${formatDateId(act.date)}`}
                       onClick={() => onNavigate(targetPath)}
                     >
                       <div className="petani-activity-row-main">

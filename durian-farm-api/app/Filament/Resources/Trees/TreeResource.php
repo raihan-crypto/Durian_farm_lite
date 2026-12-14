@@ -110,7 +110,7 @@ class TreeResource extends Resource
             FileUpload::make('photo_path')
                 ->label('Foto Pohon (Opsional)')
                 ->image()
-                ->disk('public')
+                ->disk((string) config('durian.uploads.disk', 'public'))
                 ->directory('trees')
                 ->maxSize(5120)
                 ->columnSpanFull()
@@ -125,7 +125,7 @@ class TreeResource extends Resource
     {
         return $table
             ->columns([
-                ImageColumn::make('photo_path')->label('Foto')->disk('public')->circular()->placeholder('-'),
+                ImageColumn::make('photo_path')->label('Foto')->disk((string) config('durian.uploads.disk', 'public'))->circular()->placeholder('-'),
                 TextColumn::make('tree_identity_number')->label('NIK Pohon')->searchable()->sortable()->badge()->color('primary'),
                 TextColumn::make('tree_code')->label('Kode')->searchable()->sortable()->badge(),
                 TextColumn::make('tree_name')->label('Nama')->searchable()->placeholder('-'),

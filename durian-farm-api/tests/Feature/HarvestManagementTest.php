@@ -7,6 +7,7 @@ use App\Models\DurianVariety;
 use App\Models\Farmer;
 use App\Models\Garden;
 use App\Models\GardenFarmer;
+use App\Models\HarvestRecord;
 use App\Models\HarvestSeason;
 use App\Models\HarvestSession;
 use App\Models\Role;
@@ -263,5 +264,178 @@ class HarvestManagementTest extends TestCase
         $this->withHeader('Authorization', 'Bearer '.$farmerToken)
             ->getJson("/api/v1/harvest-sessions/{$sessionB->id}")
             ->assertStatus(403);
+    }
+
+    public function test_auto_season_resolution_for_harvest_session_creation(): void
+    {
+        // Garden A has a planned and completed season, but 0 active seasons -> creates "Musim Panen 2026" atomically
+        HarvestSeason::create([
+            'garden_id' => $this->gardenA->id,
+            'name' => 'Musim Rencana',
+            'start_date' => '2026-01-01',
+            'status' => 'planned',
+        ]);
+        HarvestSeason::create([
+            'garden_id' => $this->gardenA->id,
+            'name' => 'Musim Lama',
+            'start_date' => '2025-01-01',
+            'status' => 'completed',
+        ]);
+
+        $res1 = $this->withHeader('Authorization', 'Bearer '.$this->adminToken)
+            ->postJson('/api/v1/harvest-sessions', [
+                'garden_id' => $this->gardenA->id,
+                'harvest_date' => '2026-06-15',
+            ]);
+        $res1->assertStatus(201)
+            ->assertJsonPath('data.season.name', 'Musim Panen 2026')
+            ->assertJsonPath('data.season.status', 'active');
+
+        $autoSeasonId = $res1->json('data.season_id');
+
+        // Now Garden A has 1 active season -> reuses it without creating a duplicate
+        $res2 = $this->withHeader('Authorization', 'Bearer '.$this->adminToken)
+            ->postJson('/api/v1/harvest-sessions', [
+                'garden_id' => $this->gardenA->id,
+                'harvest_date' => '2026-06-20',
+            ]);
+        $res2->assertStatus(201)
+            ->assertJsonPath('data.season_id', $autoSeasonId);
+
+        $this->assertSame(1, HarvestSeason::where('garden_id', $this->gardenA->id)->where('status', 'active')->count());
+
+        // Add a second active season -> omitting season_id now returns 422
+        $secondActive = HarvestSeason::create([
+            'garden_id' => $this->gardenA->id,
+            'name' => 'Musim Panen Susulan 2026',
+            'start_date' => '2026-07-01',
+            'status' => 'active',
+        ]);
+
+        $this->withHeader('Authorization', 'Bearer '.$this->adminToken)
+            ->postJson('/api/v1/harvest-sessions', [
+                'garden_id' => $this->gardenA->id,
+                'harvest_date' => '2026-07-05',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['season_id']);
+
+        // Explicit season_id succeeds
+        $this->withHeader('Authorization', 'Bearer '.$this->adminToken)
+            ->postJson('/api/v1/harvest-sessions', [
+                'garden_id' => $this->gardenA->id,
+                'season_id' => $secondActive->id,
+                'harvest_date' => '2026-07-05',
+            ])
+            ->assertStatus(201)
+            ->assertJsonPath('data.season_id', $secondActive->id);
+    }
+
+    public function test_harvest_sales_gross_revenue_partial_quantities_and_least_privilege(): void
+    {
+        $season = HarvestSeason::create([
+            'garden_id' => $this->gardenA->id,
+            'name' => 'Musim Panen 2026',
+            'start_date' => '2026-06-01',
+            'status' => 'active',
+        ]);
+        $session = HarvestSession::create([
+            'season_id' => $season->id,
+            'garden_id' => $this->gardenA->id,
+            'harvest_date' => '2026-06-15',
+            'recorded_by' => $this->adminUser->id,
+        ]);
+        $record = HarvestRecord::create([
+            'session_id' => $session->id,
+            'garden_id' => $this->gardenA->id,
+            'tree_id' => $this->treeA1->id,
+            'fruit_count' => 10,
+            'total_weight_kg' => 25.0,
+        ]);
+
+        // Unsold harvest must keep dashboard revenue null ("Belum tersedia")
+        $this->withHeader('Authorization', 'Bearer '.$this->adminToken)
+            ->getJson('/api/v1/dashboard/summary?fresh=1')
+            ->assertStatus(200)
+            ->assertJsonPath('data.revenue', null);
+
+        // Record partial confirmed sale in kg (10 kg x Rp50.000 = Rp500.000)
+        $sale1 = $this->withHeader('Authorization', 'Bearer '.$this->adminToken)
+            ->postJson('/api/v1/harvest-sales', [
+                'garden_id' => $this->gardenA->id,
+                'sale_date' => '2026-06-16',
+                'status' => 'confirmed',
+                'buyer_name' => 'Pembeli A',
+                'items' => [
+                    [
+                        'harvest_record_id' => $record->id,
+                        'unit' => 'kg',
+                        'quantity_sold' => 10,
+                        'unit_price_idr' => 50000,
+                    ],
+                ],
+            ]);
+        $sale1->assertStatus(201)
+            ->assertJsonPath('data.total_gross_idr', '500000.00');
+
+        // Exceeding remaining kg (remaining 15 kg, try 16 kg) must fail 422
+        $this->withHeader('Authorization', 'Bearer '.$this->adminToken)
+            ->postJson('/api/v1/harvest-sales', [
+                'garden_id' => $this->gardenA->id,
+                'sale_date' => '2026-06-16',
+                'status' => 'confirmed',
+                'items' => [
+                    [
+                        'harvest_record_id' => $record->id,
+                        'unit' => 'kg',
+                        'quantity_sold' => 16,
+                        'unit_price_idr' => 50000,
+                    ],
+                ],
+            ])
+            ->assertStatus(422);
+
+        // Draft sale does NOT enter dashboard gross revenue
+        $draftSale = $this->withHeader('Authorization', 'Bearer '.$this->adminToken)
+            ->postJson('/api/v1/harvest-sales', [
+                'garden_id' => $this->gardenA->id,
+                'sale_date' => '2026-06-17',
+                'status' => 'draft',
+                'items' => [
+                    [
+                        'harvest_record_id' => $record->id,
+                        'unit' => 'buah',
+                        'quantity_sold' => 2,
+                        'unit_price_idr' => 100000,
+                    ],
+                ],
+            ]);
+        $draftSale->assertStatus(201);
+
+        $this->withHeader('Authorization', 'Bearer '.$this->adminToken)
+            ->getJson('/api/v1/dashboard/summary?fresh=1')
+            ->assertStatus(200)
+            ->assertJsonPath('data.revenue.gross_idr', 500000);
+
+        // tenaga_kerja (has harvest.record, NOT sales.*) is blocked (403) from sales endpoints
+        $workerRole = Role::where('name', 'tenaga_kerja')->firstOrFail();
+        $worker = User::create([
+            'name' => 'Pekerja Lapangan',
+            'email' => 'pekerja.sales@durianfarm.test',
+            'password' => Hash::make('password123'),
+            'is_active' => true,
+        ]);
+        $worker->roles()->attach($workerRole->id);
+        $workerToken = $worker->createToken('worker')->plainTextToken;
+        app('auth')->forgetGuards();
+
+        $this->withHeader('Authorization', 'Bearer '.$workerToken)
+            ->getJson('/api/v1/harvest-sales')
+            ->assertStatus(403);
+
+        $this->withHeader('Authorization', 'Bearer '.$workerToken)
+            ->getJson('/api/v1/dashboard/summary?fresh=1')
+            ->assertStatus(200)
+            ->assertJsonPath('data.revenue', null);
     }
 }

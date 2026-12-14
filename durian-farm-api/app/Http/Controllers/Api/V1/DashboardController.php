@@ -10,6 +10,7 @@ use App\Models\FloweringRecord;
 use App\Models\FruitDevelopmentRecord;
 use App\Models\Garden;
 use App\Models\HarvestRecord;
+use App\Models\HarvestSale;
 use App\Models\HarvestSession;
 use App\Models\Owner;
 use App\Models\SprayingRecord;
@@ -50,7 +51,8 @@ class DashboardController extends Controller
         $accessibleGardenIds = $this->territoryScope->getAccessibleGardenIds($user);
 
         $isAdmin = $user && $user->hasRole('super_admin');
-        $roleKey = $isAdmin ? 'admin' : 'scoped';
+        $canViewSales = $user && ($isAdmin || $user->hasPermission('sales.view'));
+        $roleKey = ($isAdmin ? 'admin' : 'scoped').($canViewSales ? ':sales' : ':nosales');
         $mutationTime = (int) Cache::get("org:{$orgId}:last_mutation_time", 0);
         $scopeHash = md5(json_encode([$roleKey, $user?->id, $accessibleVillageIds, $accessibleBlockIds, $accessibleGardenIds]));
         $cacheKey = "org:{$orgId}:dashboard:summary:v3:{$scopeHash}:{$mutationTime}";
@@ -62,6 +64,7 @@ class DashboardController extends Controller
         $summaryData = Cache::remember($cacheKey, self::DASHBOARD_CACHE_TTL_SECONDS, function () use (
             $user,
             $isAdmin,
+            $canViewSales,
             $accessibleVillageIds,
             $accessibleBlockIds,
             $accessibleGardenIds
@@ -234,6 +237,30 @@ class DashboardController extends Controller
                 ];
             }
 
+            // Gross revenue from confirmed actual sales only (never estimated from unsold harvest)
+            $revenue = null;
+            if ($canViewSales) {
+                $salesStats = HarvestSale::query()
+                    ->when($accessibleGardenIds !== null, function ($q) use ($accessibleGardenIds) {
+                        if (empty($accessibleGardenIds)) {
+                            $q->whereRaw('1 = 0');
+                        } else {
+                            $q->whereIn('garden_id', $accessibleGardenIds);
+                        }
+                    })
+                    ->where('status', 'confirmed')
+                    ->selectRaw('COUNT(id) as confirmed_count, COALESCE(SUM(total_gross_idr), 0) as gross_idr')
+                    ->first();
+
+                $confirmedSalesCount = (int) ($salesStats->confirmed_count ?? 0);
+                if ($confirmedSalesCount > 0) {
+                    $revenue = [
+                        'gross_idr' => round((float) $salesStats->gross_idr, 2),
+                        'confirmed_sales_count' => $confirmedSalesCount,
+                    ];
+                }
+            }
+
             return [
                 'territory' => [
                     'villages_count' => $villagesCount,
@@ -258,6 +285,7 @@ class DashboardController extends Controller
                 ],
                 'harvest_trend' => $harvestTrend,
                 'latest_harvests' => $latestHarvests,
+                'revenue' => $revenue,
                 'sync_status' => $syncStatus,
             ];
         });

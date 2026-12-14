@@ -4,6 +4,7 @@ namespace App\Http\Resources\Api\V1;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Facades\Storage;
 
 class TreeResource extends JsonResource
 {
@@ -22,7 +23,9 @@ class TreeResource extends JsonResource
             'tree_identity_number' => $this->tree_identity_number,
             'tree_name' => $this->tree_name,
             'photo_path' => $this->photo_path,
-            'photo_url' => $this->photo_path ? asset('storage/'.$this->photo_path) : null,
+            'photo_url' => $this->photo_path
+                ? Storage::disk((string) config('durian.uploads.disk', 'public'))->url($this->photo_path)
+                : null,
             'planted_at' => $this->planted_at?->toDateString(),
             'planting_age_months' => $this->planting_age_months,
             'age_months' => $this->ageInMonths(),

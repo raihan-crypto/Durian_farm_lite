@@ -155,7 +155,7 @@ class TreeController extends Controller
         }
 
         if ($request->hasFile('photo')) {
-            $path = $request->file('photo')->store('trees', 'public');
+            $path = $request->file('photo')->store('trees', (string) config('durian.uploads.disk', 'public'));
             $data['photo_path'] = $path;
         }
 
@@ -226,7 +226,7 @@ class TreeController extends Controller
         }
 
         if ($request->hasFile('photo')) {
-            $path = $request->file('photo')->store('trees', 'public');
+            $path = $request->file('photo')->store('trees', (string) config('durian.uploads.disk', 'public'));
             $data['photo_path'] = $path;
         }
 

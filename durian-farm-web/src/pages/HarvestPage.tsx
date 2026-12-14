@@ -103,7 +103,9 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
   const [seasonStatus, setSeasonStatus] = useState('active');
 
   const [showSessionModal, setShowSessionModal] = useState(false);
+  const [sessionGardenId, setSessionGardenId] = useState('');
   const [sessionSeasonId, setSessionSeasonId] = useState('');
+  const [sessionHistoricalMode, setSessionHistoricalMode] = useState(false);
   const [sessionDate, setSessionDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [sessionName, setSessionName] = useState('');
   const [sessionNotes, setSessionNotes] = useState('');
@@ -268,17 +270,24 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
 
   async function handleCreateSession(e: FormEvent) {
     e.preventDefault();
-    const targetSeason = seasons.find((s) => s.id === sessionSeasonId);
-    if (!targetSeason || !sessionDate) {
-      setFormError('Pilih musim panen dan tanggal sesi panen.');
+    if (!sessionGardenId || !sessionDate) {
+      setFormError('Pilih kebun dan tanggal panen terlebih dahulu.');
+      return;
+    }
+    const activeForGarden = seasons.filter(
+      (s) => s.garden_id === sessionGardenId && s.status === 'active',
+    );
+    const needsExplicitSeason = activeForGarden.length > 1 || sessionHistoricalMode;
+    if (needsExplicitSeason && !sessionSeasonId) {
+      setFormError('Pilih musim panen untuk kebun ini.');
       return;
     }
     setSaving(true);
     setFormError(null);
     try {
-      await apiClient.createHarvestSession({
-        season_id: targetSeason.id,
-        garden_id: targetSeason.garden_id,
+      const created = await apiClient.createHarvestSession({
+        season_id: needsExplicitSeason ? sessionSeasonId : undefined,
+        garden_id: sessionGardenId,
         harvest_date: sessionDate,
         session_name: sessionName.trim() || undefined,
         notes: sessionNotes.trim() || undefined,
@@ -286,7 +295,13 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
       setShowSessionModal(false);
       setSessionName('');
       setSessionNotes('');
-      setFeedback('Sesi panen baru berhasil ditambahkan.');
+      setSessionHistoricalMode(false);
+      const gardenName = created.garden?.name ?? gardens.find((g) => g.id === sessionGardenId)?.name ?? 'kebun';
+      setFeedback(
+        `Sesi panen tanggal ${formatDateId(sessionDate)} untuk ${gardenName} berhasil dibuat${
+          created.season?.name ? ` (${created.season.name})` : ''
+        }.`,
+      );
       void loadData();
     } catch (err) {
       setFormError(err instanceof ApiError ? err.message : 'Gagal membuat sesi panen.');
@@ -762,12 +777,11 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
                   className="btn btn-secondary"
                   onClick={() => {
                     setFormError(null);
-                    setSessionSeasonId(
-                      filterSeasonId ||
-                        (filteredSeasonOptions.length === 1
-                          ? filteredSeasonOptions[0].id
-                          : sessionSeasonId),
+                    setSessionGardenId(
+                      filterGardenId || (gardens.length === 1 ? gardens[0].id : sessionGardenId),
                     );
+                    setSessionSeasonId('');
+                    setSessionHistoricalMode(false);
                     setShowSessionModal(true);
                   }}
                 >
@@ -1252,23 +1266,86 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
         )}
         <form onSubmit={handleCreateSession} className="auth-form">
           <div className="field">
-            <label htmlFor="hse-season" className="field-label">
-              Musim Panen
+            <label htmlFor="hse-garden" className="field-label">
+              Kebun
             </label>
             <select
-              id="hse-season"
+              id="hse-garden"
               className="field-input"
-              value={sessionSeasonId}
-              onChange={(e) => setSessionSeasonId(e.target.value)}
+              required
+              value={sessionGardenId}
+              disabled={saving}
+              onChange={(e) => {
+                setSessionGardenId(e.target.value);
+                setSessionSeasonId('');
+                setSessionHistoricalMode(false);
+              }}
             >
-              <option value="">-- Pilih musim panen --</option>
-              {seasons.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name} {s.garden?.name ? `— ${s.garden.name}` : ''}
+              <option value="">-- Pilih kebun --</option>
+              {gardens.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
                 </option>
               ))}
             </select>
           </div>
+
+          {(() => {
+            if (!sessionGardenId) return null;
+            const activeForGarden = seasons.filter(
+              (s) => s.garden_id === sessionGardenId && s.status === 'active',
+            );
+            const inactiveForGarden = seasons.filter(
+              (s) => s.garden_id === sessionGardenId && s.status !== 'active',
+            );
+            const selectable = sessionHistoricalMode ? inactiveForGarden : activeForGarden;
+            const mustSelectSeason = activeForGarden.length > 1 || sessionHistoricalMode;
+
+            return (
+              <>
+                {mustSelectSeason && (
+                  <div className="field">
+                    <label htmlFor="hse-season" className="field-label">
+                      {sessionHistoricalMode ? 'Musim Panen Historis' : 'Musim Panen Aktif'}
+                    </label>
+                    <select
+                      id="hse-season"
+                      className="field-input"
+                      value={sessionSeasonId}
+                      disabled={saving}
+                      onChange={(e) => setSessionSeasonId(e.target.value)}
+                    >
+                      <option value="">-- Pilih musim panen --</option>
+                      {selectable.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name} ({formatDateId(s.start_date)}
+                          {s.end_date ? ` – ${formatDateId(s.end_date)}` : ''})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                {canManage && inactiveForGarden.length > 0 && (
+                  <label className="field" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    <input
+                      type="checkbox"
+                      checked={sessionHistoricalMode}
+                      disabled={saving}
+                      onChange={(e) => {
+                        setSessionHistoricalMode(e.target.checked);
+                        setSessionSeasonId('');
+                      }}
+                    />
+                    <span className="text-sm text-secondary">
+                      Catat historis pada musim nonaktif (Direncanakan/Selesai)
+                    </span>
+                  </label>
+                )}
+              </>
+            );
+          })()}
+
           <div className="form-grid-2">
             <div className="field">
               <label htmlFor="hse-date" className="field-label">
@@ -1277,8 +1354,10 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
               <input
                 id="hse-date"
                 type="date"
+                required
                 className="field-input"
                 value={sessionDate}
+                disabled={saving}
                 onChange={(e) => setSessionDate(e.target.value)}
               />
             </div>
@@ -1291,6 +1370,7 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
                 type="text"
                 className="field-input"
                 value={sessionName}
+                disabled={saving}
                 onChange={(e) => setSessionName(e.target.value)}
                 placeholder="Contoh: Petik Pagi Tahap 1"
               />
@@ -1305,6 +1385,7 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
               type="text"
               className="field-input"
               value={sessionNotes}
+              disabled={saving}
               onChange={(e) => setSessionNotes(e.target.value)}
             />
           </div>
@@ -1317,7 +1398,7 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
             >
               Batal
             </button>
-            <button type="submit" className="btn btn-primary" disabled={saving}>
+            <button type="submit" className="btn btn-primary" disabled={saving || !sessionGardenId}>
               {saving ? 'Menyimpan…' : 'Simpan sesi'}
             </button>
           </div>

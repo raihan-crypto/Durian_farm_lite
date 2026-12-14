@@ -370,6 +370,10 @@ export interface DashboardSummary {
   };
   harvest_trend?: HarvestTrendPoint[];
   latest_harvests?: LatestHarvestItem[];
+  revenue?: {
+    gross_idr?: number | null;
+    confirmed_sales_count?: number;
+  } | null;
   sync_status?: DashboardSyncStatus | null;
   totals?: {
     villages?: number;
@@ -414,6 +418,7 @@ export interface NormalizedDashboardSummary {
   };
   harvestTrend: HarvestTrendPoint[];
   latestHarvests: LatestHarvestItem[];
+  revenueGrossIdr: number | null;
   syncStatus: DashboardSyncStatus | null;
   hasTerritoryData?: boolean;
   hasActorsData?: boolean;
@@ -524,6 +529,13 @@ export function normalizeDashboardSummary(raw: DashboardSummary | null | undefin
     harvestTotals,
     harvestTrend,
     latestHarvests,
+    revenueGrossIdr:
+      raw?.revenue &&
+      typeof raw.revenue === 'object' &&
+      raw.revenue.gross_idr !== null &&
+      raw.revenue.gross_idr !== undefined
+        ? Number(raw.revenue.gross_idr)
+        : null,
     syncStatus,
     hasTerritoryData,
     hasActorsData,
@@ -846,6 +858,8 @@ export interface HarvestSummaryPayload {
     total_fruits?: number;
     total_weight_kg?: number;
     average_weight_per_fruit_kg?: number;
+    gross_revenue_idr?: number | null;
+    confirmed_sales_count?: number;
   };
   breakdown?: HarvestSummaryBreakdownRow[];
   grade_breakdown?: Array<{
@@ -858,6 +872,54 @@ export interface HarvestSummaryPayload {
   total_records?: number;
   total_fruits?: number;
   total_weight_kg?: number;
+}
+
+export interface HarvestSaleItemRow {
+  id: string;
+  sale_id: string;
+  harvest_record_id: string;
+  harvest_detail_id?: string | null;
+  tree_id: string;
+  unit: 'kg' | 'buah';
+  quantity_sold: number | string;
+  unit_price_idr: number | string;
+  line_total_idr: number | string;
+  tree?: {
+    id: string;
+    tree_code?: string | null;
+    tree_identity_number?: string | null;
+    tree_name?: string | null;
+  } | null;
+  harvest_detail?: {
+    id: string;
+    fruit_grade?: string | null;
+  } | null;
+}
+
+export interface HarvestSaleRow {
+  id: string;
+  garden_id: string;
+  sale_date: string;
+  status: 'draft' | 'confirmed' | 'void';
+  reference_no?: string | null;
+  buyer_name?: string | null;
+  notes?: string | null;
+  total_gross_idr: number | string;
+  recorded_by?: string | null;
+  confirmed_at?: string | null;
+  voided_at?: string | null;
+  garden?: { id: string; name: string } | null;
+  recorder?: { id: string; name: string } | null;
+  items?: HarvestSaleItemRow[];
+}
+
+export interface HarvestSalesListPayload {
+  items: HarvestSaleRow[];
+  summary: {
+    confirmed_count: number;
+    gross_revenue_idr: number | null;
+  };
+  pagination: PaginationMeta;
 }
 
 export interface OwnerItem {

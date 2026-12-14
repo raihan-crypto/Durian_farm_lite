@@ -170,6 +170,16 @@ Aktivitas/Perawatan Petani:
 
 Batasi `per_page` maksimum. Validasi filter dan sort; jangan langsung memasukkan input pengguna ke nama kolom SQL.
 
+Pembuatan Sesi Panen Otomatis:
+- `POST /harvest-sessions` (`permission:harvest.manage,harvest.record`): `season_id` bersifat opsional bila `garden_id` dikirim. Jika `season_id` tidak dikirim, backend mengunci baris `gardens` dan: (a) memakai 1 musim `active` yang ada, (b) membuat atomik `Musim Panen {tahun}` berstatus `active` bila belum ada, atau (c) mengembalikan `422` bila ada >1 musim `active`.
+
+Penjualan Hasil Panen & Revenue Bruto (Online-only):
+- `GET /harvest-sales` (`permission:sales.view`): daftar transaksi penjualan terpaginasi dalam scope kebun pengguna + `summary.gross_revenue_idr` (hanya dari status `confirmed`; `null` bila belum ada transaksi terkonfirmasi).
+- `POST /harvest-sales` (`permission:sales.record`): membuat transaksi `draft` atau `confirmed` beserta `items` (`harvest_record_id`, opsional `harvest_detail_id`, `unit`: `kg|buah`, `quantity_sold`, `unit_price_idr`). Backend mengunci `harvest_records` dan memvalidasi sisa kuantitas per satuan secara atomik.
+- `POST /harvest-sales/{id}/confirm` (`permission:sales.record`): mengonfirmasi transaksi `draft` dengan validasi ulang sisa stok.
+- `POST /harvest-sales/{id}/void` (`permission:sales.manage`): membatalkan transaksi penjualan.
+- `GET /dashboard/summary` dan `GET /reports/harvest/summary` hanya menyertakan `revenue.gross_idr` / `totals.gross_revenue_idr` bila pengguna memiliki `sales.view` dan terdapat transaksi `confirmed`.
+
 ## 8. Kontrak Sinkronisasi Mobile
 
 Push harus membawa client-generated UUID/idempotency key, tipe operasi, entitas, payload tervalidasi, dan metadata versi. Server mengembalikan hasil per item: accepted, rejected, conflict, atau retryable error.

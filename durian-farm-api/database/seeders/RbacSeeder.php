@@ -45,6 +45,11 @@ class RbacSeeder extends Seeder
             ['name' => 'harvest.record', 'description' => 'Mencatat hasil panen per pohon'],
             ['name' => 'harvest.view', 'description' => 'Melihat data dan laporan panen'],
 
+            // Sales & Revenue
+            ['name' => 'sales.view', 'description' => 'Melihat transaksi penjualan dan ringkasan revenue bruto'],
+            ['name' => 'sales.record', 'description' => 'Mencatat transaksi penjualan hasil panen'],
+            ['name' => 'sales.manage', 'description' => 'Mengelola dan membatalkan transaksi penjualan'],
+
             // Products
             ['name' => 'products.manage', 'description' => 'Mengelola master produk pertanian'],
             ['name' => 'products.view', 'description' => 'Melihat master produk pertanian'],
@@ -97,6 +102,9 @@ class RbacSeeder extends Seeder
                 'activities.record',
                 'harvest.view',
                 'harvest.record',
+                'sales.view',
+                'sales.record',
+                'sales.manage',
                 'products.view',
                 'reports.view',
                 'reports.export',

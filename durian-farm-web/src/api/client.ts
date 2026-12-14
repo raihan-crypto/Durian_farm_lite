@@ -15,6 +15,8 @@ import type {
   GardenItem,
   GardenOwnerSummary,
   HarvestRecordItem,
+  HarvestSaleRow,
+  HarvestSalesListPayload,
   HarvestSeasonItem,
   HarvestSessionItem,
   HarvestSummaryPayload,
@@ -260,7 +262,7 @@ export interface ApiClient {
   updateHarvestSeason(id: string, payload: { garden_id: string; name: string; start_date: string; end_date?: string | null; status?: string; notes?: string }): Promise<HarvestSeasonItem>;
   deleteHarvestSeason(id: string): Promise<void>;
   harvestSessions(params?: ListQueryParams, signal?: AbortSignal): Promise<PaginatedResponse<HarvestSessionItem>>;
-  createHarvestSession(payload: { season_id: string; garden_id?: string; harvest_date: string; session_name?: string; weather_condition?: string; notes?: string }): Promise<HarvestSessionItem>;
+  createHarvestSession(payload: { season_id?: string | null; garden_id?: string; harvest_date: string; session_name?: string; weather_condition?: string; notes?: string }): Promise<HarvestSessionItem>;
   deleteHarvestSession(id: string): Promise<void>;
   harvestRecords(params?: ListQueryParams, signal?: AbortSignal): Promise<PaginatedResponse<HarvestRecordItem>>;
   createHarvestRecord(payload: {
@@ -271,6 +273,10 @@ export interface ApiClient {
     notes?: string;
     details?: Array<{ fruit_grade?: string; fruit_count: number; weight_kg: number; notes?: string }>;
   }): Promise<HarvestRecordItem>;
+  harvestSales(params?: ListQueryParams, signal?: AbortSignal): Promise<HarvestSalesListPayload>;
+  createHarvestSale(payload: Record<string, unknown>): Promise<HarvestSaleRow>;
+  confirmHarvestSale(id: string): Promise<HarvestSaleRow>;
+  voidHarvestSale(id: string): Promise<HarvestSaleRow>;
   harvestSummary(params?: Record<string, string | undefined>, signal?: AbortSignal): Promise<HarvestSummaryPayload>;
   exportHarvestCsv(params?: Record<string, string | undefined>): Promise<string>;
 
@@ -763,6 +769,18 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     },
     createHarvestRecord(payload) {
       return request<HarvestRecordItem>('/api/v1/harvest-records', { method: 'POST', body: JSON.stringify(payload) }, true);
+    },
+    harvestSales(params, signal) {
+      return request<HarvestSalesListPayload>(`/api/v1/harvest-sales${toQueryString(params)}`, { method: 'GET', signal }, true);
+    },
+    createHarvestSale(payload) {
+      return request<HarvestSaleRow>('/api/v1/harvest-sales', { method: 'POST', body: JSON.stringify(payload) }, true);
+    },
+    confirmHarvestSale(id) {
+      return request<HarvestSaleRow>(`/api/v1/harvest-sales/${encodeURIComponent(id)}/confirm`, { method: 'POST' }, true);
+    },
+    voidHarvestSale(id) {
+      return request<HarvestSaleRow>(`/api/v1/harvest-sales/${encodeURIComponent(id)}/void`, { method: 'POST' }, true);
     },
     harvestSummary(params, signal) {
       return request<HarvestSummaryPayload>(`/api/v1/reports/harvest/summary${toQueryString(params)}`, { method: 'GET', signal }, true);

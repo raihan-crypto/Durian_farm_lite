@@ -128,7 +128,7 @@ export function PetaniSummaryCards({
       </article>
 
       <article className="petani-summary-card">
-        <span className="petani-summary-label">Revenue</span>
+        <span className="petani-summary-label">Revenue bruto</span>
         {loading ? (
           <span className="skeleton-line" style={{ width: '65%', marginTop: 8 }} />
         ) : (
@@ -174,11 +174,6 @@ export function PetaniGardenCard({ garden, onOpen }: PetaniGardenCardProps) {
     <button
       type="button"
       className="petani-garden-card-btn"
-      aria-label={
-        isLocationIncomplete
-          ? `Buka kebun ${garden.name}, lokasi belum lengkap, lengkapi data`
-          : `Buka kebun ${garden.name}, ${locationLabel}, status ${statusLabel}${detailText ? `, ${detailText}` : ''}`
-      }
       onClick={() => onOpen(garden.id)}
     >
       <span className="petani-garden-card-title">{garden.name}</span>

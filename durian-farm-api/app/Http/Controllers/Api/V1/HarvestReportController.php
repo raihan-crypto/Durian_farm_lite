@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\HarvestSale;
 use App\Services\TerritoryScopeService;
 use App\Traits\ApiResponse;
 use Illuminate\Database\Query\Builder;
@@ -110,6 +111,35 @@ class HarvestReportController extends Controller
                 })
                 ->values();
 
+        $user = $request->user();
+        $canViewSales = $user && ($user->hasRole('super_admin') || $user->hasPermission('sales.view'));
+        $grossRevenueIdr = null;
+        $confirmedSalesCount = 0;
+
+        if ($canViewSales) {
+            $accessibleGardenIds = $this->territoryScope->getAccessibleGardenIds($user);
+            $salesQuery = HarvestSale::query()
+                ->where('status', 'confirmed')
+                ->when($accessibleGardenIds !== null, function ($q) use ($accessibleGardenIds) {
+                    if (empty($accessibleGardenIds)) {
+                        $q->whereRaw('1 = 0');
+                    } else {
+                        $q->whereIn('garden_id', $accessibleGardenIds);
+                    }
+                })
+                ->when($request->filled('garden_id'), fn ($q) => $q->where('garden_id', $request->string('garden_id')->toString()))
+                ->when($request->filled('from_date'), fn ($q) => $q->whereDate('sale_date', '>=', $request->string('from_date')->toString()))
+                ->when($request->filled('to_date'), fn ($q) => $q->whereDate('sale_date', '<=', $request->string('to_date')->toString()));
+
+            $salesRow = $salesQuery
+                ->selectRaw('COUNT(id) as confirmed_count, COALESCE(SUM(total_gross_idr), 0) as gross_idr')
+                ->first();
+            $confirmedSalesCount = (int) ($salesRow->confirmed_count ?? 0);
+            if ($confirmedSalesCount > 0) {
+                $grossRevenueIdr = round((float) $salesRow->gross_idr, 2);
+            }
+        }
+
         return $this->successResponse([
             'group_by' => $groupBy,
             'totals' => [
@@ -118,6 +148,8 @@ class HarvestReportController extends Controller
                 'total_fruits' => $totalFruits,
                 'total_weight_kg' => $totalWeight,
                 'average_weight_per_fruit_kg' => $totalFruits > 0 ? round($totalWeight / $totalFruits, 3) : 0.0,
+                'gross_revenue_idr' => $grossRevenueIdr,
+                'confirmed_sales_count' => $confirmedSalesCount,
             ],
             'breakdown' => $breakdownRows,
             'grade_breakdown' => $gradeBreakdown,

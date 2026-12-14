@@ -164,6 +164,10 @@ Nama kolom final mengikuti schema aktual. Jangan mengarang migration sebelum mem
 
 Audit log harus merekam aktor, aksi, objek, waktu, dan perubahan yang aman. Sync log mencatat operasi sinkronisasi dan hasilnya. Hindari menyimpan token atau rahasia.
 
+Tabel penjualan aktual (`harvest_sales` & `harvest_sale_items`, online-only):
+- `harvest_sales`: `id` (UUID PK), `garden_id` (FK `gardens.id`), `sale_date`, `status` (`draft|confirmed|void`), `reference_no`, `buyer_name`, `notes`, `total_gross_idr` (`DECIMAL(15,2)`), `recorded_by` (FK `users.id`), `confirmed_at`, `voided_at`, timestamps & `deleted_at`.
+- `harvest_sale_items`: `id` (UUID PK), `sale_id` (FK `harvest_sales.id`), `harvest_record_id` (FK `harvest_records.id`), `harvest_detail_id` (nullable FK `harvest_details.id`), `tree_id` (FK `trees.id`), `unit` (`kg|buah`), `quantity_sold` (`DECIMAL(12,3)`), `unit_price_idr` (`DECIMAL(15,2)`), `line_total_idr` (`DECIMAL(15,2)`).
+
 ## 9. Pemeriksaan Skema Aktual
 
 Sebelum mengubah database, ekspor:

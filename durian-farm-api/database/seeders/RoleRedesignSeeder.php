@@ -24,6 +24,9 @@ class RoleRedesignSeeder extends Seeder
             ['name' => 'blocks.request', 'description' => 'Mengajukan penambahan atau penghapusan blok oleh pemerintah desa'],
             ['name' => 'gardens.manage', 'description' => 'Mengelola data kebun dan penugasan tenaga kerja kebun'],
             ['name' => 'varieties.manage', 'description' => 'Mengelola master varietas durian'],
+            ['name' => 'sales.view', 'description' => 'Melihat transaksi penjualan dan ringkasan revenue bruto'],
+            ['name' => 'sales.record', 'description' => 'Mencatat transaksi penjualan hasil panen'],
+            ['name' => 'sales.manage', 'description' => 'Mengelola dan membatalkan transaksi penjualan'],
         ];
 
         foreach ($newPermissions as $p) {
@@ -63,6 +66,9 @@ class RoleRedesignSeeder extends Seeder
             'activities.record',
             'harvest.view',
             'harvest.record',
+            'sales.view',
+            'sales.record',
+            'sales.manage',
             'products.view',
             'reports.view',
             'reports.export',

@@ -199,7 +199,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
                   type="button"
                   className="btn btn-secondary"
                   aria-pressed={showPassword}
-                  aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                  aria-label={showPassword ? 'Tutup kata sandi' : 'Lihat kata sandi'}
                   onClick={() => setShowPassword((prev) => !prev)}
                 >
                   {showPassword ? 'Tutup' : 'Lihat'}

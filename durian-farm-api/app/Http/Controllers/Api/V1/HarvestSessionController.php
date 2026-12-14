@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\HarvestSessionRequest;
 use App\Http\Resources\Api\V1\HarvestSessionResource;
+use App\Models\Garden;
 use App\Models\HarvestSeason;
 use App\Models\HarvestSession;
 use App\Services\TerritoryScopeService;
@@ -12,6 +13,9 @@ use App\Traits\ApiResponse;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class HarvestSessionController extends Controller
 {
@@ -79,36 +83,79 @@ class HarvestSessionController extends Controller
     public function store(HarvestSessionRequest $request): JsonResponse
     {
         $data = $request->validated();
-        $season = HarvestSeason::findOrFail($data['season_id']);
+        $explicitSeasonId = $data['season_id'] ?? null;
 
-        if (! empty($data['garden_id']) && $data['garden_id'] !== $season->garden_id) {
-            return $this->errorResponse('Kebun pada sesi panen harus sesuai dengan kebun pada musim panen', 422);
+        if ($explicitSeasonId) {
+            $season = HarvestSeason::findOrFail($explicitSeasonId);
+            if (! empty($data['garden_id']) && $data['garden_id'] !== $season->garden_id) {
+                return $this->errorResponse('Kebun pada sesi panen harus sesuai dengan kebun pada musim panen', 422);
+            }
+            $gardenId = $season->garden_id;
+        } else {
+            $gardenId = $data['garden_id'];
         }
-
-        $gardenId = $season->garden_id;
 
         if (! $this->territoryScope->canAccessGarden($request->user(), $gardenId)) {
             return $this->errorResponse('Anda tidak memiliki akses untuk membuat sesi panen pada kebun ini', 403);
         }
 
-        $session = HarvestSession::create([
-            'season_id' => $season->id,
-            'garden_id' => $gardenId,
-            'harvest_date' => $data['harvest_date'],
-            'session_name' => $data['session_name'] ?? null,
-            'weather_condition' => $data['weather_condition'] ?? null,
-            'notes' => $data['notes'] ?? null,
-            'recorded_by' => $request->user()->id,
-        ]);
+        $autoCreatedSeasonName = null;
+
+        $session = DB::transaction(function () use ($data, $request, $gardenId, $explicitSeasonId, &$autoCreatedSeasonName): HarvestSession {
+            if ($explicitSeasonId) {
+                $season = HarvestSeason::findOrFail($explicitSeasonId);
+            } else {
+                // Lock garden row to prevent duplicate auto-created seasons on concurrent requests
+                Garden::whereKey($gardenId)->lockForUpdate()->firstOrFail();
+
+                $activeSeasons = HarvestSeason::query()
+                    ->where('garden_id', $gardenId)
+                    ->where('status', 'active')
+                    ->orderByDesc('start_date')
+                    ->orderByDesc('created_at')
+                    ->get();
+
+                if ($activeSeasons->count() === 1) {
+                    $season = $activeSeasons->first();
+                } elseif ($activeSeasons->count() > 1) {
+                    throw ValidationException::withMessages([
+                        'season_id' => 'Kebun ini memiliki lebih dari satu musim panen aktif. Pilih musim panen secara eksplisit.',
+                    ]);
+                } else {
+                    $year = Carbon::parse($data['harvest_date'])->year;
+                    $autoCreatedSeasonName = "Musim Panen {$year}";
+                    $season = HarvestSeason::create([
+                        'garden_id' => $gardenId,
+                        'name' => $autoCreatedSeasonName,
+                        'start_date' => $data['harvest_date'],
+                        'status' => 'active',
+                    ]);
+                }
+            }
+
+            return HarvestSession::create([
+                'season_id' => $season->id,
+                'garden_id' => $gardenId,
+                'harvest_date' => $data['harvest_date'],
+                'session_name' => $data['session_name'] ?? null,
+                'weather_condition' => $data['weather_condition'] ?? null,
+                'notes' => $data['notes'] ?? null,
+                'recorded_by' => $request->user()->id,
+            ]);
+        });
 
         $session->load(['season', 'garden', 'recorder'])
             ->loadCount('records')
             ->loadSum('records', 'fruit_count')
             ->loadSum('records', 'total_weight_kg');
 
+        $message = $autoCreatedSeasonName
+            ? "Sesi panen berhasil dibuat dan {$autoCreatedSeasonName} dibuat otomatis"
+            : 'Sesi panen berhasil dibuat';
+
         return $this->successResponse(
             new HarvestSessionResource($session),
-            'Sesi panen berhasil dibuat',
+            $message,
             201
         );
     }

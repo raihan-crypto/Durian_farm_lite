@@ -369,7 +369,6 @@ export function PetaniTreesDashboard({ onNavigate }: PetaniTreesDashboardProps) 
                     key={tree.id}
                     type="button"
                     className="petani-activity-row-btn"
-                    aria-label={`Buka pohon ${treeCode} di ${gardenName}: ${reason}`}
                     onClick={() => onNavigate(ROUTES.treeDetail(tree.id))}
                   >
                     <div className="petani-activity-row-main">
@@ -569,7 +568,6 @@ export function PetaniTreesDashboard({ onNavigate }: PetaniTreesDashboardProps) 
                     key={tree.id}
                     type="button"
                     className="petani-tree-card-btn"
-                    aria-label={`Buka detail pohon ${displayCode} di ${gardenName}`}
                     onClick={() => onNavigate(ROUTES.treeDetail(tree.id))}
                   >
                     <div className="petani-tree-card-head">

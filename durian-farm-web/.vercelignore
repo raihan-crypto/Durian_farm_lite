@@ -1,0 +1,24 @@
+# Secrets & Local Environment (NEVER upload to Vercel)
+.env
+.env.*
+*.save
+*.pem
+*.key
+
+# Dependencies, Build Outputs & E2E Artifacts
+node_modules
+dist
+coverage
+.vercel
+.e2e-tmp
+test-results
+playwright-report
+blob-report
+playwright/.cache
+*.report.html
+*.report.json
+*.tsbuildinfo
+*.log
+.DS_Store
+e2e
+playwright.config.ts

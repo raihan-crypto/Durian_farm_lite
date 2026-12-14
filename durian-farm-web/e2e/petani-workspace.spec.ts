@@ -1,0 +1,425 @@
+import { expect, test } from '@playwright/test';
+import {
+  expectNoSeriousAxeViolations,
+  loadFixtures,
+  loginViaApiToken,
+  uniqueRunId,
+} from './support/fixtures';
+
+test.describe('B. Workspace Petani (PET-01..PET-14 / WEB-PET-01..WEB-PET-24)', () => {
+  test('WEB-PET-01..03: dashboard petani sesuai fixture, toggle satuan kg/butir, pengingat, sinkronisasi, dan navigasi', async ({
+    page,
+  }) => {
+    const fx = loadFixtures();
+    await loginViaApiToken(page, fx.users.petaniA.email, fx.password);
+    await page.goto('/dashboard');
+
+    await expect(page.getByRole('heading', { level: 1, name: /Dashboard Petani/i })).toBeVisible();
+    await expectNoSeriousAxeViolations(page, 'Petani Dashboard');
+
+    // Summary KPIs match PETANI_A fixtures ONLY (no PETANI_B leakage)
+    await expect(page.getByText('3 kebun')).toBeVisible();
+    await expect(page.getByText('3.500 m²')).toBeVisible();
+    await expect(page.getByText('3 pohon')).toBeVisible();
+    await expect(page.getByText('25 kg')).toBeVisible();
+    await expect(page.getByText(fx.gardens.gardenSecretB.name)).toHaveCount(0);
+
+    // Toggle harvest unit kg -> butir uses real fruit count (10), not synthetic conversion
+    await page.getByRole('button', { name: 'butir', exact: true }).click();
+    await expect(page.getByText(/10\s*butir/i)).toBeVisible();
+    await page.getByRole('button', { name: 'kg', exact: true }).click();
+    await expect(page.getByText('25 kg')).toBeVisible();
+
+    // Incomplete garden reminder shows Kebun B Draft
+    await expect(page.getByRole('region', { name: /Perlu dilengkapi/i })).toContainText(
+      fx.gardens.gardenBDraft.name,
+    );
+
+    // Personal sync control works within scope
+    const syncBtn = page.getByRole('button', { name: /Sinkronkan sekarang/i });
+    if ((await syncBtn.count()) > 0) {
+      await syncBtn.click();
+      await expect(page.getByRole('region', { name: /Sinkronisasi Data Akun/i })).toContainText(
+        /berhasil|tersinkron|selesai/i,
+        { timeout: 15_000 },
+      );
+    }
+
+    // Sidebar navigation & collapse/expand
+    await page.getByRole('button', { name: /Ciutkan sidebar/i }).click();
+    await page.getByRole('button', { name: /Bentangkan sidebar|Perluas sidebar/i }).click();
+
+    for (const [label, urlPattern] of [
+      ['Kebun', /\/gardens$/],
+      ['Pohon', /\/trees$/],
+      ['Aktivitas/Perawatan', /\/activities/],
+      ['Panen', /\/harvest/],
+    ] as const) {
+      await page.getByRole('navigation', { name: 'Menu utama' }).getByRole('link', { name: label }).click();
+      await expect(page).toHaveURL(urlPattern);
+    }
+  });
+
+  test('WEB-PET-04 & WEB-PET-05: daftar kebun, cari, buat kebun account-first, dan lengkapi data lokasi bertingkat', async ({
+    page,
+  }) => {
+    const fx = loadFixtures();
+    const runId = uniqueRunId('kbn');
+    await loginViaApiToken(page, fx.users.petaniA.email, fx.password);
+    await page.goto('/gardens');
+
+    await expect(page.getByText(fx.gardens.gardenA.name).first()).toBeVisible();
+    await expect(page.getByText(fx.gardens.gardenBDraft.name).first()).toBeVisible();
+    await expect(page.getByText(fx.gardens.gardenSecretB.name)).toHaveCount(0);
+    await expectNoSeriousAxeViolations(page, 'Petani Gardens List');
+
+    // Search filter & empty state & reset
+    const searchInput = page.getByPlaceholder(/Cari/i).first();
+    await searchInput.fill(fx.gardens.gardenA.name);
+    await expect(page.getByText(fx.gardens.gardenA.name).first()).toBeVisible();
+    await expect(page.getByText(fx.gardens.gardenBDraft.name)).toHaveCount(0);
+
+    await searchInput.fill('TIDAK_ADA_KEBUN_99999');
+    await expect(page.getByText(/Belum ada|Tidak ada|tidak ditemukan/i).first()).toBeVisible();
+
+    await searchInput.fill('');
+    await expect(page.getByText(fx.gardens.gardenBDraft.name).first()).toBeVisible();
+
+    // Account-first create garden: empty name rejected, valid name saved & persists after reload
+    await page.getByRole('button', { name: /Tambah Kebun|Daftarkan kebun/i }).first().click();
+    const createDialog = page.getByRole('dialog');
+    await createDialog.getByRole('button', { name: 'Buat kebun' }).click();
+    await expect(createDialog.getByRole('alert')).toContainText(/Nama kebun wajib/i);
+
+    const newGardenName = `Kebun Baru ${runId}`;
+    await createDialog.locator('#agw-garden-name').fill(newGardenName);
+    await createDialog.getByRole('button', { name: 'Buat kebun' }).click();
+    await expect(createDialog).toBeHidden({ timeout: 15_000 });
+    await expect(page.getByText(newGardenName).first()).toBeVisible({ timeout: 15_000 });
+
+    await page.reload();
+    await expect(page.getByText(newGardenName).first()).toBeVisible();
+
+    // Complete location on Kebun B Draft E2E via cascaded TerritoryHierarchyFields
+    await page.goto(`/gardens/${fx.gardens.gardenBDraft.id}`);
+    await expect(page.getByRole('heading', { level: 1, name: new RegExp(fx.gardens.gardenBDraft.name) })).toBeVisible();
+    await page.getByRole('button', { name: /Lengkapi data/i }).first().click();
+
+    const modal = page.getByRole('dialog');
+    await expect(modal).toBeVisible();
+
+    // Test invalid submission (missing required territory)
+    await modal.getByRole('button', { name: /Simpan/i }).click();
+    await expect(modal.getByRole('alert')).toBeVisible();
+
+    // Select cascaded Province -> Regency -> District -> Village -> Block -> Area
+    const selects = modal.locator('select');
+    // Wait for province options to populate
+    await expect(selects.nth(0).locator('option', { hasText: fx.territory.provinceName })).toHaveCount(1, {
+      timeout: 10_000,
+    });
+    await selects.nth(0).selectOption({ label: fx.territory.provinceName });
+    await expect(selects.nth(1).locator('option', { hasText: fx.territory.regencyName })).toHaveCount(1, {
+      timeout: 10_000,
+    });
+    await selects.nth(1).selectOption({ label: fx.territory.regencyName });
+    await expect(selects.nth(2).locator('option', { hasText: fx.territory.districtName })).toHaveCount(1, {
+      timeout: 10_000,
+    });
+    await selects.nth(2).selectOption({ label: fx.territory.districtName });
+    await expect(selects.nth(3).locator('option', { hasText: fx.territory.villageA.name })).toHaveCount(1, {
+      timeout: 10_000,
+    });
+    await selects.nth(3).selectOption({ label: fx.territory.villageA.name });
+
+    // Wait for block options to resolve
+    const blockSelect = modal.getByLabel(/Blok/i);
+    await expect(blockSelect.locator('option', { hasText: fx.territory.blockA.name })).toHaveCount(1, {
+      timeout: 10_000,
+    });
+    await blockSelect.selectOption(fx.territory.blockA.id);
+
+    // Negative area rejected
+    const areaInput = modal.getByLabel(/Luas/i);
+    await areaInput.fill('-50');
+    await modal.getByRole('button', { name: /Simpan/i }).click();
+    await expect(modal.getByRole('alert')).toBeVisible();
+
+    // Valid area saved & persisted
+    await areaInput.fill('1200');
+    await modal.getByRole('button', { name: /Simpan/i }).click();
+    await expect(modal).toBeHidden({ timeout: 15_000 });
+
+    await page.reload();
+    await expect(page.getByText(/Alasmalang/i).first()).toBeVisible();
+    await expect(page.getByText(/1\.200\s*m²/i).first()).toBeVisible();
+  });
+
+  test('WEB-PET-06..08 & WEB-PET-10: detail kebun, tab, tambah pohon, pratinjau QR kebun, dan guard hapus kebun', async ({
+    page,
+  }) => {
+    const fx = loadFixtures();
+    const runId = uniqueRunId('tr');
+    await loginViaApiToken(page, fx.users.petaniA.email, fx.password);
+    await page.goto(`/gardens/${fx.gardens.gardenA.id}`);
+
+    await expect(page.getByRole('heading', { level: 1, name: new RegExp(fx.gardens.gardenA.name) })).toBeVisible();
+    await expectNoSeriousAxeViolations(page, 'Petani Garden Detail');
+
+    // Verify tabs work cleanly
+    for (const tabLabel of [/Pohon/i, /Catatan|Aktivitas/i, /Panen/i, /Info/i]) {
+      const tab = page.getByRole('tab', { name: tabLabel }).first();
+      if ((await tab.count()) > 0) {
+        await tab.click();
+        await expect(tab).toHaveAttribute('aria-selected', 'true');
+      }
+    }
+
+    // QR print preview modal scopes only to this garden's trees (3 trees on Kebun A)
+    const qrPrintBtn = page.getByRole('button', { name: /Cetak label QR/i });
+    if ((await qrPrintBtn.count()) > 0) {
+      await qrPrintBtn.click();
+      const qrDialog = page.getByRole('dialog');
+      await expect(qrDialog).toBeVisible();
+      await expect(qrDialog).toContainText(fx.gardens.gardenA.name);
+      await expect(qrDialog).toContainText(/3 label QR/i);
+      await qrDialog.getByRole('button', { name: /Batal|Tutup/i }).first().click();
+      await expect(qrDialog).toBeHidden();
+    }
+
+    // Add tree on Kebun A via Pohon tab (only active varieties allowed; code auto-generated)
+    await page.getByRole('tab', { name: /Pohon/i }).first().click();
+    const beforeTreeCount = await page.locator('.petani-tree-card-btn').count();
+    await page.getByRole('button', { name: /Tambah pohon/i }).first().click();
+    const addTreeDialog = page.getByRole('dialog');
+    await expect(addTreeDialog).toBeVisible();
+    const varietySelect = addTreeDialog.getByLabel(/Varietas/i);
+    await expect(varietySelect.locator('option', { hasText: fx.varieties.inactive.name })).toHaveCount(
+      0,
+    );
+    await varietySelect.selectOption(fx.varieties.mk.id);
+    await addTreeDialog.getByRole('button', { name: /Simpan pohon/i }).click();
+    await expect(addTreeDialog).toBeHidden({ timeout: 15_000 });
+    await expect(page.locator('.petani-tree-card-btn')).toHaveCount(beforeTreeCount + 1, {
+      timeout: 15_000,
+    });
+
+    // Dependency guard: deleting Kebun A (has trees) is rejected
+    await page.getByRole('tab', { name: /Info/i }).first().click();
+    const deleteGardenA = page.getByRole('button', { name: /Hapus kebun/i });
+    if ((await deleteGardenA.count()) > 0) {
+      await deleteGardenA.click();
+      const confirmDialog = page.getByRole('dialog');
+      await confirmDialog.getByRole('button', { name: /Hapus/i }).last().click();
+      await expect(page.getByRole('alert').first()).toBeVisible({ timeout: 10_000 });
+    }
+
+    // Safe soft delete on empty garden (Kebun C Kosong): cancel first, then confirm
+    await page.goto(`/gardens/${fx.gardens.gardenCEmpty.id}`);
+    await page.getByRole('tab', { name: /Info/i }).first().click();
+    await page.getByRole('button', { name: /Hapus kebun/i }).click();
+    let delDialog = page.getByRole('dialog');
+    await delDialog.getByRole('button', { name: /Batal/i }).click();
+    await expect(delDialog).toBeHidden();
+
+    await page.getByRole('button', { name: /Hapus kebun/i }).click();
+    delDialog = page.getByRole('dialog');
+    await delDialog.getByRole('button', { name: /Hapus/i }).last().click();
+    await expect(page).toHaveURL(/\/gardens$/, { timeout: 15_000 });
+    await expect(page.locator('main').getByText(fx.gardens.gardenCEmpty.name)).toHaveCount(0);
+  });
+
+  test('WEB-PET-11..14 & PET-14: pohon, pengukuran historis, isolasi lintas pemilik, dan hapus pohon aman', async ({
+    page,
+  }) => {
+    const fx = loadFixtures();
+    await loginViaApiToken(page, fx.users.petaniA.email, fx.password);
+
+    // 1. Trees list scoped to Petani A only
+    await page.goto('/trees');
+    await expect(page.getByText(fx.trees.treeA1.name).first()).toBeVisible();
+    await expect(page.getByText(fx.trees.treeSecretB1.name)).toHaveCount(0);
+    await expectNoSeriousAxeViolations(page, 'Petani Trees List');
+
+    // 2. Cross-owner isolation (PET-14): direct URL to Petani B's garden & tree blocked
+    await page.goto(`/gardens/${fx.gardens.gardenSecretB.id}`);
+    await expect(page.getByText(fx.gardens.gardenSecretB.name)).toHaveCount(0);
+    await expect(page.getByRole('alert').first()).toBeVisible();
+
+    await page.goto(`/trees/${fx.trees.treeSecretB1.id}`);
+    await expect(page.getByText(fx.trees.treeSecretB1.name)).toHaveCount(0);
+    await expect(page.getByRole('alert').first()).toBeVisible();
+
+    // 3. Tree detail + historical measurement (appends without overwriting existing measurement)
+    await page.goto(`/trees/${fx.trees.treeA1.id}`);
+    await expect(page.getByRole('heading', { level: 1, name: new RegExp(fx.trees.treeA1.name) })).toBeVisible();
+    await expectNoSeriousAxeViolations(page, 'Petani Tree Detail');
+
+    await page.getByRole('button', { name: /Tambah Pengukuran/i }).click();
+    const measDialog = page.getByRole('dialog');
+    await measDialog.locator('#m-date').fill('2026-12-12');
+    await measDialog.locator('#m-height').fill('5.8');
+    await measDialog.locator('#m-diam').fill('24.0');
+    await measDialog.locator('#m-canopy').fill('4.4');
+    await measDialog.locator('#m-notes').fill('Pengukuran E2E historis 2');
+    await measDialog.getByRole('button', { name: /Simpan/i }).click();
+    await expect(measDialog).toBeHidden({ timeout: 15_000 });
+
+    await expect(page.getByText('Pengukuran E2E historis 2')).toBeVisible();
+    await expect(page.getByText('Pengukuran awal fixture E2E')).toBeVisible();
+
+    // 4. Safe delete tree without history (Tree A3)
+    await page.goto(`/trees/${fx.trees.treeA3Empty.id}`);
+    await expect(page.getByRole('heading', { level: 1, name: new RegExp(fx.trees.treeA3Empty.name) })).toBeVisible();
+    const deleteTreeBtn = page.getByRole('button', { name: /Hapus Pohon|Hapus/i }).first();
+    if ((await deleteTreeBtn.count()) > 0) {
+      await deleteTreeBtn.click();
+      const confirmDel = page.getByRole('dialog');
+      await confirmDel.getByRole('button', { name: /Hapus/i }).last().click();
+      await expect(page).toHaveURL(/\/trees|\/gardens/, { timeout: 15_000 });
+    }
+  });
+
+  test('WEB-PET-16..19: catat penyiraman, pemupukan, penyemprotan, dan pembungaan', async ({
+    page,
+  }) => {
+    const fx = loadFixtures();
+    const runId = uniqueRunId('act');
+    await loginViaApiToken(page, fx.users.petaniA.email, fx.password);
+
+    // 1. Watering (Penyiraman)
+    await page.goto('/activities?type=watering');
+    await expectNoSeriousAxeViolations(page, 'Activities Page (Watering)');
+    await page.getByRole('button', { name: /Catat|Tambah/i }).first().click();
+    let dialog = page.getByRole('dialog');
+    await dialog.locator('select').first().selectOption(fx.gardens.gardenA.id);
+    // Target per kebun
+    await dialog.getByLabel(/Per kebun/i).check();
+    await dialog.locator('input[type="date"]').fill('2026-12-10');
+    const volInput = dialog.locator('input[type="number"]').first();
+    if ((await volInput.count()) > 0) {
+      await volInput.fill('25');
+    }
+    const noteInput = dialog.locator('textarea, input[type="text"]').last();
+    await noteInput.fill(`Siram E2E ${runId}`);
+    await dialog.getByRole('button', { name: /Simpan/i }).click();
+    await expect(dialog).toBeHidden({ timeout: 15_000 });
+    await expect(page.getByText(`Siram E2E ${runId}`)).toBeVisible();
+
+    // 2. Fertilization (Pemupukan) with active product
+    await page.goto('/activities/fertilization');
+    await page.getByRole('button', { name: /Catat|Tambah/i }).first().click();
+    dialog = page.getByRole('dialog');
+    const careGardenSelect = dialog.locator('select').first();
+    const isCareUi = (await dialog.getByLabel(/Per kebun/i).count()) > 0;
+    if (isCareUi) {
+      await careGardenSelect.selectOption(fx.gardens.gardenA.id);
+      await dialog.getByLabel(/Per kebun/i).check();
+      await dialog.locator('input[type="date"]').fill('2026-12-11');
+    } else {
+      await dialog.locator('#ac-tree').selectOption(fx.trees.treeA1.id);
+      await dialog.locator('#ac-date').fill('2026-12-11');
+    }
+    const prodSelect = dialog.locator('.product-row-3 select').first();
+    await prodSelect.selectOption(fx.products.npk.id);
+    await dialog.locator('.product-row-3 input[type="number"]').first().fill('1.5');
+    await dialog.locator('textarea, input[type="text"]').last().fill(`Pupuk E2E ${runId}`);
+    await dialog.getByRole('button', { name: /Simpan/i }).click();
+    await expect(dialog).toBeHidden({ timeout: 15_000 });
+    await expect(page.getByText(`Pupuk E2E ${runId}`)).toBeVisible();
+
+    // 3. Flowering (Pembungaan)
+    await page.goto('/activities/flowering-fruit');
+    await page.getByRole('button', { name: /Catat|Tambah/i }).first().click();
+    dialog = page.getByRole('dialog');
+    if ((await dialog.locator('#ac-tree').count()) > 0) {
+      await dialog.locator('#ac-tree').selectOption(fx.trees.treeA1.id);
+      await dialog.locator('#ac-date').fill('2026-12-12');
+    }
+    await dialog.locator('textarea, input[type="text"]').last().fill(`Bunga E2E ${runId}`);
+    await dialog.getByRole('button', { name: /Simpan/i }).click();
+    await expect(dialog).toBeHidden({ timeout: 15_000 });
+    await expect(page.getByText(`Bunga E2E ${runId}`)).toBeVisible();
+  });
+
+  test('WEB-PET-20..24: musim panen, sesi panen, hasil panen per pohon, laporan, dan penjualan/void', async ({
+    page,
+  }) => {
+    const fx = loadFixtures();
+    const runId = uniqueRunId('hrv');
+    await loginViaApiToken(page, fx.users.petaniA.email, fx.password);
+
+    // 1. Harvest Sessions & Record Harvest on Tree A2
+    await page.goto('/harvest/sessions');
+    await expect(page.getByText(fx.harvest.sessionA.name).first()).toBeVisible();
+    await expectNoSeriousAxeViolations(page, 'Harvest Sessions Page');
+
+    // Create new session on Kebun A
+    await page.getByRole('button', { name: /Buat Sesi/i }).first().click();
+    let dialog = page.getByRole('dialog');
+    await dialog.locator('select').first().selectOption(fx.gardens.gardenA.id);
+    const sessionName = `Sesi E2E ${runId}`;
+    await dialog.locator('input[type="text"]').first().fill(sessionName);
+    const dateInput = dialog.locator('input[type="date"]').first();
+    if ((await dateInput.count()) > 0) {
+      await dateInput.fill('2026-12-12');
+    }
+    await dialog.getByRole('button', { name: /Simpan sesi/i }).click();
+    await expect(dialog).toBeHidden({ timeout: 15_000 });
+    await expect(page.getByText(sessionName).first()).toBeVisible();
+
+    // Record harvest for Tree A2 on the fixture session
+    await page.getByRole('button', { name: /Catat Hasil Panen/i }).first().click();
+    dialog = page.getByRole('dialog');
+    await dialog.locator('#hrc-session').selectOption(fx.harvest.sessionA.id);
+    await dialog.locator('#hrc-tree').selectOption(fx.trees.treeA2.id);
+    await dialog.locator('#hrc-fruits').fill('8');
+    await dialog.locator('#hrc-weight').fill('18.5');
+    await dialog.getByRole('button', { name: /Simpan/i }).click();
+    await expect(dialog).toBeHidden({ timeout: 15_000 });
+
+    // Switch to Laporan & Ekspor tab
+    await page.getByRole('tab', { name: /Laporan & Ekspor/i }).click();
+    await expect(page.getByRole('heading', { name: /Laporan Produktivitas/i })).toBeVisible();
+    await expect(page.getByText(/43,5|43\.5/i).first()).toBeVisible();
+
+    // 2. Harvest Sales & Void inside Kebun A Detail -> Panen -> Penjualan
+    await page.goto(`/gardens/${fx.gardens.gardenA.id}`);
+    await page.getByRole('tab', { name: /Panen/i }).first().click();
+    await page.getByRole('tab', { name: /Penjualan/i }).first().click();
+    await expect(page.getByText(fx.harvest.saleA1.referenceNo)).toBeVisible();
+
+    // Record a new sale then void it
+    const recordSaleBtn = page.getByRole('button', { name: /Catat penjualan/i }).first();
+    await recordSaleBtn.click();
+    const saleDialog = page.getByRole('dialog');
+    await expect(saleDialog).toBeVisible();
+    await saleDialog.getByLabel(/Pembeli/i).fill(`Pembeli ${runId}`);
+    const saleRecordSelect = saleDialog.locator('select').first();
+    if ((await saleRecordSelect.count()) > 0) {
+      const optCount = await saleRecordSelect.locator('option').count();
+      if (optCount > 1) {
+        await saleRecordSelect.selectOption({ index: 1 });
+      }
+    }
+    const qtyInputs = saleDialog.locator('input[type="number"]');
+    if ((await qtyInputs.count()) >= 2) {
+      await qtyInputs.nth(0).fill('2');
+      await qtyInputs.nth(1).fill('100000');
+    }
+    await saleDialog.getByRole('button', { name: /Simpan/i }).click();
+    await expect(saleDialog).toBeHidden({ timeout: 15_000 });
+    await expect(page.getByText(`Pembeli ${runId}`)).toBeVisible();
+
+    // Void the test sale
+    const saleRow = page.locator('tr', { hasText: `Pembeli ${runId}` }).first();
+    if ((await saleRow.count()) > 0) {
+      await saleRow.getByRole('button', { name: /Batalkan/i }).click();
+      const voidConfirm = page.getByRole('dialog');
+      if ((await voidConfirm.count()) > 0) {
+        await voidConfirm.getByRole('button', { name: /Batalkan|Ya|Konfirmasi/i }).last().click();
+      }
+      await expect(saleRow).toContainText(/Batal|Void/i, { timeout: 10_000 });
+    }
+  });
+});

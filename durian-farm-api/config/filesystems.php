@@ -47,7 +47,7 @@ return [
             'report' => false,
         ],
 
-        's3' => [
+        's3' => array_filter([
             'driver' => 's3',
             'key' => env('AWS_ACCESS_KEY_ID'),
             'secret' => env('AWS_SECRET_ACCESS_KEY'),
@@ -56,9 +56,10 @@ return [
             'url' => env('AWS_URL'),
             'endpoint' => env('AWS_ENDPOINT'),
             'use_path_style_endpoint' => env('AWS_USE_PATH_STYLE_ENDPOINT', false),
+            'visibility' => env('AWS_VISIBILITY'),
             'throw' => false,
             'report' => false,
-        ],
+        ], static fn ($value): bool => $value !== null),
 
     ],
 
