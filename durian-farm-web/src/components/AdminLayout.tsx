@@ -69,6 +69,7 @@ export type AdminNavKey =
   | 'harvest'
   | 'harvest-seasons'
   | 'harvest-sessions'
+  | 'harvest-sales'
   | 'harvest-reports'
   | 'admin'
   | 'admin-users'
@@ -187,6 +188,7 @@ function renderNavIcon(key: AdminNavKey) {
       return <CalendarRangeIcon size={17} />;
     case 'harvest':
     case 'harvest-sessions':
+    case 'harvest-sales':
     case 'harvest-reports':
       return <HarvestScaleIcon size={17} />;
     case 'admin':
@@ -340,10 +342,16 @@ export function WorkspaceShell({
         path: ROUTES.activities,
       });
     }
-    if (hasPermission('harvest.view') || hasPermission('reports.view')) {
+    if (hasPermission('harvest.view') || hasPermission('reports.view') || hasPermission('sales.view')) {
       links.push({
         key: 'harvest',
-        matchKeys: ['garden-harvest', 'harvest-seasons', 'harvest-sessions', 'harvest-reports'],
+        matchKeys: [
+          'garden-harvest',
+          'harvest-seasons',
+          'harvest-sessions',
+          'harvest-sales',
+          'harvest-reports',
+        ],
         label: 'Panen',
         path: activeGarden ? `${ROUTES.gardenDetail(activeGarden.id)}?tab=harvest` : ROUTES.harvest,
       });
@@ -378,7 +386,7 @@ export function WorkspaceShell({
             path: `${gardenBase}?tab=notes`,
           });
         }
-        if (hasPermission('harvest.view') || hasPermission('reports.view')) {
+        if (hasPermission('harvest.view') || hasPermission('reports.view') || hasPermission('sales.view')) {
           contextItems.push({
             key: 'garden-harvest',
             label: 'Panen Kebun',
@@ -426,10 +434,10 @@ export function WorkspaceShell({
         path: ROUTES.activities,
       });
     }
-    if (hasPermission('harvest.view') || hasPermission('reports.view')) {
+    if (hasPermission('harvest.view') || hasPermission('reports.view') || hasPermission('sales.view')) {
       opsItems.push({
         key: 'harvest',
-        matchKeys: ['harvest-seasons', 'harvest-sessions', 'harvest-reports'],
+        matchKeys: ['harvest-seasons', 'harvest-sessions', 'harvest-sales', 'harvest-reports'],
         label: 'Panen',
         path: ROUTES.harvest,
       });

@@ -14,15 +14,34 @@ import { ROUTES } from '../router';
 import type {
   GardenItem,
   HarvestRecordItem,
+  HarvestSaleRow,
   HarvestSeasonItem,
   HarvestSessionItem,
   HarvestSummaryPayload,
+  PaginationMeta,
   TreeItem,
 } from '../types/api';
 import { formatDateId, formatDecimalId, formatNumberId } from '../utils/format';
 
 export type HarvestModuleView = 'seasons' | 'sessions';
-type SessionInternalSection = 'sessions' | 'reports';
+type SessionInternalSection = 'sessions' | 'sales' | 'reports';
+type SaleStatusFilter = '' | 'confirmed' | 'draft' | 'void';
+
+interface SaleDraftRow {
+  harvest_record_id: string;
+  harvest_detail_id: string;
+  unit: 'kg' | 'buah';
+  quantity_sold: string;
+  unit_price_idr: string;
+}
+
+const EMPTY_SALE_ITEM: SaleDraftRow = {
+  harvest_record_id: '',
+  harvest_detail_id: '',
+  unit: 'kg',
+  quantity_sold: '',
+  unit_price_idr: '',
+};
 
 interface HarvestPageProps {
   fixedView?: HarvestModuleView;
@@ -40,10 +59,59 @@ function resolveHarvestModuleView(
   return 'sessions';
 }
 
-function resolveSessionSection(searchQuery?: string): SessionInternalSection {
+function resolveSessionSection(
+  searchQuery?: string,
+  canViewSales?: boolean,
+): SessionInternalSection {
   const params = new URLSearchParams(searchQuery ?? '');
   const s = params.get('section') || params.get('tab');
-  return s === 'reports' ? 'reports' : 'sessions';
+  if (s === 'reports') return 'reports';
+  if (s === 'sales' && canViewSales) return 'sales';
+  return 'sessions';
+}
+
+function getSaleStatusMeta(status: HarvestSaleRow['status']): {
+  label: string;
+  icon: string;
+  badgeClass: string;
+} {
+  if (status === 'confirmed') {
+    return {
+      label: 'Terkonfirmasi',
+      icon: '✓',
+      badgeClass: 'status-badge status-badge--success',
+    };
+  }
+  if (status === 'void') {
+    return {
+      label: 'Dibatalkan',
+      icon: '✕',
+      badgeClass: 'status-badge status-badge--error',
+    };
+  }
+  return {
+    label: 'Draft',
+    icon: '◷',
+    badgeClass: 'status-badge status-badge--warning',
+  };
+}
+
+function formatSaleStatusFilterLabel(status: SaleStatusFilter): string {
+  if (status === 'confirmed') return 'Terkonfirmasi';
+  if (status === 'draft') return 'Draft';
+  if (status === 'void') return 'Dibatalkan';
+  return 'Semua Status';
+}
+
+function formatApiValidationError(err: unknown, fallback: string): string {
+  if (!(err instanceof ApiError)) return fallback;
+  if (err.validationErrors) {
+    const firstMsg = Object.values(err.validationErrors).flat().find(Boolean);
+    if (firstMsg && firstMsg !== err.message) {
+      return `${err.message} ${firstMsg}`;
+    }
+  }
+  return err.message || fallback;
 }
 
 const GROUP_BY_OPTIONS = [
@@ -67,18 +135,21 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
   const canViewReports =
     isSuperAdmin || permissions.includes('reports.view') || permissions.includes('harvest.view');
   const canExport = isSuperAdmin || permissions.includes('reports.export');
+  const canViewSales = isSuperAdmin || permissions.includes('sales.view');
+  const canRecordSales = isSuperAdmin || permissions.includes('sales.record');
+  const canManageSales = isSuperAdmin || permissions.includes('sales.manage');
 
   const moduleView = resolveHarvestModuleView(fixedView, searchQuery);
   const [section, setSection] = useState<SessionInternalSection>(() =>
-    resolveSessionSection(searchQuery),
+    resolveSessionSection(searchQuery, canViewSales),
   );
   const [selectedSessionFilterId, setSelectedSessionFilterId] = useState('');
 
   useEffect(() => {
     if (moduleView === 'sessions') {
-      setSection(resolveSessionSection(searchQuery));
+      setSection(resolveSessionSection(searchQuery, canViewSales));
     }
-  }, [moduleView, searchQuery]);
+  }, [moduleView, searchQuery, canViewSales]);
 
   const [gardens, setGardens] = useState<GardenItem[]>([]);
   const [trees, setTrees] = useState<TreeItem[]>([]);
@@ -87,7 +158,17 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
   const [records, setRecords] = useState<HarvestRecordItem[]>([]);
   const [summary, setSummary] = useState<HarvestSummaryPayload | null>(null);
 
-  // Shared scope filters preserved across Sesi & Hasil Panen <-> Laporan & Ekspor (PRD §4.3 & Design Spec §8)
+  // Cross-garden Sales & Revenue state (server-authoritative list + summary)
+  const [sales, setSales] = useState<HarvestSaleRow[]>([]);
+  const [salesSummary, setSalesSummary] = useState<{
+    confirmed_count: number;
+    gross_revenue_idr: number | null;
+  }>({ confirmed_count: 0, gross_revenue_idr: null });
+  const [salesPagination, setSalesPagination] = useState<PaginationMeta | null>(null);
+  const [salesPage, setSalesPage] = useState(1);
+  const [filterSaleStatus, setFilterSaleStatus] = useState<SaleStatusFilter>('');
+
+  // Shared scope filters preserved across Sesi & Hasil Panen <-> Penjualan & Revenue <-> Laporan & Ekspor
   const [groupBy, setGroupBy] = useState('garden');
   const [filterGardenId, setFilterGardenId] = useState('');
   const [filterSeasonId, setFilterSeasonId] = useState('');
@@ -101,7 +182,7 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  // Modals: Season, Session, Record
+  // Modals: Season, Session, Record, Sale, Confirm/Void Sale
   const [showSeasonModal, setShowSeasonModal] = useState(false);
   const [seasonGardenId, setSeasonGardenId] = useState('');
   const [seasonName, setSeasonName] = useState('');
@@ -128,8 +209,63 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
     Array<{ fruit_grade: string; fruit_count: string; weight_kg: string }>
   >([{ fruit_grade: 'Grade A', fruit_count: '', weight_kg: '' }]);
 
+  const [showSaleModal, setShowSaleModal] = useState(false);
+  const [saleGardenId, setSaleGardenId] = useState('');
+  const [saleDate, setSaleDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [saleStatus, setSaleStatus] = useState<'confirmed' | 'draft'>('confirmed');
+  const [saleBuyer, setSaleBuyer] = useState('');
+  const [saleRef, setSaleRef] = useState('');
+  const [saleNotes, setSaleNotes] = useState('');
+  const [saleItems, setSaleItems] = useState<SaleDraftRow[]>([{ ...EMPTY_SALE_ITEM }]);
+  const [saleGardenRecords, setSaleGardenRecords] = useState<HarvestRecordItem[]>([]);
+  const [loadingSaleRecords, setLoadingSaleRecords] = useState(false);
+  const [saleRecordsError, setSaleRecordsError] = useState<string | null>(null);
+  const [saleFormError, setSaleFormError] = useState<string | null>(null);
+  const [savingSale, setSavingSale] = useState(false);
+
+  const [confirmingSale, setConfirmingSale] = useState<HarvestSaleRow | null>(null);
+  const [voidingSale, setVoidingSale] = useState<HarvestSaleRow | null>(null);
+  const [saleActionBusy, setSaleActionBusy] = useState(false);
+  const [saleActionError, setSaleActionError] = useState<string | null>(null);
+
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!showSaleModal || !saleGardenId) {
+      setSaleGardenRecords([]);
+      setSaleRecordsError(null);
+      setLoadingSaleRecords(false);
+      return;
+    }
+    const controller = new AbortController();
+    setLoadingSaleRecords(true);
+    setSaleRecordsError(null);
+    apiClient
+      .harvestRecords({ garden_id: saleGardenId, per_page: 100 }, controller.signal)
+      .then((res) => {
+        if (!controller.signal.aborted) {
+          setSaleGardenRecords(res?.items ?? []);
+        }
+      })
+      .catch((err) => {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        if (!controller.signal.aborted) {
+          setSaleGardenRecords([]);
+          setSaleRecordsError(
+            err instanceof ApiError
+              ? err.message
+              : 'Gagal memuat catatan hasil panen untuk kebun terpilih.',
+          );
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoadingSaleRecords(false);
+        }
+      });
+    return () => controller.abort();
+  }, [showSaleModal, saleGardenId]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -191,6 +327,29 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
             setSessions(sesRes?.items ?? []);
             setRecords(recRes?.items ?? []);
           }
+        } else if (section === 'sales') {
+          const res = await apiClient.harvestSales(
+            {
+              garden_id: filterGardenId || undefined,
+              status: filterSaleStatus || undefined,
+              from_date: fromDate || undefined,
+              to_date: toDate || undefined,
+              page: salesPage,
+              per_page: 20,
+            },
+            signal,
+          );
+          if (!signal?.aborted) {
+            setSales(res?.items ?? []);
+            setSalesSummary({
+              confirmed_count: res?.summary?.confirmed_count ?? 0,
+              gross_revenue_idr:
+                typeof res?.summary?.gross_revenue_idr === 'number'
+                  ? res.summary.gross_revenue_idr
+                  : null,
+            });
+            setSalesPagination(res?.pagination ?? null);
+          }
         } else {
           const res = await apiClient.harvestSummary(
             {
@@ -208,7 +367,14 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return;
         if (!signal?.aborted) {
-          setError(err instanceof ApiError ? err.message : 'Gagal memuat data panen.');
+          setError(
+            formatApiValidationError(
+              err,
+              section === 'sales'
+                ? 'Gagal memuat data transaksi penjualan.'
+                : 'Gagal memuat data panen.',
+            ),
+          );
         }
       } finally {
         if (!signal?.aborted) setLoading(false);
@@ -224,6 +390,8 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
       fromDate,
       toDate,
       seasonSearch,
+      filterSaleStatus,
+      salesPage,
     ],
   );
 
@@ -381,6 +549,166 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
     }
   }
 
+  function openCreateSaleModal() {
+    setSaleFormError(null);
+    // Do not assume a garden when multiple gardens exist unless a garden filter is already active.
+    const initialGardenId = filterGardenId || (gardens.length === 1 ? gardens[0].id : '');
+    setSaleGardenId(initialGardenId);
+    setSaleDate(new Date().toISOString().slice(0, 10));
+    setSaleStatus('confirmed');
+    setSaleBuyer('');
+    setSaleRef('');
+    setSaleNotes('');
+    setSaleItems([{ ...EMPTY_SALE_ITEM }]);
+    setShowSaleModal(true);
+  }
+
+  async function handleCreateSale(e: FormEvent) {
+    e.preventDefault();
+    if (!saleGardenId) {
+      setSaleFormError('Pilih kebun terlebih dahulu.');
+      return;
+    }
+    if (!saleDate) {
+      setSaleFormError('Tanggal penjualan wajib diisi.');
+      return;
+    }
+
+    const filledRows = saleItems.filter(
+      (it) =>
+        it.harvest_record_id ||
+        it.quantity_sold !== '' ||
+        it.unit_price_idr !== '' ||
+        it.harvest_detail_id,
+    );
+    if (filledRows.length === 0) {
+      setSaleFormError(
+        'Tambahkan minimal satu baris hasil panen dengan kuantitas > 0 dan harga satuan >= 0.',
+      );
+      return;
+    }
+
+    for (let i = 0; i < filledRows.length; i += 1) {
+      const it = filledRows[i];
+      const qty = Number(it.quantity_sold);
+      const price = it.unit_price_idr === '' ? Number.NaN : Number(it.unit_price_idr);
+      if (!it.harvest_record_id) {
+        setSaleFormError(`Baris item #${i + 1}: pilih catatan hasil panen terlebih dahulu.`);
+        return;
+      }
+      if (!Number.isFinite(qty) || qty <= 0) {
+        setSaleFormError(`Baris item #${i + 1}: kuantitas terjual wajib lebih dari 0.`);
+        return;
+      }
+      if (it.unit === 'buah' && !Number.isInteger(qty)) {
+        setSaleFormError(
+          `Baris item #${i + 1}: kuantitas dalam satuan buah harus berupa bilangan bulat.`,
+        );
+        return;
+      }
+      if (!Number.isFinite(price) || price < 0) {
+        setSaleFormError(`Baris item #${i + 1}: harga satuan Rupiah wajib diisi (>= 0).`);
+        return;
+      }
+    }
+
+    setSavingSale(true);
+    setSaleFormError(null);
+    try {
+      await apiClient.createHarvestSale({
+        garden_id: saleGardenId,
+        sale_date: saleDate,
+        status: saleStatus,
+        reference_no: saleRef.trim() || undefined,
+        buyer_name: saleBuyer.trim() || undefined,
+        notes: saleNotes.trim() || undefined,
+        items: filledRows.map((it) => ({
+          harvest_record_id: it.harvest_record_id,
+          harvest_detail_id: it.harvest_detail_id || undefined,
+          unit: it.unit,
+          quantity_sold: Number(it.quantity_sold),
+          unit_price_idr: Number(it.unit_price_idr),
+        })),
+      });
+      const gardenName =
+        gardens.find((g) => g.id === saleGardenId)?.name || 'kebun terpilih';
+      setShowSaleModal(false);
+      setSaleBuyer('');
+      setSaleRef('');
+      setSaleNotes('');
+      setSaleItems([{ ...EMPTY_SALE_ITEM }]);
+      setFeedback(
+        saleStatus === 'confirmed'
+          ? `Transaksi penjualan untuk ${gardenName} berhasil dicatat dan dikonfirmasi.`
+          : `Transaksi penjualan untuk ${gardenName} berhasil disimpan sebagai draft.`,
+      );
+      if (salesPage !== 1) {
+        setSalesPage(1);
+      } else {
+        void loadData();
+      }
+    } catch (err) {
+      setSaleFormError(
+        formatApiValidationError(err, 'Gagal mencatat transaksi penjualan.'),
+      );
+    } finally {
+      setSavingSale(false);
+    }
+  }
+
+  async function handleConfirmSaleSubmit() {
+    if (!confirmingSale) return;
+    setSaleActionBusy(true);
+    setSaleActionError(null);
+    try {
+      await apiClient.confirmHarvestSale(confirmingSale.id);
+      setConfirmingSale(null);
+      setFeedback(
+        'Transaksi penjualan berhasil dikonfirmasi dan diperhitungkan dalam Revenue bruto.',
+      );
+      void loadData();
+    } catch (err) {
+      setSaleActionError(
+        formatApiValidationError(err, 'Gagal mengonfirmasi transaksi penjualan.'),
+      );
+    } finally {
+      setSaleActionBusy(false);
+    }
+  }
+
+  async function handleVoidSaleSubmit() {
+    if (!voidingSale) return;
+    setSaleActionBusy(true);
+    setSaleActionError(null);
+    try {
+      await apiClient.voidHarvestSale(voidingSale.id);
+      setVoidingSale(null);
+      setFeedback(
+        'Transaksi penjualan berhasil dibatalkan dan dikeluarkan dari Revenue bruto.',
+      );
+      void loadData();
+    } catch (err) {
+      setSaleActionError(
+        formatApiValidationError(err, 'Gagal membatalkan transaksi penjualan.'),
+      );
+    } finally {
+      setSaleActionBusy(false);
+    }
+  }
+
+  const saleDraftEstimatedGrossIdr = useMemo(
+    () =>
+      saleItems.reduce((sum, row) => {
+        const qty = Number(row.quantity_sold);
+        const price = Number(row.unit_price_idr);
+        if (Number.isFinite(qty) && qty > 0 && Number.isFinite(price) && price >= 0) {
+          return sum + qty * price;
+        }
+        return sum;
+      }, 0),
+    [saleItems],
+  );
+
   async function handleExportCsv() {
     setExporting(true);
     setError(null);
@@ -462,6 +790,22 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
         >
           Sesi &amp; Hasil Panen
         </button>
+        {canViewSales && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={moduleView === 'sessions' && section === 'sales'}
+            className={
+              moduleView === 'sessions' && section === 'sales' ? 'tab-btn is-active' : 'tab-btn'
+            }
+            onClick={() => {
+              setSection('sales');
+              onNavigate(`${ROUTES.harvestSessions}?section=sales`);
+            }}
+          >
+            Penjualan &amp; Revenue
+          </button>
+        )}
         {canViewReports && (
           <button
             type="button"
@@ -782,19 +1126,49 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
   }
 
   // =========================================================================
-  // VIEW 2: SESI & HASIL PANEN / LAPORAN & EKSPOR
+  // VIEW 2: SESI & HASIL PANEN / PENJUALAN & REVENUE / LAPORAN & EKSPOR
   // Single consolidated tab strip across the entire Panen workspace
   // =========================================================================
   const activeSectionTitle =
-    section === 'reports' ? 'Laporan & Ekspor' : 'Sesi & Hasil Panen';
+    section === 'sales'
+      ? 'Penjualan & Revenue'
+      : section === 'reports'
+        ? 'Laporan & Ekspor'
+        : 'Sesi & Hasil Panen';
   const activeSectionSubtitle =
-    section === 'reports'
-      ? 'Tinjau ringkasan produktivitas panen terkelompok serta unduh ekspor CSV sesuai filter cakupan.'
-      : 'Kelola sesi panen dan catatan hasil panen per pohon pada cakupan kebun Anda.';
+    section === 'sales'
+      ? 'Pantau transaksi penjualan hasil panen dan Revenue bruto aktual lintas kebun dalam cakupan akses Anda.'
+      : section === 'reports'
+        ? 'Tinjau ringkasan produktivitas panen terkelompok serta unduh ekspor CSV sesuai filter cakupan.'
+        : 'Kelola sesi panen dan catatan hasil panen per pohon pada cakupan kebun Anda.';
+  const activeNavKey =
+    section === 'sales'
+      ? 'harvest-sales'
+      : section === 'reports'
+        ? 'harvest-reports'
+        : 'harvest-sessions';
+  const activeFilterCount =
+    section === 'sales'
+      ? (filterGardenId ? 1 : 0) +
+        (fromDate ? 1 : 0) +
+        (toDate ? 1 : 0) +
+        (filterSaleStatus ? 1 : 0)
+      : (filterGardenId ? 1 : 0) +
+        (filterSeasonId ? 1 : 0) +
+        (fromDate ? 1 : 0) +
+        (toDate ? 1 : 0);
+  const hasAnyActiveFilter =
+    section === 'sales'
+      ? Boolean(filterGardenId || fromDate || toDate || filterSaleStatus)
+      : Boolean(filterGardenId || filterSeasonId || selectedSessionFilterId || fromDate || toDate);
+  const selectedGardenName = filterGardenId
+    ? gardens.find((g) => g.id === filterGardenId)?.name || 'Kebun terpilih'
+    : '';
+  const showSaleActionsCol = canRecordSales || canManageSales;
 
   return (
     <AdminLayout
-      activePage={section === 'reports' ? 'harvest-reports' : 'harvest-sessions'}
+      activePage={activeNavKey}
       breadcrumbTitle={activeSectionTitle}
       onNavigate={onNavigate}
     >
@@ -807,7 +1181,7 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
             <p className="text-body text-secondary">{activeSectionSubtitle}</p>
           </div>
 
-          {/* Contextual section actions: Buat Sesi ONLY in Sesi & Hasil; Ekspor ONLY in Laporan & Ekspor */}
+          {/* Contextual section actions: Buat Sesi/Catat Hasil ONLY in Sesi; Catat penjualan ONLY in Penjualan; Ekspor ONLY in Laporan */}
           <div className="page-header-actions">
             <button
               type="button"
@@ -815,10 +1189,7 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
               aria-expanded={showFilters}
               onClick={() => setShowFilters((prev) => !prev)}
             >
-              Filter
-              {(filterGardenId ? 1 : 0) + (filterSeasonId ? 1 : 0) + (fromDate ? 1 : 0) + (toDate ? 1 : 0) > 0
-                ? ` (${(filterGardenId ? 1 : 0) + (filterSeasonId ? 1 : 0) + (fromDate ? 1 : 0) + (toDate ? 1 : 0)})`
-                : ''}
+              Filter{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
             </button>
             {section === 'sessions' && canRecord && (
               <>
@@ -854,6 +1225,16 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
               </>
             )}
 
+            {section === 'sales' && canRecordSales && (
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={openCreateSaleModal}
+              >
+                Catat penjualan
+              </button>
+            )}
+
             {section === 'reports' && canExport && (
               <button
                 type="button"
@@ -867,84 +1248,189 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
           </div>
         </div>
 
-        {/* Shared filters retained across Sesi & Hasil Panen <-> Laporan & Ekspor (dibuka saat diminta) */}
+        {/* Shared filters retained across Sesi & Hasil Panen <-> Penjualan & Revenue <-> Laporan & Ekspor */}
         {showFilters && (
-        <div className="filter-panel" aria-label="Filter cakupan sesi dan laporan panen">
-          <div className="field">
-            <label htmlFor="hsf-garden" className="field-label">
-              Kebun
-            </label>
-            <select
-              id="hsf-garden"
-              className="field-input"
-              value={filterGardenId}
-              onChange={(e) => {
-                setFilterGardenId(e.target.value);
-                setFilterSeasonId('');
-                setSelectedSessionFilterId('');
-              }}
-            >
-              <option value="">Semua Kebun</option>
-              {gardens.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name}
-                </option>
-              ))}
-            </select>
-          </div>
+          <div
+            className="filter-panel"
+            aria-label={
+              section === 'sales'
+                ? 'Filter transaksi penjualan dan revenue'
+                : 'Filter cakupan sesi dan laporan panen'
+            }
+          >
+            <div className="field">
+              <label htmlFor="hsf-garden" className="field-label">
+                Kebun
+              </label>
+              <select
+                id="hsf-garden"
+                className="field-input"
+                value={filterGardenId}
+                onChange={(e) => {
+                  setFilterGardenId(e.target.value);
+                  setFilterSeasonId('');
+                  setSelectedSessionFilterId('');
+                  setSalesPage(1);
+                }}
+              >
+                <option value="">Semua Kebun</option>
+                {gardens.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-          <div className="field">
-            <label htmlFor="hsf-season" className="field-label">
-              Musim Panen
-            </label>
-            <select
-              id="hsf-season"
-              className="field-input"
-              value={filterSeasonId}
-              onChange={(e) => {
-                setFilterSeasonId(e.target.value);
-                setSelectedSessionFilterId('');
-              }}
-            >
-              <option value="">Semua Musim</option>
-              {filteredSeasonOptions.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          </div>
+            {section === 'sales' ? (
+              <div className="field">
+                <label htmlFor="hsf-sale-status" className="field-label">
+                  Status Transaksi
+                </label>
+                <select
+                  id="hsf-sale-status"
+                  className="field-input"
+                  value={filterSaleStatus}
+                  onChange={(e) => {
+                    setFilterSaleStatus(e.target.value as SaleStatusFilter);
+                    setSalesPage(1);
+                  }}
+                >
+                  <option value="">Semua Status</option>
+                  <option value="confirmed">Terkonfirmasi</option>
+                  <option value="draft">Draft</option>
+                  <option value="void">Dibatalkan</option>
+                </select>
+              </div>
+            ) : (
+              <div className="field">
+                <label htmlFor="hsf-season" className="field-label">
+                  Musim Panen
+                </label>
+                <select
+                  id="hsf-season"
+                  className="field-input"
+                  value={filterSeasonId}
+                  onChange={(e) => {
+                    setFilterSeasonId(e.target.value);
+                    setSelectedSessionFilterId('');
+                  }}
+                >
+                  <option value="">Semua Musim</option>
+                  {filteredSeasonOptions.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
-          <div className="field">
-            <label htmlFor="hsf-from" className="field-label">
-              Dari Tanggal
-            </label>
-            <input
-              id="hsf-from"
-              type="date"
-              className="field-input"
-              value={fromDate}
-              onChange={(e) => setFromDate(e.target.value)}
-            />
-          </div>
+            <div className="field">
+              <label htmlFor="hsf-from" className="field-label">
+                {section === 'sales' ? 'Dari Tanggal Penjualan' : 'Dari Tanggal'}
+              </label>
+              <input
+                id="hsf-from"
+                type="date"
+                className="field-input"
+                value={fromDate}
+                onChange={(e) => {
+                  setFromDate(e.target.value);
+                  setSalesPage(1);
+                }}
+              />
+            </div>
 
-          <div className="field">
-            <label htmlFor="hsf-to" className="field-label">
-              Sampai Tanggal
-            </label>
-            <input
-              id="hsf-to"
-              type="date"
-              className="field-input"
-              value={toDate}
-              onChange={(e) => setToDate(e.target.value)}
-            />
+            <div className="field">
+              <label htmlFor="hsf-to" className="field-label">
+                {section === 'sales' ? 'Sampai Tanggal Penjualan' : 'Sampai Tanggal'}
+              </label>
+              <input
+                id="hsf-to"
+                type="date"
+                className="field-input"
+                value={toDate}
+                onChange={(e) => {
+                  setToDate(e.target.value);
+                  setSalesPage(1);
+                }}
+              />
+            </div>
           </div>
-        </div>
         )}
 
-        {(filterGardenId || filterSeasonId || selectedSessionFilterId || fromDate || toDate) && (
-          <div className="active-chips-row">
+        {hasAnyActiveFilter && (
+          <div className="active-chips-row" aria-label="Filter aktif">
+            {filterGardenId && (
+              <button
+                type="button"
+                className="filter-chip"
+                onClick={() => {
+                  setFilterGardenId('');
+                  setFilterSeasonId('');
+                  setSelectedSessionFilterId('');
+                  setSalesPage(1);
+                }}
+              >
+                <span>Kebun: {selectedGardenName}</span>
+                <span aria-hidden="true">×</span>
+              </button>
+            )}
+            {section === 'sales' && filterSaleStatus && (
+              <button
+                type="button"
+                className="filter-chip"
+                onClick={() => {
+                  setFilterSaleStatus('');
+                  setSalesPage(1);
+                }}
+              >
+                <span>Status: {formatSaleStatusFilterLabel(filterSaleStatus)}</span>
+                <span aria-hidden="true">×</span>
+              </button>
+            )}
+            {section !== 'sales' && filterSeasonId && (
+              <button
+                type="button"
+                className="filter-chip"
+                onClick={() => {
+                  setFilterSeasonId('');
+                  setSelectedSessionFilterId('');
+                }}
+              >
+                <span>
+                  Musim: {seasons.find((s) => s.id === filterSeasonId)?.name || 'Terpilih'}
+                </span>
+                <span aria-hidden="true">×</span>
+              </button>
+            )}
+            {fromDate && (
+              <button
+                type="button"
+                className="filter-chip"
+                onClick={() => {
+                  setFromDate('');
+                  setSalesPage(1);
+                }}
+              >
+                <span>Dari: {formatDateId(fromDate)}</span>
+                <span aria-hidden="true">×</span>
+              </button>
+            )}
+            {toDate && (
+              <button
+                type="button"
+                className="filter-chip"
+                onClick={() => {
+                  setToDate('');
+                  setSalesPage(1);
+                }}
+              >
+                <span>Sampai: {formatDateId(toDate)}</span>
+                <span aria-hidden="true">×</span>
+              </button>
+            )}
             <button
               type="button"
               className="text-link-btn"
@@ -952,11 +1438,13 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
                 setFilterGardenId('');
                 setFilterSeasonId('');
                 setSelectedSessionFilterId('');
+                setFilterSaleStatus('');
                 setFromDate('');
                 setToDate('');
+                setSalesPage(1);
               }}
             >
-              Reset filter panen
+              {section === 'sales' ? 'Hapus semua filter' : 'Reset filter panen'}
             </button>
           </div>
         )}
@@ -968,15 +1456,38 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
           </div>
         )}
         {error && (
-          <div className="alert-box alert-box--error" role="alert" style={{ marginTop: 16 }}>
-            <span className="alert-icon" aria-hidden="true">!</span>
-            <span>{error}</span>
+          <div
+            className="alert-box alert-box--error"
+            role="alert"
+            style={{
+              marginTop: 16,
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: 12,
+            }}
+          >
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+              <span className="alert-icon" aria-hidden="true">!</span>
+              <span>{error}</span>
+            </div>
+            <button
+              type="button"
+              className="btn btn-secondary btn-compact"
+              onClick={() => void loadData()}
+            >
+              Coba lagi
+            </button>
           </div>
         )}
 
         {loading ? (
-          <p className="text-body text-secondary" style={{ marginTop: 20 }}>
-            Memuat data sesi panen…
+          <p className="text-body text-secondary" style={{ marginTop: 20 }} role="status">
+            {section === 'sales'
+              ? 'Memuat data penjualan & Revenue…'
+              : section === 'reports'
+                ? 'Memuat laporan panen…'
+                : 'Memuat data sesi panen…'}
           </p>
         ) : section === 'sessions' ? (
           <div style={{ marginTop: 20, display: 'grid', gap: 28 }}>
@@ -1133,6 +1644,358 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
                 </div>
               )}
             </div>
+          </div>
+        ) : section === 'sales' ? (
+          <div style={{ marginTop: 20, display: 'grid', gap: 18 }}>
+            <div>
+              <div
+                className="summary-ledger-strip"
+                aria-label="Ringkasan penjualan dan revenue bruto"
+              >
+                <div className="summary-ledger-cell">
+                  <span className="summary-ledger-label">Transaksi Terkonfirmasi</span>
+                  <span className="summary-ledger-value tabular-nums">
+                    {formatNumberId(salesSummary.confirmed_count)} transaksi
+                  </span>
+                </div>
+                <div className="summary-ledger-cell">
+                  <span className="summary-ledger-label">Revenue Bruto</span>
+                  <span
+                    className={
+                      salesSummary.gross_revenue_idr != null
+                        ? 'summary-ledger-value tabular-nums'
+                        : 'summary-ledger-value text-secondary'
+                    }
+                  >
+                    {salesSummary.gross_revenue_idr != null
+                      ? `Rp${formatNumberId(Math.round(salesSummary.gross_revenue_idr))}`
+                      : 'Belum tersedia'}
+                  </span>
+                </div>
+              </div>
+              <p className="text-sm text-secondary" style={{ marginTop: 8, marginBottom: 0 }}>
+                Cakupan aktif:{' '}
+                <strong>
+                  {filterGardenId ? selectedGardenName : 'Semua kebun dalam cakupan akses'}
+                </strong>
+                {fromDate || toDate
+                  ? ` • Periode ${fromDate ? formatDateId(fromDate) : 'awal'} s/d ${toDate ? formatDateId(toDate) : 'kini'}`
+                  : ''}
+                {filterSaleStatus
+                  ? ` • Status ${formatSaleStatusFilterLabel(filterSaleStatus)}`
+                  : ''}{' '}
+                • Hanya transaksi <strong>Terkonfirmasi</strong> yang dihitung ke Revenue bruto
+                (Draft dan Dibatalkan tidak dihitung).
+              </p>
+            </div>
+
+            {error && sales.length === 0 ? (
+              <div className="empty-state">
+                <strong>Data penjualan gagal dimuat</strong>
+                <p>Periksa koneksi atau filter tanggal Anda, lalu coba muat ulang.</p>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-compact"
+                  style={{ marginTop: 10 }}
+                  onClick={() => void loadData()}
+                >
+                  Coba lagi
+                </button>
+              </div>
+            ) : sales.length === 0 ? (
+              <div className="empty-state">
+                <strong>
+                  {hasAnyActiveFilter
+                    ? 'Tidak ada transaksi penjualan pada filter ini'
+                    : 'Belum ada transaksi penjualan'}
+                </strong>
+                <p>
+                  {hasAnyActiveFilter
+                    ? 'Ubah atau hapus filter aktif untuk meninjau transaksi penjualan lainnya.'
+                    : 'Catat penjualan hasil panen untuk mulai merekam Revenue bruto aktual lintas kebun.'}
+                </p>
+                {hasAnyActiveFilter ? (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-compact"
+                    style={{ marginTop: 10 }}
+                    onClick={() => {
+                      setFilterGardenId('');
+                      setFilterSaleStatus('');
+                      setFromDate('');
+                      setToDate('');
+                      setSalesPage(1);
+                    }}
+                  >
+                    Hapus semua filter
+                  </button>
+                ) : (
+                  canRecordSales && (
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-compact"
+                      style={{ marginTop: 10 }}
+                      onClick={openCreateSaleModal}
+                    >
+                      Catat penjualan
+                    </button>
+                  )
+                )}
+              </div>
+            ) : (
+              <>
+                <div className="territory-desktop-table">
+                  <div
+                    className="table-wrap"
+                    tabIndex={0}
+                    role="region"
+                    aria-label="Daftar transaksi penjualan lintas kebun"
+                  >
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th scope="col">Tanggal</th>
+                          <th scope="col">Kebun</th>
+                          <th scope="col">Pembeli / Referensi</th>
+                          <th scope="col">Rincian Item</th>
+                          <th scope="col">Total Penjualan</th>
+                          <th scope="col">Status</th>
+                          {showSaleActionsCol && <th scope="col">Aksi</th>}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {sales.map((sale) => {
+                          const statusMeta = getSaleStatusMeta(sale.status);
+                          const canConfirmThis = canRecordSales && sale.status === 'draft';
+                          const canVoidThis = canManageSales && sale.status !== 'void';
+                          return (
+                            <tr key={sale.id}>
+                              <td>{formatDateId(sale.sale_date)}</td>
+                              <td>
+                                <strong>{sale.garden?.name ?? '—'}</strong>
+                              </td>
+                              <td>
+                                <strong>{sale.buyer_name || 'Penjualan langsung'}</strong>
+                                {sale.reference_no && (
+                                  <div className="text-sm text-secondary">{sale.reference_no}</div>
+                                )}
+                                {sale.notes && (
+                                  <div className="text-sm text-secondary">{sale.notes}</div>
+                                )}
+                              </td>
+                              <td>
+                                {(sale.items ?? []).length === 0 ? (
+                                  <span className="text-secondary">—</span>
+                                ) : (
+                                  (sale.items ?? []).map((it) => (
+                                    <div key={it.id} className="text-sm">
+                                      {it.tree?.tree_name ||
+                                        it.tree?.tree_identity_number ||
+                                        it.tree?.tree_code ||
+                                        'Pohon'}
+                                      {it.harvest_detail?.fruit_grade
+                                        ? ` (${it.harvest_detail.fruit_grade})`
+                                        : ''}
+                                      :{' '}
+                                      <strong className="tabular-nums">
+                                        {it.unit === 'buah'
+                                          ? formatNumberId(Number(it.quantity_sold))
+                                          : formatDecimalId(Number(it.quantity_sold))}{' '}
+                                        {it.unit}
+                                      </strong>{' '}
+                                      ×{' '}
+                                      <span className="tabular-nums">
+                                        Rp{formatNumberId(Math.round(Number(it.unit_price_idr)))}
+                                      </span>
+                                    </div>
+                                  ))
+                                )}
+                              </td>
+                              <td>
+                                <strong className="tabular-nums">
+                                  Rp{formatNumberId(Math.round(Number(sale.total_gross_idr)))}
+                                </strong>
+                              </td>
+                              <td>
+                                <span className={statusMeta.badgeClass}>
+                                  <span aria-hidden="true">{statusMeta.icon}</span>
+                                  <span>{statusMeta.label}</span>
+                                </span>
+                              </td>
+                              {showSaleActionsCol && (
+                                <td>
+                                  <div className="table-actions">
+                                    {canConfirmThis && (
+                                      <button
+                                        type="button"
+                                        className="btn btn-primary btn-compact"
+                                        onClick={() => {
+                                          setSaleActionError(null);
+                                          setConfirmingSale(sale);
+                                        }}
+                                      >
+                                        Konfirmasi
+                                      </button>
+                                    )}
+                                    {canVoidThis && (
+                                      <button
+                                        type="button"
+                                        className="btn btn-secondary btn-compact"
+                                        onClick={() => {
+                                          setSaleActionError(null);
+                                          setVoidingSale(sale);
+                                        }}
+                                      >
+                                        Batalkan
+                                      </button>
+                                    )}
+                                    {!canConfirmThis && !canVoidThis && (
+                                      <span className="text-sm text-secondary">—</span>
+                                    )}
+                                  </div>
+                                </td>
+                              )}
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                <div
+                  className="territory-mobile-list"
+                  aria-label="Daftar transaksi penjualan lintas kebun"
+                >
+                  {sales.map((sale) => {
+                    const statusMeta = getSaleStatusMeta(sale.status);
+                    const canConfirmThis = canRecordSales && sale.status === 'draft';
+                    const canVoidThis = canManageSales && sale.status !== 'void';
+                    return (
+                      <article key={sale.id} className="garden-mobile-card">
+                        <div className="garden-mobile-head">
+                          <div>
+                            <h3 className="garden-mobile-title">
+                              {sale.garden?.name ?? 'Kebun tidak diketahui'}
+                            </h3>
+                            <p className="text-sm text-secondary" style={{ margin: 0 }}>
+                              {formatDateId(sale.sale_date)} •{' '}
+                              {sale.buyer_name || 'Penjualan langsung'}
+                              {sale.reference_no ? ` (${sale.reference_no})` : ''}
+                            </p>
+                          </div>
+                          <span className={statusMeta.badgeClass}>
+                            <span aria-hidden="true">{statusMeta.icon}</span>
+                            <span>{statusMeta.label}</span>
+                          </span>
+                        </div>
+
+                        <div style={{ display: 'grid', gap: 4 }}>
+                          {(sale.items ?? []).map((it) => (
+                            <div key={it.id} className="text-sm">
+                              {it.tree?.tree_name ||
+                                it.tree?.tree_identity_number ||
+                                it.tree?.tree_code ||
+                                'Pohon'}
+                              {it.harvest_detail?.fruit_grade
+                                ? ` (${it.harvest_detail.fruit_grade})`
+                                : ''}
+                              :{' '}
+                              <strong className="tabular-nums">
+                                {it.unit === 'buah'
+                                  ? formatNumberId(Number(it.quantity_sold))
+                                  : formatDecimalId(Number(it.quantity_sold))}{' '}
+                                {it.unit}
+                              </strong>{' '}
+                              ×{' '}
+                              <span className="tabular-nums">
+                                Rp{formatNumberId(Math.round(Number(it.unit_price_idr)))}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+
+                        <div
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            paddingTop: 8,
+                            borderTop: '1px solid var(--divider)',
+                          }}
+                        >
+                          <span className="text-sm text-secondary">Total penjualan</span>
+                          <strong className="tabular-nums">
+                            Rp{formatNumberId(Math.round(Number(sale.total_gross_idr)))}
+                          </strong>
+                        </div>
+
+                        {(canConfirmThis || canVoidThis) && (
+                          <div className="garden-mobile-actions">
+                            {canConfirmThis && (
+                              <button
+                                type="button"
+                                className="btn btn-primary btn-compact"
+                                onClick={() => {
+                                  setSaleActionError(null);
+                                  setConfirmingSale(sale);
+                                }}
+                              >
+                                Konfirmasi
+                              </button>
+                            )}
+                            {canVoidThis && (
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-compact"
+                                onClick={() => {
+                                  setSaleActionError(null);
+                                  setVoidingSale(sale);
+                                }}
+                              >
+                                Batalkan
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </article>
+                    );
+                  })}
+                </div>
+
+                {salesPagination && salesPagination.last_page > 1 && (
+                  <div className="pagination-bar" aria-label="Navigasi halaman penjualan">
+                    <span className="text-sm text-secondary">
+                      Halaman {formatNumberId(salesPagination.current_page)} dari{' '}
+                      {formatNumberId(salesPagination.last_page)} (
+                      {formatNumberId(salesPagination.total)} transaksi)
+                    </span>
+                    <div className="table-actions">
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-compact"
+                        disabled={salesPagination.current_page <= 1}
+                        onClick={() => setSalesPage((p) => Math.max(1, p - 1))}
+                      >
+                        Sebelumnya
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-compact"
+                        disabled={salesPagination.current_page >= salesPagination.last_page}
+                        onClick={() =>
+                          setSalesPage((p) =>
+                            Math.min(salesPagination.last_page, p + 1),
+                          )
+                        }
+                      >
+                        Berikutnya
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
           </div>
         ) : (
           <div style={{ marginTop: 20, display: 'grid', gap: 18 }}>
@@ -1614,6 +2477,471 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
             </button>
           </div>
         </form>
+      </ModalDialog>
+
+      {/* Modal Catat Penjualan Lintas Kebun */}
+      <ModalDialog
+        open={showSaleModal}
+        titleId="hsl-create-title"
+        onClose={() => setShowSaleModal(false)}
+        busy={savingSale}
+        wide
+      >
+        <h2 id="hsl-create-title" className="panel-heading">
+          Catat Penjualan Hasil Panen
+        </h2>
+        <p className="panel-sub">
+          Pilih kebun terlebih dahulu, lalu pilih catatan hasil panen yang tersedia pada kebun
+          tersebut. Hanya transaksi berstatus Terkonfirmasi yang masuk ke Revenue bruto.
+        </p>
+        {saleFormError && (
+          <div className="alert-box alert-box--error" role="alert">
+            <span className="alert-icon" aria-hidden="true">!</span>
+            <span>{saleFormError}</span>
+          </div>
+        )}
+        <form onSubmit={handleCreateSale} className="auth-form">
+          <div className="form-grid-2">
+            <div className="field">
+              <label htmlFor="hsl-garden" className="field-label">
+                Kebun
+              </label>
+              <select
+                id="hsl-garden"
+                className="field-input"
+                required
+                value={saleGardenId}
+                disabled={savingSale}
+                onChange={(e) => {
+                  setSaleGardenId(e.target.value);
+                  setSaleItems([{ ...EMPTY_SALE_ITEM }]);
+                  setSaleFormError(null);
+                }}
+              >
+                <option value="">Pilih kebun…</option>
+                {gardens.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="field">
+              <label htmlFor="hsl-date" className="field-label">
+                Tanggal Penjualan
+              </label>
+              <input
+                id="hsl-date"
+                type="date"
+                required
+                className="field-input"
+                value={saleDate}
+                disabled={savingSale}
+                onChange={(e) => setSaleDate(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="form-grid-2">
+            <div className="field">
+              <label htmlFor="hsl-status" className="field-label">
+                Status Transaksi
+              </label>
+              <select
+                id="hsl-status"
+                className="field-input"
+                value={saleStatus}
+                disabled={savingSale}
+                onChange={(e) => setSaleStatus(e.target.value as 'confirmed' | 'draft')}
+              >
+                <option value="confirmed">Terkonfirmasi (masuk ke Revenue bruto)</option>
+                <option value="draft">Draft (belum masuk ke Revenue bruto)</option>
+              </select>
+            </div>
+
+            <div className="field">
+              <label htmlFor="hsl-buyer" className="field-label">
+                Pembeli (Opsional)
+              </label>
+              <input
+                id="hsl-buyer"
+                type="text"
+                className="field-input"
+                value={saleBuyer}
+                disabled={savingSale}
+                onChange={(e) => setSaleBuyer(e.target.value)}
+                placeholder="Contoh: Pengepul Pasar"
+              />
+            </div>
+          </div>
+
+          <div className="form-grid-2">
+            <div className="field">
+              <label htmlFor="hsl-ref" className="field-label">
+                Nomor Referensi (Opsional)
+              </label>
+              <input
+                id="hsl-ref"
+                type="text"
+                className="field-input"
+                value={saleRef}
+                disabled={savingSale}
+                onChange={(e) => setSaleRef(e.target.value)}
+                placeholder="Contoh: INV-2026-001"
+              />
+            </div>
+
+            <div className="field">
+              <label htmlFor="hsl-notes" className="field-label">
+                Catatan (Opsional)
+              </label>
+              <input
+                id="hsl-notes"
+                type="text"
+                className="field-input"
+                value={saleNotes}
+                disabled={savingSale}
+                onChange={(e) => setSaleNotes(e.target.value)}
+              />
+            </div>
+          </div>
+
+          {saleGardenId && loadingSaleRecords && (
+            <p className="text-sm text-secondary" role="status" style={{ margin: 0 }}>
+              Memuat daftar hasil panen untuk kebun terpilih…
+            </p>
+          )}
+          {saleGardenId && saleRecordsError && (
+            <div className="alert-box alert-box--error" role="alert">
+              <span className="alert-icon" aria-hidden="true">!</span>
+              <span>{saleRecordsError}</span>
+            </div>
+          )}
+          {saleGardenId && !loadingSaleRecords && !saleRecordsError && saleGardenRecords.length === 0 && (
+            <div className="alert-box alert-box--info" role="status">
+              <span>
+                Belum ada catatan hasil panen pada kebun ini. Catat hasil panen terlebih dahulu
+                sebelum membuat transaksi penjualan.
+              </span>
+            </div>
+          )}
+
+          <div style={{ display: 'grid', gap: 10 }}>
+            {saleItems.map((row, idx) => {
+              const selectedRec = saleGardenRecords.find((r) => r.id === row.harvest_record_id);
+              const details = selectedRec?.details ?? [];
+              const recSelectId = `hsl-rec-${idx}`;
+              const gradeSelectId = `hsl-grade-${idx}`;
+              const unitSelectId = `hsl-unit-${idx}`;
+              const qtyInputId = `hsl-qty-${idx}`;
+              const priceInputId = `hsl-price-${idx}`;
+
+              return (
+                <div
+                  key={idx}
+                  className="card-raised"
+                  style={{ display: 'grid', gap: 10 }}
+                >
+                  <div className="form-grid-2">
+                    <div className="field">
+                      <label htmlFor={recSelectId} className="field-label">
+                        Hasil Panen Pohon
+                      </label>
+                      <select
+                        id={recSelectId}
+                        className="field-input"
+                        value={row.harvest_record_id}
+                        disabled={
+                          savingSale ||
+                          !saleGardenId ||
+                          loadingSaleRecords ||
+                          saleGardenRecords.length === 0
+                        }
+                        onChange={(e) => {
+                          const next = [...saleItems];
+                          next[idx] = {
+                            ...next[idx],
+                            harvest_record_id: e.target.value,
+                            harvest_detail_id: '',
+                          };
+                          setSaleItems(next);
+                        }}
+                      >
+                        <option value="">
+                          {!saleGardenId
+                            ? 'Pilih kebun terlebih dahulu…'
+                            : loadingSaleRecords
+                              ? 'Memuat catatan panen…'
+                              : 'Pilih catatan panen…'}
+                        </option>
+                        {saleGardenRecords.map((r) => (
+                          <option key={r.id} value={r.id}>
+                            {r.tree?.tree_name || r.tree?.tree_code || 'Pohon'}
+                            {r.session?.harvest_date ? ` (${formatDateId(r.session.harvest_date)})` : ''}{' '}
+                            — {formatDecimalId(r.total_weight_kg)} kg /{' '}
+                            {formatNumberId(r.fruit_count)} buah
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {details.length > 0 && (
+                      <div className="field">
+                        <label htmlFor={gradeSelectId} className="field-label">
+                          Grade (Opsional)
+                        </label>
+                        <select
+                          id={gradeSelectId}
+                          className="field-input"
+                          value={row.harvest_detail_id}
+                          disabled={savingSale}
+                          onChange={(e) => {
+                            const next = [...saleItems];
+                            next[idx] = { ...next[idx], harvest_detail_id: e.target.value };
+                            setSaleItems(next);
+                          }}
+                        >
+                          <option value="">Semua grade catatan ini</option>
+                          {details.map((d) => (
+                            <option key={d.id} value={d.id}>
+                              {d.fruit_grade} ({formatDecimalId(d.weight_kg)} kg /{' '}
+                              {formatNumberId(d.fruit_count)} buah)
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="form-grid-3">
+                    <div className="field">
+                      <label htmlFor={unitSelectId} className="field-label">
+                        Satuan
+                      </label>
+                      <select
+                        id={unitSelectId}
+                        className="field-input"
+                        value={row.unit}
+                        disabled={savingSale}
+                        onChange={(e) => {
+                          const next = [...saleItems];
+                          next[idx] = { ...next[idx], unit: e.target.value as 'kg' | 'buah' };
+                          setSaleItems(next);
+                        }}
+                      >
+                        <option value="kg">kg</option>
+                        <option value="buah">buah</option>
+                      </select>
+                    </div>
+
+                    <div className="field">
+                      <label htmlFor={qtyInputId} className="field-label">
+                        Kuantitas Terjual
+                      </label>
+                      <input
+                        id={qtyInputId}
+                        type="number"
+                        min={row.unit === 'buah' ? '1' : '0.001'}
+                        step={row.unit === 'buah' ? '1' : 'any'}
+                        className="field-input"
+                        value={row.quantity_sold}
+                        disabled={savingSale}
+                        onChange={(e) => {
+                          const next = [...saleItems];
+                          next[idx] = { ...next[idx], quantity_sold: e.target.value };
+                          setSaleItems(next);
+                        }}
+                        placeholder={row.unit === 'buah' ? 'Contoh: 5' : 'Contoh: 12.5'}
+                      />
+                    </div>
+
+                    <div className="field">
+                      <label htmlFor={priceInputId} className="field-label">
+                        Harga Satuan (Rp)
+                      </label>
+                      <input
+                        id={priceInputId}
+                        type="number"
+                        min="0"
+                        step="1"
+                        className="field-input"
+                        value={row.unit_price_idr}
+                        disabled={savingSale}
+                        onChange={(e) => {
+                          const next = [...saleItems];
+                          next[idx] = { ...next[idx], unit_price_idr: e.target.value };
+                          setSaleItems(next);
+                        }}
+                        placeholder="Contoh: 120000"
+                      />
+                    </div>
+                  </div>
+
+                  {saleItems.length > 1 && (
+                    <div>
+                      <button
+                        type="button"
+                        className="text-link-btn"
+                        disabled={savingSale}
+                        onClick={() =>
+                          setSaleItems((prev) => prev.filter((_, i) => i !== idx))
+                        }
+                      >
+                        Hapus baris item
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: 8,
+              }}
+            >
+              <button
+                type="button"
+                className="btn btn-secondary btn-compact"
+                disabled={savingSale || !saleGardenId}
+                onClick={() => setSaleItems((prev) => [...prev, { ...EMPTY_SALE_ITEM }])}
+              >
+                + Tambah baris item
+              </button>
+              <span className="text-sm text-secondary">
+                Pratinjau total input:{' '}
+                <strong className="tabular-nums">
+                  Rp{formatNumberId(Math.round(saleDraftEstimatedGrossIdr))}
+                </strong>
+              </span>
+            </div>
+          </div>
+
+          <div className="modal-actions">
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={savingSale}
+              onClick={() => setShowSaleModal(false)}
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={savingSale || !saleGardenId || saleGardenRecords.length === 0}
+            >
+              {savingSale
+                ? 'Menyimpan…'
+                : saleStatus === 'confirmed'
+                  ? 'Simpan & Konfirmasi'
+                  : 'Simpan sebagai Draft'}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
+
+      {/* Modal Konfirmasi Transaksi Draft */}
+      <ModalDialog
+        open={confirmingSale !== null}
+        titleId="hsl-confirm-title"
+        onClose={() => setConfirmingSale(null)}
+        busy={saleActionBusy}
+      >
+        <h2 id="hsl-confirm-title" className="panel-heading">
+          Konfirmasi Transaksi Penjualan
+        </h2>
+        <p className="text-body text-secondary">
+          Transaksi pada <strong>{confirmingSale?.garden?.name ?? 'kebun ini'}</strong> tanggal{' '}
+          <strong>
+            {confirmingSale ? formatDateId(confirmingSale.sale_date) : '—'}
+          </strong>{' '}
+          senilai{' '}
+          <strong className="tabular-nums">
+            {confirmingSale
+              ? `Rp${formatNumberId(Math.round(Number(confirmingSale.total_gross_idr)))}`
+              : '—'}
+          </strong>{' '}
+          akan dikonfirmasi dan dihitung ke Revenue bruto. Server akan memvalidasi sisa kuantitas
+          hasil panen sebelum menyimpan.
+        </p>
+        {saleActionError && (
+          <div className="alert-box alert-box--error" role="alert">
+            <span className="alert-icon" aria-hidden="true">!</span>
+            <span>{saleActionError}</span>
+          </div>
+        )}
+        <div className="modal-actions">
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={saleActionBusy}
+            onClick={() => setConfirmingSale(null)}
+          >
+            Batal
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={saleActionBusy}
+            onClick={() => void handleConfirmSaleSubmit()}
+          >
+            {saleActionBusy ? 'Mengonfirmasi…' : 'Konfirmasi transaksi'}
+          </button>
+        </div>
+      </ModalDialog>
+
+      {/* Modal Batalkan Transaksi Penjualan */}
+      <ModalDialog
+        open={voidingSale !== null}
+        titleId="hsl-void-title"
+        onClose={() => setVoidingSale(null)}
+        busy={saleActionBusy}
+      >
+        <h2 id="hsl-void-title" className="panel-heading">
+          Batalkan Transaksi Penjualan?
+        </h2>
+        <p className="text-body text-secondary">
+          Transaksi pada <strong>{voidingSale?.garden?.name ?? 'kebun ini'}</strong> tanggal{' '}
+          <strong>{voidingSale ? formatDateId(voidingSale.sale_date) : '—'}</strong> senilai{' '}
+          <strong className="tabular-nums">
+            {voidingSale
+              ? `Rp${formatNumberId(Math.round(Number(voidingSale.total_gross_idr)))}`
+              : '—'}
+          </strong>{' '}
+          akan ditandai sebagai <strong>Dibatalkan (void)</strong> dan tidak lagi dihitung dalam
+          Revenue bruto.
+        </p>
+        {saleActionError && (
+          <div className="alert-box alert-box--error" role="alert">
+            <span className="alert-icon" aria-hidden="true">!</span>
+            <span>{saleActionError}</span>
+          </div>
+        )}
+        <div className="modal-actions">
+          <button
+            type="button"
+            className="btn btn-secondary"
+            autoFocus
+            disabled={saleActionBusy}
+            onClick={() => setVoidingSale(null)}
+          >
+            Batal
+          </button>
+          <button
+            type="button"
+            className="btn btn-danger"
+            disabled={saleActionBusy}
+            onClick={() => void handleVoidSaleSubmit()}
+          >
+            {saleActionBusy ? 'Membatalkan…' : 'Ya, batalkan transaksi'}
+          </button>
+        </div>
       </ModalDialog>
     </AdminLayout>
   );

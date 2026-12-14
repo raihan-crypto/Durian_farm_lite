@@ -11,6 +11,7 @@
 - **Kontrak offline sync**: [`OFFLINE_SYNC_CONTRACT.md`](../api/OFFLINE_SYNC_CONTRACT.md)
 - **Business rules usulan**: [`BUSINESS_RULES_PRODUCT_DRAFT.md`](./BUSINESS_RULES_PRODUCT_DRAFT.md)
 - **Target ID dan kode wilayah**: [`ID_AND_TERRITORY_CODE_SPEC.md`](../design/ID_AND_TERRITORY_CODE_SPEC.md)
+- **Alur sesi panen, penjualan, Revenue bruto, dan UX ruang kerja Panen**: [`HARVEST_SESSION_AND_REVENUE_SPEC.md`](../design/HARVEST_SESSION_AND_REVENUE_SPEC.md)
 
 > Dokumen ini mengubah inventaris fungsi menjadi kebutuhan produk yang tidak bergantung pada Laravel, Filament, Flutter, atau vendor tertentu. Inventaris tersebut menjadi input kebutuhan, bukan bukti audit bahwa setiap butir identik dengan perilaku kode saat ini. Perilaku yang belum ditetapkan ditandai sebagai hal yang perlu dikonfirmasi.
 
@@ -125,6 +126,10 @@ Hanya dua role tersebut yang dapat dimiliki akun aplikasi. Pemilik kebun adalah 
 - Catatan hasil panen terhubung ke sesi, kebun, dan pohon yang konsisten. Data minimal meliputi jumlah buah dan berat total; grade bersifat opsional bila diaktifkan.
 - Rincian per grade divalidasi terhadap total buah dan berat pada record panen.
 - Duplikasi catatan untuk pohon/sesi yang sama dicegah oleh validasi bisnis.
+- Pengguna dengan izin penjualan dapat mencatat transaksi aktual dari hasil panen. Setiap item menyimpan kuantitas dan satuan `kg` atau `buah` secara terpisah serta harga satuan Rupiah; sistem tidak mengonversi satuan.
+- **Revenue bruto** hanya menjumlahkan transaksi berstatus `confirmed`. Draft dan transaksi yang dibatalkan tidak dihitung; angka tidak boleh diestimasi dari berat panen.
+- Ruang kerja `/harvest` menyediakan bagian **Penjualan & Revenue** lintas kebun sesuai scope akses pengguna, dengan ringkasan, daftar transaksi, filter kebun/tanggal/status, dan alur pencatatan yang konsisten dengan Dashboard Kebun. Transaksi yang sama harus tampak pada kedua konteks setelah diperbarui.
+- Detail kolom tabel, interaksi form, status transaksi, validasi, permission, dan state UI mengacu pada [`HARVEST_SESSION_AND_REVENUE_SPEC.md`](../design/HARVEST_SESSION_AND_REVENUE_SPEC.md). UI tidak menggantikan otorisasi atau scoping API.
 - Laporan menyediakan ringkasan hasil dan perbandingan periode menurut dimensi yang tersedia (pohon, kebun, blok, desa, varietas, musim, sesi).
 - Ekspor CSV mengikuti filter dan cakupan izin; nilai diekspor disanitasi untuk mencegah formula injection.
 - Untuk UI Petani web, Dashboard Petani merangkum jumlah kebun, luas total, jumlah pohon, panen, dan revenue dalam scope akun. Panen dapat dipilih tampil dalam kg atau butir karena keduanya dicatat terpisah. Revenue berformat Rupiah dan bila sumber belum tersedia ditampilkan **Belum tersedia**, bukan Rp0.

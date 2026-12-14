@@ -853,6 +853,17 @@ export function PetaniGardenDashboard({
     }
   }
 
+  async function handleConfirmSale(saleId: string) {
+    setSalesError(null);
+    try {
+      await apiClient.confirmHarvestSale(saleId);
+      setFeedback('Transaksi penjualan berhasil dikonfirmasi dan masuk ke Revenue bruto.');
+      void loadHarvest();
+    } catch (err) {
+      setSalesError(err instanceof ApiError ? err.message : 'Gagal mengonfirmasi transaksi penjualan.');
+    }
+  }
+
   async function handleVoidSale(saleId: string) {
     setSalesError(null);
     try {
@@ -1926,7 +1937,7 @@ export function PetaniGardenDashboard({
                             <th>Rincian Item</th>
                             <th>Revenue bruto</th>
                             <th>Status</th>
-                            {canManageSales && <th>Aksi</th>}
+                            {(canRecordSales || canManageSales) && <th>Aksi</th>}
                           </tr>
                         </thead>
                         <tbody>
@@ -1964,7 +1975,7 @@ export function PetaniGardenDashboard({
                                       ? 'status-badge status-badge--success'
                                       : sale.status === 'void'
                                         ? 'status-badge status-badge--error'
-                                        : 'status-badge'
+                                        : 'status-badge status-badge--warning'
                                   }
                                 >
                                   <span>
@@ -1976,17 +1987,28 @@ export function PetaniGardenDashboard({
                                   </span>
                                 </span>
                               </td>
-                              {canManageSales && (
+                              {(canRecordSales || canManageSales) && (
                                 <td>
-                                  {sale.status !== 'void' && (
-                                    <button
-                                      type="button"
-                                      className="btn btn-secondary btn-compact"
-                                      onClick={() => void handleVoidSale(sale.id)}
-                                    >
-                                      Batalkan
-                                    </button>
-                                  )}
+                                  <div className="table-actions">
+                                    {canRecordSales && sale.status === 'draft' && (
+                                      <button
+                                        type="button"
+                                        className="btn btn-primary btn-compact"
+                                        onClick={() => void handleConfirmSale(sale.id)}
+                                      >
+                                        Konfirmasi
+                                      </button>
+                                    )}
+                                    {canManageSales && sale.status !== 'void' && (
+                                      <button
+                                        type="button"
+                                        className="btn btn-secondary btn-compact"
+                                        onClick={() => void handleVoidSale(sale.id)}
+                                      >
+                                        Batalkan
+                                      </button>
+                                    )}
+                                  </div>
                                 </td>
                               )}
                             </tr>

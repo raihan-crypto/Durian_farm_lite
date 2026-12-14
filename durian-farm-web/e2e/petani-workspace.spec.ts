@@ -536,4 +536,128 @@ test.describe('B. Workspace Petani (PET-01..PET-14 / WEB-PET-01..WEB-PET-24)', (
     });
     await expect(dashboardRevenueB).toContainText('Rp3.000.000');
   });
+
+  test('WEB-PTN-07: Cross-garden Penjualan & Revenue tab on /harvest supports filters, draft->confirm->void lifecycle, consistency, scope, and responsive layout', async ({
+    page,
+  }) => {
+    const fx = loadFixtures();
+    const runId = Date.now();
+    const buyerName = `Pembeli Global ${runId}`;
+    const refNo = `INV-GLB-${runId}`;
+
+    await loginViaApiToken(page, fx.users.petaniA.email, fx.password);
+    await page.goto('/harvest');
+
+    // Single tab strip with Penjualan & Revenue synchronized to heading & URL
+    await expect(page.getByRole('tablist')).toHaveCount(1);
+    await expect(page.locator('.tab-strip')).toHaveCount(1);
+    const salesTab = page.getByRole('tab', { name: /Penjualan & Revenue/i });
+    await salesTab.click();
+    await expect(page).toHaveURL(/\/harvest\/sessions\?section=sales$/);
+    await expect(salesTab).toHaveAttribute('aria-selected', 'true');
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Penjualan & Revenue' }),
+    ).toBeVisible();
+    await expectNoSeriousAxeViolations(page, 'Petani Harvest Sales Tab');
+
+    // Summary shows confirmed fixture (Rp1.500.000) and never leaks Petani B's secret garden
+    const summaryStrip = page.getByLabel('Ringkasan penjualan dan revenue bruto');
+    await expect(summaryStrip).toContainText('1 transaksi');
+    await expect(summaryStrip).toContainText('Rp1.500.000');
+    await expect(page.locator('.territory-desktop-table')).toContainText(fx.gardens.gardenA.name);
+    await expect(page.locator('.territory-desktop-table')).not.toContainText(
+      fx.gardens.gardenSecretB.name,
+    );
+
+    // Filter by status=draft -> Revenue bruto displays "Belum tersedia" (not Rp0), plus removable filter chip
+    await page.getByRole('button', { name: /^Filter/i }).click();
+    await page.locator('#hsf-sale-status').selectOption('draft');
+    await expect(summaryStrip).toContainText('0 transaksi');
+    await expect(summaryStrip).toContainText('Belum tersedia');
+    await expect(summaryStrip).not.toContainText('Rp0');
+    await expect(page.locator('.filter-chip', { hasText: /Status: Draft/i })).toBeVisible();
+    await page.getByRole('button', { name: /Hapus semua filter/i }).click();
+    await expect(summaryStrip).toContainText('Rp1.500.000');
+
+    // Open Catat penjualan modal: with 2 gardens in Petani A scope and no garden filter, garden is NOT auto-assumed
+    await page.getByRole('button', { name: /Catat penjualan/i }).click();
+    const createDialog = page.getByRole('dialog');
+    await expect(createDialog).toBeVisible();
+    await expect(createDialog.locator('#hsl-garden')).toHaveValue('');
+
+    // Select Kebun A -> dynamically loads Kebun A harvest records -> record a Draft sale of 5 kg × Rp60.000 = Rp300.000
+    await createDialog.locator('#hsl-garden').selectOption(fx.gardens.gardenA.id);
+    const recSelect = createDialog.locator('#hsl-rec-0');
+    await expect(recSelect).toBeEnabled({ timeout: 10_000 });
+    await expect(recSelect.locator('option')).not.toHaveCount(1);
+    const firstRecValue = await recSelect.locator('option').nth(1).getAttribute('value');
+    expect(firstRecValue).toBeTruthy();
+    await recSelect.selectOption(firstRecValue!);
+    await createDialog.locator('#hsl-status').selectOption('draft');
+    await createDialog.locator('#hsl-buyer').fill(buyerName);
+    await createDialog.locator('#hsl-ref').fill(refNo);
+    await createDialog.locator('#hsl-unit-0').selectOption('kg');
+    await createDialog.locator('#hsl-qty-0').fill('5');
+    await createDialog.locator('#hsl-price-0').fill('60000');
+    await expect(createDialog).toContainText('Rp300.000');
+    await createDialog.getByRole('button', { name: /Simpan sebagai Draft/i }).click();
+    await expect(createDialog).toBeHidden({ timeout: 10_000 });
+
+    // Draft row is visible, but gross revenue remains Rp1.500.000 (draft excluded)
+    const desktopTable = page.locator('.territory-desktop-table');
+    const createdRow = desktopTable.locator('tbody tr', { hasText: buyerName });
+    await expect(createdRow).toBeVisible({ timeout: 10_000 });
+    await expect(createdRow).toContainText(refNo);
+    await expect(createdRow).toContainText('Draft');
+    await expect(createdRow).toContainText('Rp300.000');
+    await expect(summaryStrip).toContainText('1 transaksi');
+    await expect(summaryStrip).toContainText('Rp1.500.000');
+
+    // Confirm draft sale via modal -> becomes Terkonfirmasi and increases gross revenue to Rp1.800.000
+    await createdRow.getByRole('button', { name: /^Konfirmasi$/i }).click();
+    const confirmDialog = page.getByRole('dialog');
+    await expect(confirmDialog).toBeVisible();
+    await confirmDialog.getByRole('button', { name: /Konfirmasi transaksi/i }).click();
+    await expect(confirmDialog).toBeHidden({ timeout: 10_000 });
+    await expect(createdRow).toContainText('Terkonfirmasi');
+    await expect(summaryStrip).toContainText('2 transaksi');
+    await expect(summaryStrip).toContainText('Rp1.800.000');
+
+    // Consistency check on Dashboard Petani & Dashboard Kebun A
+    await page.goto('/dashboard');
+    const dashboardRevenue = page.locator('article.petani-summary-card', {
+      hasText: 'Revenue bruto',
+    });
+    await expect(dashboardRevenue).toContainText('Rp1.800.000');
+
+    await page.goto(`/gardens/${fx.gardens.gardenA.id}`);
+    const gardenARevenue = page.locator('article.petani-summary-card', {
+      hasText: 'Revenue bruto',
+    });
+    await expect(gardenARevenue).toContainText('Rp1.800.000');
+
+    // Return to /harvest?section=sales and void the test sale -> returns to Rp1.500.000
+    await page.goto('/harvest/sessions?section=sales');
+    const rowToVoid = desktopTable.locator('tbody tr', { hasText: buyerName });
+    await expect(rowToVoid).toBeVisible();
+    await rowToVoid.getByRole('button', { name: /^Batalkan$/i }).click();
+    const voidDialog = page.getByRole('dialog');
+    await expect(voidDialog).toBeVisible();
+    await voidDialog.getByRole('button', { name: /Ya, batalkan transaksi/i }).click();
+    await expect(voidDialog).toBeHidden({ timeout: 10_000 });
+    await expect(rowToVoid).toContainText('Dibatalkan');
+    await expect(summaryStrip).toContainText('1 transaksi');
+    await expect(summaryStrip).toContainText('Rp1.500.000');
+
+    // Mobile narrow-screen responsiveness check (390x844)
+    await page.setViewportSize({ width: 390, height: 844 });
+    const mobileList = page.locator('.territory-mobile-list');
+    await expect(mobileList).toBeVisible();
+    await expect(mobileList).toContainText(fx.gardens.gardenA.name);
+    await expect(mobileList).toContainText('Rp1.500.000');
+    const hasOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 2,
+    );
+    expect(hasOverflow).toBeFalsy();
+  });
 });

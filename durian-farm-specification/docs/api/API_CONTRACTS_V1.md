@@ -82,6 +82,7 @@
 - `GET|POST /api/v1/harvest-seasons`, `GET|PUT|DELETE /api/v1/harvest-seasons/{id}` — `HarvestSeasonController` (`harvest.view` / `harvest.manage`)
 - `GET|POST /api/v1/harvest-sessions`, `GET|PUT|DELETE /api/v1/harvest-sessions/{id}` — `HarvestSessionController` (`harvest.view` / `harvest.manage,harvest.record` / `harvest.manage`)
 - `GET|POST /api/v1/harvest-records`, `GET|PUT /api/v1/harvest-records/{id}` — `HarvestRecordController` (`harvest.view` / `harvest.record` / `harvest.manage,harvest.record`)
+- `GET|POST /api/v1/harvest-sales` — daftar transaksi ter-scope dan pencatatan penjualan (`sales.view` / `sales.record`); `POST /api/v1/harvest-sales/{id}/confirm` (`sales.record`); `POST /api/v1/harvest-sales/{id}/void` (`sales.manage`). API ini menjadi sumber transaksi dan ringkasan Revenue bruto untuk tampilan penjualan per kebun maupun lintas kebun.
 - `GET /api/v1/reports/harvest/summary`, `GET /api/v1/reports/harvest/comparison`, `GET /api/v1/reports/harvest/export` — `HarvestReportController` (`reports.view,harvest.view` / `reports.export`)
 - `GET /api/v1/sync/bootstrap`, `GET /api/v1/sync/changes`, `POST /api/v1/sync/pull`, `POST /api/v1/sync/push`, `GET /api/v1/sync/logs` — `SyncController` (`sync.access`, `throttle:sync-batch`, `idempotent`, `audit.view`)
 - `GET /api/v1/dashboard/summary` — `DashboardController` *(tanpa `permission:` middleware; di-scope `TerritoryScopeService`)*

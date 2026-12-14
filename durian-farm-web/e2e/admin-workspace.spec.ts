@@ -457,14 +457,26 @@ test.describe('C. Workspace Super Admin (ADM-01..ADM-15 / WEB-ADM-01..WEB-ADM-12
     await expect(page.getByRole('tablist')).toHaveCount(1);
     await expect(page.locator('.tab-strip')).toHaveCount(1);
     const sessionsTab = page.getByRole('tab', { name: /Sesi & Hasil Panen/i });
+    const salesTab = page.getByRole('tab', { name: /Penjualan & Revenue/i });
     const reportsTab = page.getByRole('tab', { name: /Laporan & Ekspor/i });
     const seasonsTab = page.getByRole('tab', { name: /Musim Panen/i });
     await expect(sessionsTab).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByRole('heading', { level: 1, name: 'Sesi & Hasil Panen' })).toBeVisible();
     await expectNoSeriousAxeViolations(page, 'Admin Harvest Sessions Tab');
 
-    // Keyboard arrow navigation inside tablist
+    // Keyboard arrow navigation inside tablist across all four consolidated tabs
     await sessionsTab.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(salesTab).toBeFocused();
+    await salesTab.click();
+    await expect(page).toHaveURL(/\/harvest\/sessions\?section=sales$/);
+    await expect(page.getByRole('tablist')).toHaveCount(1);
+    await expect(page.locator('.tab-strip')).toHaveCount(1);
+    await expect(salesTab).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('heading', { level: 1, name: 'Penjualan & Revenue' })).toBeVisible();
+    await expectNoSeriousAxeViolations(page, 'Admin Harvest Sales Tab');
+
+    await salesTab.focus();
     await page.keyboard.press('ArrowRight');
     await expect(reportsTab).toBeFocused();
     await reportsTab.click();

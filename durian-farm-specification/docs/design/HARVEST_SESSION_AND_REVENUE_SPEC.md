@@ -3,7 +3,8 @@
 - **Status:** DRAFT — rancangan untuk ditinjau; belum menjadi kontrak implementasi final
 - **Tanggal audit kode:** 11 Desember 2026
 - **Pembaruan UX:** 14 Desember 2026 — navigasi tab Panen tidak boleh terduplikasi
-- **Cakupan:** alur pembuatan sesi panen pada konteks kebun dan sumber data revenue Petani
+- **Pembaruan UX:** 14 Desember 2026 — kebutuhan daftar Penjualan & Revenue lintas kebun pada ruang kerja Panen
+- **Cakupan:** alur sesi panen pada konteks kebun, penjualan aktual, dan pengalaman Penjualan & Revenue pada ruang kerja Panen global
 - **Batas dokumen:** spesifikasi ini tidak mengubah atau menyatakan kode aplikasi/database telah diimplementasikan
 
 ## 1. Tujuan
@@ -12,7 +13,7 @@ Menyederhanakan pembuatan sesi panen untuk Admin dan Petani, terutama saat pengg
 
 ## 2. Acuan dan Kondisi Implementasi yang Diaudit
 
-Dokumen ini melengkapi kebutuhan panen pada [`PRD_SISTEM_DURIAN_FARM.md`](../business/PRD_SISTEM_DURIAN_FARM.md), kebutuhan dashboard pada [`PRD_WEB_SIDEBAR_DASHBOARD_REDESIGN.md`](../business/PRD_WEB_SIDEBAR_DASHBOARD_REDESIGN.md), kontrak API pada `durian-farm-api/docs/API_SPECIFICATION.md`, serta rancangan tabel pada `durian-farm-api/docs/DATABASE.md`.
+Dokumen ini melengkapi kebutuhan panen pada [`PRD_SISTEM_DURIAN_FARM.md`](../business/PRD_SISTEM_DURIAN_FARM.md), kebutuhan dashboard pada [`PRD_WEB_SIDEBAR_DASHBOARD_REDESIGN.md`](../business/PRD_WEB_SIDEBAR_DASHBOARD_REDESIGN.md), kontrak API pada [`API_CONTRACTS_V1.md`](../api/API_CONTRACTS_V1.md) dan `durian-farm-api/docs/API_SPECIFICATION.md`, serta rancangan tabel pada `durian-farm-api/docs/DATABASE.md`.
 
 Temuan kode yang relevan:
 
@@ -21,7 +22,8 @@ Temuan kode yang relevan:
 - Pada dashboard kebun Petani, musim aktif yang tersedia ditampilkan sebagai dropdown; bila belum ada musim, UI mencoba membuat musim baru sebelum menyimpan sesi.
 - Pada halaman Panen Admin, modal sesi meminta pilihan musim dari daftar. Bila belum tersedia musim, pengguna harus pergi ke halaman Musim Panen dahulu.
 - Hasil panen menyimpan `session_id`, `garden_id`, dan `tree_id`. API mengambil kebun dari sesi dan menolak pohon yang berada di kebun berbeda. Database juga memiliki composite foreign key untuk menjaga relasi tersebut.
-- Kartu revenue pada dashboard Petani saat ini menerima `null` dan menampilkan **Belum tersedia**. Audit pencarian kode tidak menemukan tabel/model/API transaksi penjualan yang menjadi sumber revenue.
+- Implementasi web menyediakan pencatatan dan daftar transaksi penjualan pada konteks Dashboard Kebun Petani. Backend menyediakan API daftar dan pencatatan transaksi, konfirmasi, serta pembatalan dengan permission penjualan. Rincian daftar agregat lintas kebun pada ruang kerja `/harvest` adalah kebutuhan UI baru dalam dokumen ini.
+- Revenue bruto pada UI diturunkan dari ringkasan transaksi terkonfirmasi; verifikasi nilai dan cakupan tetap harus menggunakan respons API runtime, bukan estimasi dari berat panen.
 
 Temuan ini menggambarkan source code yang diaudit, bukan jaminan bahwa server lokal atau database pengguna sedang menjalankan versi yang sama.
 
@@ -56,6 +58,21 @@ Karena tidak ada satu kebun yang menjadi konteks, Admin memilih kebun terlebih d
 - Pilihan musim eksplisit tetap dapat disediakan untuk Admin/pengelola pada mode pencatatan historis, bukan dipaksakan kepada Petani pada alur normal.
 - Ruang kerja Panen gabungan memiliki satu baris tab untuk **Sesi & Hasil Panen**, **Laporan & Ekspor**, dan **Musim Panen**. Jangan merender kumpulan tab yang sama lagi di dalam konten section aktif.
 - Screenshot rujukan 14 Desember 2026 memperlihatkan tab Panen muncul dua kali pada satu layar. Saat perbaikan UI, pertahankan satu lokasi navigasi yang konsisten; pastikan tab aktif, judul section, isi, dan route tetap sinkron. Perbaikan duplikasi ini tidak mengubah fungsi masing-masing tab atau kontrak API.
+
+### 3.4 Penjualan & Revenue pada ruang kerja Panen global
+
+Ruang kerja `/harvest` menyediakan satu tab **Penjualan & Revenue** untuk menelusuri transaksi pada seluruh kebun yang boleh diakses pengguna. Tab ini melengkapi tampilan penjualan yang sudah tersedia di Dashboard Kebun; kedua konteks membaca dan mengubah sumber transaksi yang sama.
+
+- Letakkan tab pada baris navigasi Panen yang sama dengan **Sesi & Hasil Panen**, **Laporan & Ekspor**, dan **Musim Panen**. Render navigasi hanya sekali dan sinkronkan tab aktif, judul, route, serta konten.
+- Tampilkan ringkasan jumlah transaksi terkonfirmasi dan **Revenue bruto** untuk cakupan filter aktif. Hanya status `confirmed` berkontribusi ke Revenue bruto; `draft` dan `void` tidak dihitung. Jika nilai agregat tidak tersedia, tampilkan **Belum tersedia**, bukan Rp0.
+- Tampilkan daftar transaksi dengan tanggal penjualan, nama kebun, pembeli atau referensi, rincian item (pohon/grade bila tersedia, kuantitas dan satuan), nilai bruto, serta status transaksi.
+- Sediakan filter yang dapat dibuka sesuai kebutuhan: kebun, rentang tanggal penjualan, dan status. Tampilkan ringkasan filter aktif dan aksi untuk menghapus filter.
+- Pengguna dengan `sales.record` dapat memilih **Catat penjualan**. Form memilih kebun terlebih dahulu, kemudian hanya hasil panen yang tersedia pada kebun itu; setelah itu pengguna mengisi kuantitas, satuan (`kg` atau `buah`), harga satuan Rupiah, dan informasi transaksi yang didukung API. Gunakan aturan, validasi sisa kuantitas, dan proses konfirmasi yang sama dengan konteks Dashboard Kebun.
+- Setelah transaksi dibuat, dikonfirmasi, atau dibatalkan, muat ulang daftar dan ringkasan agar perubahan tampil konsisten pada ruang kerja global dan Dashboard Kebun terkait.
+- Aksi konfirmasi mengikuti permission yang diwajibkan API (`sales.record`); aksi pembatalan hanya untuk `sales.manage`. Jangan tampilkan atau mengandalkan kontrol UI sebagai pengganti otorisasi server.
+- Backend tetap menjadi sumber kebenaran untuk daftar, status, agregat, dan scoping. Jangan mengambil transaksi semua kebun lalu menyaringnya hanya di browser. Perubahan ini adalah perluasan UI atas API penjualan yang sudah tersedia; tidak mengusulkan endpoint atau tabel baru.
+- Halaman harus memiliki state memuat, kosong (termasuk belum ada transaksi), gagal memuat dengan aksi coba lagi, dan responsif untuk layar kecil. Tabel boleh beralih ke tampilan yang dapat digulir atau susunan ringkas tanpa menyembunyikan kebun, nilai, dan status.
+- Jika filter kebun sudah dipilih ketika berpindah dari bagian lain dalam ruang kerja Panen, pertahankan filter itu bila masih relevan; saat memulai pencatatan dari konteks global, jangan mengasumsikan satu kebun terpilih jika daftar memuat lebih dari satu.
 
 ## 4. Kontrak dan Validasi Sesi yang Dituju
 
@@ -104,9 +121,9 @@ Revenue adalah **nilai bruto penjualan yang sudah dikonfirmasi**, bukan nilai pe
 
 Dashboard Petani yang belum memiliki sumber transaksi nyata tetap menampilkan **Belum tersedia**, bukan Rp0 dan bukan hasil perkiraan. Setelah sumber transaksi tersedia, total revenue ditampilkan dalam Rupiah dan dibatasi ke kebun serta akun yang berwenang.
 
-### 6.2 Model data konseptual — usulan
+### 6.2 Model data penjualan yang digunakan
 
-Belum ada model penjualan pada implementasi yang ditemukan. Usulan awal adalah dua entitas:
+Implementasi menggunakan transaksi `harvest_sales` dan item `harvest_sale_items`:
 
 - **Transaksi penjualan (`harvest_sales`)**: ID, kebun, tanggal penjualan, status transaksi, referensi/catatan opsional, pencatat, timestamp, dan metadata audit.
 - **Baris penjualan (`harvest_sale_items`)**: ID transaksi, hasil panen/pohon asal, opsional rincian grade, kuantitas terjual, satuan harga (`kg` atau `buah`), harga satuan Rupiah, dan total baris.
@@ -130,10 +147,10 @@ Kilogram dan buah diperlakukan sebagai satuan terpisah; jangan mengonversi salah
 - Semua endpoint melakukan pemeriksaan `garden_id` dan cakupan akun di server; filter client tidak menjadi kontrol akses.
 - Laporan menyebut **Revenue bruto**. Biaya, komisi, piutang, pembayaran parsial, pajak, retur, dan laba bersih tidak masuk cakupan awal.
 
-## 7. API dan Sinkronisasi — Dampak Target
+## 7. API, Sinkronisasi, dan Batas Perubahan UI
 
 - API sesi perlu mendukung penyelesaian `season_id` otomatis dan tetap kompatibel dengan client yang mengirim `season_id` secara eksplisit.
-- API penjualan baru diperlukan untuk membuat/mengubah/mengonfirmasi transaksi, mengambil histori, dan menyajikan agregat revenue.
+- API penjualan yang tersedia menyediakan daftar, pencatatan, konfirmasi, dan pembatalan transaksi. UI global memakai kontrak tersebut dan ringkasan yang dikembalikan server; perubahan ini tidak menambah kontrak API.
 - Operasi penjualan harus idempoten agar retry mobile tidak membuat transaksi ganda. ID client stabil atau idempotency key perlu ditetapkan sebelum fitur offline diaktifkan.
 - Jika pencatatan penjualan tersedia offline, schema SQLite, antrean sinkronisasi, konflik kuantitas, dan aturan server untuk sisa stok hasil panen harus dirancang bersama. Jangan mengklaim revenue sinkron/offline sampai kontraknya tersedia.
 - API laporan panen saat ini hanya mengagregasi kuantitas/berat panen; revenue harus berasal dari transaksi penjualan, bukan ditambahkan sebagai hasil kali berat panen dan harga asumsi.
@@ -147,6 +164,7 @@ Kilogram dan buah diperlakukan sebagai satuan terpisah; jangan mengonversi salah
 5. **Scope akuntansi:** Hanya **Revenue bruto** dari transaksi berstatus `confirmed`. Pembayaran/piutang, diskon, retur, pajak, dan laba bersih di luar cakupan.
 6. **Permission terpisah (least privilege):** `sales.view`, `sales.record`, dan `sales.manage` diberikan ke `super_admin`, `admin`, dan `petani` (tidak diberikan ke `tenaga_kerja` atau `pemerintah_desa`).
 7. **Sinkronisasi offline mobile:** Penjualan bersifat **online-only** pada rilis ini; belum masuk `SyncEngineService` maupun skema SQLite mobile karena memerlukan kontrak idempotensi dan resolusi konflik stok parsial.
+8. **Ruang kerja global:** `/harvest` memiliki bagian **Penjualan & Revenue** lintas kebun sesuai scope server. Tampilan per kebun tetap tersedia. Daftar dan ringkasan global serta per kebun menggunakan transaksi dan definisi Revenue bruto yang sama.
 
 ## 9. Batas Implementasi
 
