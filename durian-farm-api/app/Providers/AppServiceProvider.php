@@ -10,6 +10,7 @@ use App\Models\FloweringRecord;
 use App\Models\FruitDevelopmentRecord;
 use App\Models\Garden;
 use App\Models\HarvestRecord;
+use App\Models\HarvestSale;
 use App\Models\ProductCategory;
 use App\Models\SprayingRecord;
 use App\Models\Tree;
@@ -119,8 +120,11 @@ class AppServiceProvider extends ServiceProvider
         $invalidateDashboard = function ($model) {
             $user = auth()->user();
             $orgId = $user?->organization_id ?? 'global';
-            Cache::put("org:{$orgId}:last_mutation_time", time(), 86400);
-            Cache::put('org:global:last_mutation_time', time(), 86400);
+            $nowMs = (int) round(microtime(true) * 1000);
+            $orgKey = "org:{$orgId}:last_mutation_time";
+            $globalKey = 'org:global:last_mutation_time';
+            Cache::put($orgKey, max($nowMs, (int) Cache::get($orgKey, 0) + 1), 86400);
+            Cache::put($globalKey, max($nowMs, (int) Cache::get($globalKey, 0) + 1), 86400);
         };
 
         Village::saved($invalidateDashboard);
@@ -133,6 +137,9 @@ class AppServiceProvider extends ServiceProvider
         Tree::deleted($invalidateDashboard);
         HarvestRecord::saved($invalidateDashboard);
         HarvestRecord::deleted($invalidateDashboard);
+        HarvestSale::saved($invalidateDashboard);
+        HarvestSale::deleted($invalidateDashboard);
+        HarvestSale::restored($invalidateDashboard);
         FertilizationRecord::saved($invalidateDashboard);
         SprayingRecord::saved($invalidateDashboard);
         FloweringRecord::saved($invalidateDashboard);

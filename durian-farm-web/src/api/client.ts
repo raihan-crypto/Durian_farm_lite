@@ -206,9 +206,10 @@ export interface ApiClient {
 
   // Varieties
   varieties(params?: Record<string, string | number | undefined>, signal?: AbortSignal): Promise<PaginatedResponse<DurianVarietyItem>>;
+  varietyDetail(id: string, signal?: AbortSignal): Promise<DurianVarietyItem>;
   treeVarietyOptions(signal?: AbortSignal): Promise<{ items: DurianVarietyItem[] }>;
-  createVariety(payload: { code?: string; name: string; origin?: string; description?: string; characteristics?: string }): Promise<DurianVarietyItem>;
-  updateVariety(id: string, payload: { code?: string; name: string; origin?: string; description?: string; characteristics?: string }): Promise<DurianVarietyItem>;
+  createVariety(payload: { code?: string; name: string; origin?: string; description?: string; characteristics?: string; is_active?: boolean }): Promise<DurianVarietyItem>;
+  updateVariety(id: string, payload: { code?: string; name: string; origin?: string; description?: string; characteristics?: string; is_active?: boolean }): Promise<DurianVarietyItem>;
   deleteVariety(id: string): Promise<void>;
 
   // Trees, Measurements, Photos & QR Optimization
@@ -246,6 +247,7 @@ export interface ApiClient {
   updateProductCategory(id: string, payload: { name: string; description?: string; is_active?: boolean }): Promise<ProductCategoryItem>;
   deleteProductCategory(id: string): Promise<void>;
   products(params?: ListQueryParams, signal?: AbortSignal): Promise<PaginatedResponse<AgriculturalProductItem>>;
+  productDetail(id: string, signal?: AbortSignal): Promise<AgriculturalProductItem>;
   createProduct(payload: { category_id?: string | null; name: string; brand?: string; active_ingredient?: string; unit?: string; description?: string; is_active?: boolean }): Promise<AgriculturalProductItem>;
   updateProduct(id: string, payload: { category_id?: string | null; name: string; brand?: string; active_ingredient?: string; unit?: string; description?: string; is_active?: boolean }): Promise<AgriculturalProductItem>;
   deleteProduct(id: string): Promise<void>;
@@ -585,6 +587,9 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     varieties(params, signal) {
       return request<PaginatedResponse<DurianVarietyItem>>(`/api/v1/durian-varieties${toQueryString(params)}`, { method: 'GET', signal }, true);
     },
+    varietyDetail(id, signal) {
+      return request<DurianVarietyItem>(`/api/v1/durian-varieties/${encodeURIComponent(id)}`, { method: 'GET', signal }, true);
+    },
     treeVarietyOptions(signal) {
       return request<{ items: DurianVarietyItem[] }>('/api/v1/trees/varieties', { method: 'GET', signal }, true);
     },
@@ -705,6 +710,9 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     },
     products(params, signal) {
       return request<PaginatedResponse<AgriculturalProductItem>>(`/api/v1/agricultural-products${toQueryString(params)}`, { method: 'GET', signal }, true);
+    },
+    productDetail(id, signal) {
+      return request<AgriculturalProductItem>(`/api/v1/agricultural-products/${encodeURIComponent(id)}`, { method: 'GET', signal }, true);
     },
     createProduct(payload) {
       return request<AgriculturalProductItem>('/api/v1/agricultural-products', { method: 'POST', body: JSON.stringify(payload) }, true);

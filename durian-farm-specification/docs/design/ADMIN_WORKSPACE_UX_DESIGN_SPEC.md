@@ -1,8 +1,8 @@
 # Design Spec — Workspace Admin Durian Farm
 
 - **Status**: `DRAFT` — target UX/UI, belum diterapkan atau diverifikasi terhadap seluruh runtime
-- **Versi**: 1.1
-- **Tanggal**: 2026-12-11
+- **Versi**: 1.2
+- **Tanggal**: 2026-12-14
 - **Platform**: Web desktop, tablet, dan mobile web
 - **PRD**: [`PRD_ADMIN_WORKSPACE_UX_REDESIGN.md`](../business/PRD_ADMIN_WORKSPACE_UX_REDESIGN.md)
 - **Rujukan**: [`PRODUCT_DESIGN_SPEC.md`](./PRODUCT_DESIGN_SPEC.md), [`WEB_SIDEBAR_DASHBOARD_DESIGN_SPEC.md`](./WEB_SIDEBAR_DASHBOARD_DESIGN_SPEC.md), [`TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md`](./TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md), [`DESIGN_SPEC.md`](./DESIGN_SPEC.md)
@@ -111,7 +111,9 @@ Jangan menampilkan banyak select, filter status, filter wilayah, dan tombol rese
 ### Tabel
 
 - Prioritaskan kolom yang membantu membedakan record dan membuat keputusan. Detail sekunder dapat berada di halaman detail.
-- Aksi baris tidak mendominasi isi tabel; gunakan menu aksi sekunder bila ada beberapa tindakan.
+- Untuk daftar Desa (`/villages`), Kebun (`/gardens`), Produk (`/products`), dan Varietas (`/varieties`), tampilkan satu aksi baris **Selengkapnya** atau **Lihat selengkapnya**. Jangan tampilkan tombol Edit/Hapus langsung di daftar atau menu aksi baris.
+- Baris yang membuka halaman detail tetap menyediakan aksi berlabel **Selengkapnya** agar affordance navigasinya jelas. Pertahankan pencarian, filter, pagination, dan state daftar ketika pengguna kembali dari detail bila routing mendukungnya.
+- Aksi baris pada modul lain tidak otomatis berubah karena persyaratan ini; pertahankan pola runtime yang berlaku.
 - Hindari kolom teknis, ID hash, atau kode tampilan yang tidak menjadi bagian keputusan pengguna.
 - Pada layar sempit, susun menjadi kartu ringkas atau gunakan pola responsif yang sudah ada; jangan memaksa seluruh tabel menjadi scroll horizontal tanpa kebutuhan.
 
@@ -119,8 +121,15 @@ Jangan menampilkan banyak select, filter status, filter wilayah, dan tombol rese
 
 - Tampilkan nama entitas, status yang bermakna, parent/konteks, lalu informasi inti.
 - Informasi terkait dapat dikelompokkan dalam bagian atau tab bila kontennya cukup besar; jangan membuat tab untuk sedikit informasi.
-- Tombol **Edit** terpisah dari area buka detail. Aksi hapus/arsip ada di menu sekunder dan tetap tunduk pada aturan serta dependency guard.
+- Pada detail Desa, Kebun, Produk, dan Varietas, tempatkan tindakan **Edit** dan **Hapus** yang memang didukung di halaman detail. Tampilkan hanya tindakan yang diizinkan oleh permission dan aturan dependency.
+- Hapus menggunakan dialog konfirmasi dan perilaku penghapusan yang berlaku (termasuk soft delete/dependency guard); memindahkan tombol tidak mengubah permission atau aturan bisnis.
 - Gunakan label status dan konteks teks; jangan hanya mengandalkan warna.
+
+### Pola ruang kerja Panen
+
+- Halaman Panen gabungan menampilkan satu baris tab: **Sesi & Hasil Panen**, **Laporan & Ekspor**, dan **Musim Panen**.
+- Render tab pada satu lokasi konsisten di halaman. Jangan menampilkan baris tab yang sama sekali lagi di dalam panel konten atau di header anak.
+- Route/section aktif, judul, isi, dan aksi halaman tetap sinkron. Menghapus baris duplikat tidak menghapus tujuan navigasi atau mengubah URL.
 
 ### Form
 
@@ -157,9 +166,10 @@ Jangan menampilkan banyak select, filter status, filter wilayah, dan tombol rese
 5. Implementasikan bertahap setelah target UX diterima; pertahankan fungsi dan scope akses.
 6. Verifikasi layout, keyboard, pembaca layar, state data, dan responsivitas. Laporkan hanya pemeriksaan yang benar-benar dilakukan.
 
-### Wajib: modern-web-guidance-plugin
+### Wajib: Modern Web dan penggunaan Ponytail
 
 - Sebelum implementasi UI Admin, baca instruksi dan gunakan `modern-web-guidance-plugin` untuk audit UX kondisi berjalan, evaluasi hirarki/informasi dan pola interaksi, meninjau arah visual/responsif/aksesibilitas, serta mengevaluasi hasil implementasi.
+- Periksa panduan dan kemampuan plugin Ponytail yang tersedia. Gunakan Ponytail pada tahapan audit, rancangan, atau implementasi UI yang didukungnya; jangan mengarang kemampuan plugin atau memperlakukan hasilnya sebagai pengganti pengecekan runtime, permission, dan spesifikasi.
 - Gunakan plugin pada lebih dari satu tahap: audit sebelum perubahan, review rancangan sebelum coding, dan review hasil setelah coding.
 - Terapkan rekomendasi plugin jika sesuai dengan PRD, route/runtime, design token, permission, dan scope akses Durian Farm. Catat rekomendasi relevan yang diterapkan dan yang ditolak beserta alasannya.
 - Plugin adalah alat wajib untuk proses redesign ini, tetapi tidak mengalahkan aturan bisnis, kontrak, keamanan, atau fakta runtime.
@@ -174,8 +184,11 @@ Jangan menampilkan banyak select, filter status, filter wilayah, dan tombol rese
 - [ ] Dashboard mempunyai fokus yang jelas, metrik terbatas dan tepercaya, serta tidak menjadi kumpulan panel tanpa prioritas.
 - [ ] Pada halaman daftar, search dan satu tombol Filter menjadi kontrol utama; filter lanjutan tidak memenuhi area awal.
 - [ ] Tabel, detail, form, dan aksi mengikuti pola visual yang sama.
+- [ ] Daftar Desa, Kebun, Produk, dan Varietas hanya menyediakan satu aksi menuju detail; Edit/Hapus berada pada detail dan mengikuti permission.
+- [ ] Navigasi tab Panen tampil satu kali pada satu lokasi dan menunjukkan section yang sedang aktif.
 - [ ] Filter wilayah hanya menawarkan data operasional terpakai sesuai scope Admin.
 - [ ] UI tetap jelas pada desktop, tablet, dan mobile serta dapat digunakan dengan keyboard.
 - [ ] Perubahan mempertahankan fungsi, data, API, permission, dan aturan bisnis kecuali dampak lain telah disetujui terpisah.
 - [ ] Target dan kondisi runtime dibedakan; tidak ada klaim implementasi tanpa verifikasi.
 - [ ] `modern-web-guidance-plugin` digunakan untuk audit, review rancangan, dan evaluasi hasil; bila tidak tersedia, implementasi UI belum dimulai.
+- [ ] Ponytail digunakan pada tahap UI yang didukung; ketersediaan, bagian yang dibantu, dan keterbatasannya dilaporkan.

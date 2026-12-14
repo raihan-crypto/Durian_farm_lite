@@ -3486,6 +3486,7 @@ dialog.native-dialog::backdrop {
   font-weight: 700;
   color: var(--text-primary);
   line-height: 1.25;
+  font-variant-numeric: tabular-nums;
   word-break: break-word;
 }
 

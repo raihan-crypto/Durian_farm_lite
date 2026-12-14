@@ -371,7 +371,7 @@ export interface DashboardSummary {
   harvest_trend?: HarvestTrendPoint[];
   latest_harvests?: LatestHarvestItem[];
   revenue?: {
-    gross_idr?: number | null;
+    gross_idr?: number | string | null;
     confirmed_sales_count?: number;
   } | null;
   sync_status?: DashboardSyncStatus | null;
@@ -423,6 +423,15 @@ export interface NormalizedDashboardSummary {
   hasTerritoryData?: boolean;
   hasActorsData?: boolean;
   hasHarvestData?: boolean;
+}
+
+export function extractGrossRevenueIdr(raw: DashboardSummary | null | undefined): number | null {
+  const value = raw?.revenue?.gross_idr;
+  if (value === null || value === undefined || (typeof value === 'string' && value.trim() === '')) {
+    return null;
+  }
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
 }
 
 export function normalizeDashboardSummary(raw: DashboardSummary | null | undefined): NormalizedDashboardSummary {
@@ -529,13 +538,7 @@ export function normalizeDashboardSummary(raw: DashboardSummary | null | undefin
     harvestTotals,
     harvestTrend,
     latestHarvests,
-    revenueGrossIdr:
-      raw?.revenue &&
-      typeof raw.revenue === 'object' &&
-      raw.revenue.gross_idr !== null &&
-      raw.revenue.gross_idr !== undefined
-        ? Number(raw.revenue.gross_idr)
-        : null,
+    revenueGrossIdr: extractGrossRevenueIdr(raw),
     syncStatus,
     hasTerritoryData,
     hasActorsData,

@@ -1,8 +1,8 @@
 # Design Spec — Detail Wilayah, Kebun, dan Dark Mode
 
 - **Status**: `DRAFT` — mengikuti [`PRD_TERRITORY_GARDEN_DARKMODE_UPDATE.md`](../business/PRD_TERRITORY_GARDEN_DARKMODE_UPDATE.md)
-- **Versi**: 1.1
-- **Tanggal**: 2026-12-05
+- **Versi**: 1.2
+- **Tanggal**: 2026-12-14
 - **Platform**: Web dan Android mobile; komponen mengikuti design system yang sudah ada
 - **Design system dasar**: [`DESIGN_SPEC.md`](./DESIGN_SPEC.md), [`PRODUCT_DESIGN_SPEC.md`](./PRODUCT_DESIGN_SPEC.md)
 - **Rujukan filter wilayah dan katalog referensi**: [`TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md`](./TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md)
@@ -19,12 +19,13 @@
 
 ## 2. Pola Interaksi Daftar dan Detail
 
-### Daftar Desa/Blok/Kebun
+### Daftar Desa dan Kebun (`/villages`, `/gardens`)
 
-- Baris desktop atau kartu mobile memiliki satu area utama yang membuka **Lihat detail**.
-- Tombol berlabel **Edit** menjadi kontrol terpisah dan hanya tampil jika user memiliki permission.
-- Jangan membuat seluruh baris sebagai tombol edit. Hindari edit-on-click, double-click tersembunyi, atau hanya mengandalkan ikon pensil tanpa label aksesibel.
-- Aksi hapus berada di menu aksi sekunder yang memiliki label. Jangan sejajarkan dengan aksi utama **Lihat detail**.
+- Baris desktop atau kartu mobile memiliki satu tindakan utama berlabel **Lihat selengkapnya** yang membuka halaman detail.
+- Pada daftar Desa dan Kebun, jangan tampilkan tombol **Edit** atau **Hapus**, termasuk di menu aksi baris. Kedua tindakan hanya tersedia pada halaman detail dan hanya bagi pengguna dengan permission terkait.
+- Jangan membuat seluruh baris menjadi tombol edit. Baris dapat membuka detail hanya jika pola navigasi tersebut sudah digunakan; tindakan berlabel **Lihat selengkapnya** tetap tersedia dan aksesibel.
+- Aksi hapus pada detail memakai dialog konfirmasi, soft delete, dan dependency guard yang berlaku. Jangan menawarkan hapus permanen kepada pengguna umum.
+- Aturan ini khusus untuk daftar Desa dan Kebun. Daftar Blok mempertahankan perilaku runtime yang ada sampai direvisi terpisah.
 - Pada daftar operasional, tampilkan nama entitas dan konteks parent yang berguna; jangan tampilkan ID hash. Kode Desa tidak diperlukan pada alur pilih wilayah Petani. Aturan kode pada katalog Admin mengikuti [`TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md`](./TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md).
 - Empty, loading, no-search-results, permission denied, dan network error harus memiliki state yang berbeda.
 
@@ -36,7 +37,7 @@ Urutan informasi:
 2. Kecamatan dan Kabupaten/Kota.
 3. Ringkasan tiga angka: **Blok**, **Kebun**, **Pohon**.
 4. Peta lokasi jika koordinat valid tersedia, lalu lokasi tekstual sebagai alternatif.
-5. Aksi **Edit** dan aksi lain sesuai permission.
+5. Aksi **Edit** dan **Hapus** (bila didukung) berada di halaman detail, sesuai permission dan aturan dependency.
 
 Jumlah hanya menghitung data dalam cakupan user. Label angka tidak boleh menyiratkan data lintas scope. Jika ringkasan gagal dimuat, tampilkan status error di area ringkasan dan pertahankan informasi dasar.
 
@@ -63,7 +64,7 @@ Urutan konten responsif:
 4. **Pohon**: jumlah total dan daftar seluruh pohon dalam kebun; setiap baris menampilkan identitas, varietas, umur/status sesuai data yang tersedia.
 5. **Aktivitas**: riwayat kebun dengan tanggal, jenis, dan tautan detail sesuai permission.
 6. **Hasil panen**: laporan kebun dalam periode yang dipilih/tersedia, dengan label periode dan satuan.
-7. Aksi kontekstual **Edit** dan aksi lain sesuai permission.
+7. Aksi kontekstual **Edit** dan **Hapus** (bila didukung) berada di halaman detail, sesuai permission dan aturan dependency.
 
 Desktop dapat menggunakan tab bagian jika struktur halaman existing memang sudah demikian; mobile mengutamakan bagian berurutan dengan heading jelas. Jangan menaruh daftar besar seluruh pohon, semua aktivitas, dan laporan panen dalam satu tabel padat di layar kecil. Gunakan daftar bertahap/paginasi dan tautan **Lihat semua** bila sesuai kemampuan produk.
 
@@ -182,7 +183,7 @@ Jangan mengklaim keberhasilan sebelum server mengonfirmasi. Pertahankan input pa
 
 ## 9. Checklist Handoff
 
-- [ ] Baris Desa/Blok/Kebun membuka detail, bukan form edit.
+- [ ] Daftar Desa dan Kebun hanya menyediakan **Lihat selengkapnya**; Edit/Hapus hanya tersedia di detail. Daftar Blok tidak berubah oleh persyaratan ini.
 - [ ] Tombol Edit terpisah, berlabel, dan mengikuti permission.
 - [ ] Agregat dan detail menggunakan scope yang sama dengan server.
 - [ ] Peta menandai akurasi lokasi dan memiliki fallback tekstual.

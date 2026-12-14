@@ -10,11 +10,19 @@ $allowedOrigins = array_values(array_filter(array_map(
     explode(',', $rawOrigins),
 )));
 
-$rawPatterns = (string) env('CORS_ALLOWED_ORIGIN_PATTERNS', '');
-$allowedOriginPatterns = array_values(array_filter(array_map(
-    static fn (string $pattern): string => trim($pattern),
-    explode(',', $rawPatterns),
-)));
+$defaultOriginPatterns = env('APP_ENV') === 'production'
+    ? []
+    : [
+        '#^https?://(10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3})(:\d+)?$#',
+    ];
+
+$rawPatterns = trim((string) env('CORS_ALLOWED_ORIGIN_PATTERNS', ''));
+$allowedOriginPatterns = $rawPatterns === ''
+    ? $defaultOriginPatterns
+    : array_values(array_filter(array_map(
+        static fn (string $pattern): string => trim($pattern),
+        explode(',', $rawPatterns),
+    )));
 
 return [
 

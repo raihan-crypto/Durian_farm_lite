@@ -2,8 +2,8 @@
 
 - **ID**: `FEAT-ADMIN-WORKSPACE-UX-01`
 - **Status**: `DRAFT` — target produk; belum diterapkan atau diverifikasi pada runtime
-- **Versi**: 1.1
-- **Tanggal**: 2026-12-11
+- **Versi**: 1.2
+- **Tanggal**: 2026-12-14
 - **Cakupan**: UX/UI web untuk role administrasi (`super_admin` sesuai role yang dirujuk spesifikasi saat ini): navigasi, dashboard, daftar, detail, dan form
 - **Design Spec**: [`ADMIN_WORKSPACE_UX_DESIGN_SPEC.md`](../design/ADMIN_WORKSPACE_UX_DESIGN_SPEC.md)
 - **Design spec terkait**: [`PRODUCT_DESIGN_SPEC.md`](../design/PRODUCT_DESIGN_SPEC.md), [`WEB_SIDEBAR_DASHBOARD_DESIGN_SPEC.md`](../design/WEB_SIDEBAR_DASHBOARD_DESIGN_SPEC.md), [`TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md`](../design/TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md)
@@ -57,6 +57,8 @@ Navigasi, tombol, angka ringkasan, hasil pencarian, filter, detail, dan aksi tul
 | `FR-AUX-09` | Loading, kosong, hasil tidak ditemukan, gagal, sukses, dan akses ditolak memiliki pesan serta tindakan lanjut yang sesuai. Data/isian tidak hilang saat validasi atau request gagal. |
 | `FR-AUX-10` | Workspace mendukung keyboard, pembaca layar, kontras memadai, ukuran teks terbaca, dan layout responsif. |
 | `FR-AUX-11` | Perubahan visual tidak mengubah perilaku domain, kontrak API, atau akses data. Setiap perubahan implementasi yang ternyata membutuhkan perubahan tersebut mengikuti proses persetujuan/impact analysis terpisah. |
+| `FR-AUX-14` | Pada daftar Desa, Kebun, Produk Pertanian, dan Varietas, gunakan satu aksi berlabel **Selengkapnya**/**Lihat selengkapnya** untuk membuka detail. Tempatkan Edit dan Hapus pada halaman detail sesuai cakupan yang disetujui dan permission; jangan tampilkan aksi tersebut langsung pada baris daftar untuk modul-modul ini. |
+| `FR-AUX-15` | Setiap ruang kerja gabungan, termasuk Panen, menampilkan tepat satu baris navigasi tab untuk tujuan dalam ruang kerja. Jangan merender tab yang sama sekali lagi di dalam konten halaman aktif. |
 
 ## 6. Ukuran Keberhasilan UX
 
@@ -65,6 +67,8 @@ Evaluasi target menggunakan walkthrough tugas Admin yang sudah ada, misalnya mem
 - Admin dapat mengenali lokasi halaman dan aksi utama tanpa membaca seluruh layar.
 - Filter lanjutan tidak memenuhi area kerja sebelum diminta.
 - Navigasi tidak mengulang item yang menuju tujuan sama.
+- Daftar Desa, Kebun, Produk, dan Varietas hanya membuka detail; tindakan Edit/Hapus berada pada detail dan tidak muncul ganda di daftar.
+- Ruang kerja Panen memiliki satu baris tab yang aktif sesuai route/section saat ini; tidak ada duplikasi tab sebelum dan sesudah judul konten.
 - Data penting tetap terlihat dan label tidak bergantung pada warna saja.
 - Pengguna dapat menyelesaikan tugas utama melalui keyboard dan layout layar sempit.
 - Tidak ada kebocoran data lintas permission/scope atau klaim metrik dari sumber yang tidak tersedia.

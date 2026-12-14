@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiClient, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { AdminLayout } from '../components/AdminLayout';
-import { ModalDialog } from '../components/ModalDialog';
 import {
   EMPTY_TERRITORY_FILTER,
   TerritoryFilterControl,
@@ -14,12 +13,29 @@ import type { PaginationMeta, TerritoryCatalogItem, VillageItem } from '../types
 import { formatNumberId } from '../utils/format';
 
 interface VillagesPageProps {
+  searchQuery?: string;
   onNavigate: (path: string) => void;
 }
 
-export function VillagesPage({ onNavigate }: VillagesPageProps) {
+type CatalogLevel = 'province' | 'regency' | 'district' | 'village';
+
+function parseCatalogLevel(raw: string | null): CatalogLevel {
+  if (raw === 'province' || raw === 'regency' || raw === 'district' || raw === 'village') {
+    return raw;
+  }
+  return 'village';
+}
+
+function parsePositivePage(raw: string | null): number {
+  const parsed = Number.parseInt(raw ?? '1', 10);
+  return Number.isFinite(parsed) && parsed > 1 ? parsed : 1;
+}
+
+export function VillagesPage({ searchQuery = '', onNavigate }: VillagesPageProps) {
   const { roles, permissions } = useAuth();
   const canManage = roles.includes('super_admin') || permissions.includes('territory.manage');
+
+  const initialParams = useMemo(() => new URLSearchParams(searchQuery), []);
 
   const [items, setItems] = useState<VillageItem[]>([]);
   const [pagination, setPagination] = useState<PaginationMeta>({
@@ -28,12 +44,23 @@ export function VillagesPage({ onNavigate }: VillagesPageProps) {
     per_page: 15,
     total: 0,
   });
-  const [search, setSearch] = useState('');
-  const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [territoryFilter, setTerritoryFilter] = useState<TerritoryFilterValue>(EMPTY_TERRITORY_FILTER);
-  const [page, setPage] = useState(1);
-  const [viewMode, setViewMode] = useState<'operational' | 'catalog'>('operational');
-  const [catalogLevel, setCatalogLevel] = useState<'province' | 'regency' | 'district' | 'village'>('village');
+  const [search, setSearch] = useState(() => initialParams.get('q') ?? '');
+  const [debouncedSearch, setDebouncedSearch] = useState(() =>
+    (initialParams.get('q') ?? '').trim(),
+  );
+  const [territoryFilter, setTerritoryFilter] = useState<TerritoryFilterValue>(() => ({
+    ...EMPTY_TERRITORY_FILTER,
+    provinceName: initialParams.get('prov') ?? '',
+    regencyName: initialParams.get('reg') ?? '',
+    districtName: initialParams.get('dist') ?? '',
+  }));
+  const [page, setPage] = useState(() => parsePositivePage(initialParams.get('page')));
+  const [viewMode, setViewMode] = useState<'operational' | 'catalog'>(() =>
+    initialParams.get('mode') === 'catalog' ? 'catalog' : 'operational',
+  );
+  const [catalogLevel, setCatalogLevel] = useState<CatalogLevel>(() =>
+    parseCatalogLevel(initialParams.get('level')),
+  );
   const [catalogItems, setCatalogItems] = useState<TerritoryCatalogItem[]>([]);
   const [catalogPagination, setCatalogPagination] = useState<PaginationMeta>({
     current_page: 1,
@@ -41,27 +68,100 @@ export function VillagesPage({ onNavigate }: VillagesPageProps) {
     per_page: 25,
     total: 0,
   });
-  const [catalogPage, setCatalogPage] = useState(1);
+  const [catalogPage, setCatalogPage] = useState(() =>
+    parsePositivePage(initialParams.get('cpage')),
+  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isForbidden, setIsForbidden] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  // Hierarchical catalog modal state
+  // Hierarchical catalog modal state (create only; edit/delete moved to detail page)
   const [showCatalogModal, setShowCatalogModal] = useState(false);
-  const [editing, setEditing] = useState<VillageItem | null>(null);
 
-  // Soft-delete modal state
-  const [deletingItem, setDeletingItem] = useState<VillageItem | null>(null);
-  const [deleting, setDeleting] = useState(false);
+  useEffect(() => {
+    const params = new URLSearchParams(searchQuery);
+    const nextSearch = params.get('q') ?? '';
+    setSearch(nextSearch);
+    setDebouncedSearch(nextSearch.trim());
+    setTerritoryFilter({
+      ...EMPTY_TERRITORY_FILTER,
+      provinceName: params.get('prov') ?? '',
+      regencyName: params.get('reg') ?? '',
+      districtName: params.get('dist') ?? '',
+    });
+    setPage(parsePositivePage(params.get('page')));
+    setViewMode(params.get('mode') === 'catalog' ? 'catalog' : 'operational');
+    setCatalogLevel(parseCatalogLevel(params.get('level')));
+    setCatalogPage(parsePositivePage(params.get('cpage')));
+  }, [searchQuery]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      setDebouncedSearch(search.trim());
-      setPage(1);
+      const next = search.trim();
+      setDebouncedSearch((prev) => {
+        if (prev !== next) {
+          setPage(1);
+        }
+        return next;
+      });
     }, 250);
     return () => clearTimeout(timer);
   }, [search]);
+
+  const buildListQuery = useCallback(
+    (searchText: string) => {
+      const params = new URLSearchParams();
+      if (searchText) params.set('q', searchText);
+      if (viewMode === 'catalog') {
+        params.set('mode', 'catalog');
+        if (catalogLevel !== 'village') params.set('level', catalogLevel);
+        if (catalogPage > 1) params.set('cpage', String(catalogPage));
+      } else {
+        if (territoryFilter.provinceName) params.set('prov', territoryFilter.provinceName);
+        if (territoryFilter.regencyName) params.set('reg', territoryFilter.regencyName);
+        if (territoryFilter.districtName) params.set('dist', territoryFilter.districtName);
+        if (page > 1) params.set('page', String(page));
+      }
+      return params.toString();
+    },
+    [
+      viewMode,
+      catalogLevel,
+      catalogPage,
+      territoryFilter.provinceName,
+      territoryFilter.regencyName,
+      territoryFilter.districtName,
+      page,
+    ],
+  );
+
+  const listStateQuery = useMemo(
+    () => buildListQuery(debouncedSearch),
+    [buildListQuery, debouncedSearch],
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || window.location.pathname !== ROUTES.villages) {
+      return;
+    }
+    const desiredSearch = listStateQuery ? `?${listStateQuery}` : '';
+    if (window.location.search !== desiredSearch) {
+      window.history.replaceState(null, '', `${ROUTES.villages}${desiredSearch}`);
+    }
+  }, [listStateQuery]);
+
+  function openVillageDetail(villageId: string) {
+    const currentQuery = buildListQuery(search.trim());
+    if (typeof window !== 'undefined' && window.location.pathname === ROUTES.villages) {
+      const desiredSearch = currentQuery ? `?${currentQuery}` : '';
+      if (window.location.search !== desiredSearch) {
+        window.history.replaceState(null, '', `${ROUTES.villages}${desiredSearch}`);
+      }
+    }
+    const base = ROUTES.villageDetail(villageId);
+    onNavigate(currentQuery ? `${base}?return=${encodeURIComponent(currentQuery)}` : base);
+  }
 
   const loadVillages = useCallback(
     async (signal?: AbortSignal) => {
@@ -143,30 +243,7 @@ export function VillagesPage({ onNavigate }: VillagesPageProps) {
   }, [loadVillages]);
 
   function openCreate() {
-    setEditing(null);
     setShowCatalogModal(true);
-  }
-
-  function openEdit(item: VillageItem) {
-    setEditing(item);
-    setShowCatalogModal(true);
-  }
-
-  async function handleDelete() {
-    if (!deletingItem) return;
-    setDeleting(true);
-    setError(null);
-    try {
-      await apiClient.deleteVillage(deletingItem.id);
-      setFeedback('Data dipindahkan ke Data Terhapus.');
-      setDeletingItem(null);
-      void loadVillages();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Gagal menghapus desa.');
-      setDeletingItem(null);
-    } finally {
-      setDeleting(false);
-    }
   }
 
   return (
@@ -363,10 +440,10 @@ export function VillagesPage({ onNavigate }: VillagesPageProps) {
                 <table className="data-table">
                   <thead>
                     <tr>
-                      <th>Kode Referensi</th>
-                      <th>Nama Wilayah</th>
-                      <th>Tingkat</th>
-                      <th>Wilayah Administratif</th>
+                      <th scope="col">Kode Referensi</th>
+                      <th scope="col">Nama Wilayah</th>
+                      <th scope="col">Tingkat</th>
+                      <th scope="col">Wilayah Administratif</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -459,12 +536,12 @@ export function VillagesPage({ onNavigate }: VillagesPageProps) {
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>Nama Desa</th>
-                    <th>Wilayah Administratif</th>
-                    <th>Blok</th>
-                    <th>Kebun</th>
-                    <th>Pohon</th>
-                    <th>Aksi</th>
+                    <th scope="col">Nama Desa</th>
+                    <th scope="col">Wilayah Administratif</th>
+                    <th scope="col">Blok</th>
+                    <th scope="col">Kebun</th>
+                    <th scope="col">Pohon</th>
+                    <th scope="col">Aksi</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -474,7 +551,7 @@ export function VillagesPage({ onNavigate }: VillagesPageProps) {
                         <button
                           type="button"
                           className="table-primary-link"
-                          onClick={() => onNavigate(ROUTES.villageDetail(item.id))}
+                          onClick={() => openVillageDetail(item.id)}
                         >
                           {item.name}
                         </button>
@@ -495,35 +572,14 @@ export function VillagesPage({ onNavigate }: VillagesPageProps) {
                       <td>{formatNumberId(item.gardens_count)}</td>
                       <td>{formatNumberId(item.trees_count)}</td>
                       <td>
-                        <div className="row-actions-split">
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-compact"
-                            onClick={() => onNavigate(ROUTES.villageDetail(item.id))}
-                          >
-                            Lihat detail
-                          </button>
-                          {canManage && (
-                            <div className="row-actions-secondary">
-                              <button
-                                type="button"
-                                className="btn btn-outline btn-compact"
-                                aria-label={`Edit Desa ${item.name}`}
-                                onClick={() => openEdit(item)}
-                              >
-                                Edit
-                              </button>
-                              <button
-                                type="button"
-                                className="btn btn-danger-outline btn-compact"
-                                aria-label={`Hapus Desa ${item.name}`}
-                                onClick={() => setDeletingItem(item)}
-                              >
-                                Hapus
-                              </button>
-                            </div>
-                          )}
-                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-compact"
+                          aria-label={`Lihat selengkapnya Desa ${item.name}`}
+                          onClick={() => openVillageDetail(item.id)}
+                        >
+                          Lihat selengkapnya
+                        </button>
                       </td>
                     </tr>
                   ))}
@@ -561,30 +617,11 @@ export function VillagesPage({ onNavigate }: VillagesPageProps) {
                     <button
                       type="button"
                       className="btn btn-primary"
-                      onClick={() => onNavigate(ROUTES.villageDetail(item.id))}
+                      aria-label={`Lihat selengkapnya Desa ${item.name}`}
+                      onClick={() => openVillageDetail(item.id)}
                     >
-                      Lihat detail
+                      Lihat selengkapnya
                     </button>
-                    {canManage && (
-                      <>
-                        <button
-                          type="button"
-                          className="btn btn-secondary"
-                          aria-label={`Edit Desa ${item.name}`}
-                          onClick={() => openEdit(item)}
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-danger-outline"
-                          aria-label={`Hapus Desa ${item.name}`}
-                          onClick={() => setDeletingItem(item)}
-                        >
-                          Hapus
-                        </button>
-                      </>
-                    )}
                   </div>
                 </article>
               ))}
@@ -621,45 +658,13 @@ export function VillagesPage({ onNavigate }: VillagesPageProps) {
 
       <VillageCatalogModal
         open={showCatalogModal}
-        editing={editing}
+        editing={null}
         onClose={() => setShowCatalogModal(false)}
         onSaved={(_saved, msg) => {
           setFeedback(msg);
           void loadVillages();
         }}
       />
-
-      <ModalDialog
-        open={Boolean(deletingItem)}
-        titleId="village-del-title"
-        onClose={() => setDeletingItem(null)}
-        busy={deleting}
-      >
-        <h2 id="village-del-title">Pindahkan Desa ke Data Terhapus?</h2>
-        <p className="text-body text-secondary">
-          Desa <strong>{deletingItem?.name}</strong> akan dipindahkan ke Data Terhapus. Data dapat
-          dipulihkan oleh Super Admin sesuai kebijakan sistem.
-        </p>
-        <div className="modal-actions">
-          <button
-            type="button"
-            className="btn btn-secondary"
-            autoFocus
-            disabled={deleting}
-            onClick={() => setDeletingItem(null)}
-          >
-            Batal
-          </button>
-          <button
-            type="button"
-            className="btn btn-danger"
-            disabled={deleting}
-            onClick={() => void handleDelete()}
-          >
-            {deleting ? 'Memindahkan…' : 'Hapus'}
-          </button>
-        </div>
-      </ModalDialog>
     </AdminLayout>
   );
 }

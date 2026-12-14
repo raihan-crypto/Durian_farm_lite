@@ -1,8 +1,8 @@
 # Product Design Spec — Durian Farm
 
 - **Status**: `DRAFT` (rancangan UX/UI lintas modul; acuan implementasi web & mobile)
-- **Versi**: 2.2
-- **Tanggal**: 2026-12-11
+- **Versi**: 2.3
+- **Tanggal**: 2026-12-14
 - **PRD**: [`PRD_SISTEM_DURIAN_FARM.md`](../business/PRD_SISTEM_DURIAN_FARM.md)
 - **Design system dasar**: [`DESIGN_SPEC.md`](./DESIGN_SPEC.md)
 - **Landing page publik**: [`LANDING_PAGE_DESIGN_SPEC.md`](./LANDING_PAGE_DESIGN_SPEC.md)
@@ -147,13 +147,15 @@ Bagian utama: nama, luas, alamat/lokasi sesuai izin, desa, blok, pemilik aktif, 
 ### Varietas dan foto
 
 - Katalog varietas menggunakan pencarian, nama jelas, dan foto/asal jika tersedia.
+- Daftar Varietas menggunakan satu aksi **Selengkapnya** untuk membuka detail; tombol **Edit** berada di detail. Jika penghapusan didukung pada runtime, tombol **Hapus** juga berada di detail dan mengikuti permission serta dependency guard.
 - Foto menunjukkan preview, **Ambil ulang/Pilih foto lain**, progress, dan status tersimpan/upload tertunda.
 - Error upload tidak membuang form atau catatan terkait.
 
 ### Kategori dan produk pertanian
 
 - Daftar kategori/produk memakai pencarian dan status aktif/nonaktif; tampilkan nama, merek, bahan aktif, satuan, dan kategori jika datanya tersedia.
-- Detail produk memperlihatkan deskripsi dan pemakaian pada catatan aktivitas terkait sesuai izin.
+- Daftar Produk (`/products`) memakai satu aksi **Selengkapnya** yang membuka halaman detail. Tombol **Edit** dan **Hapus** tidak tampil pada daftar; tempatkan tindakan yang diizinkan di detail.
+- Halaman detail Produk mengikuti pola dan struktur informasi halaman detail Varietas, serta memperlihatkan deskripsi dan pemakaian pada catatan aktivitas terkait sesuai izin.
 - Form produk mengelompokkan identitas, kategori, merek/bahan aktif, satuan, status, dan deskripsi. Hilangkan field yang tidak digunakan oleh tipe produk.
 
 ### QR Code
@@ -296,6 +298,9 @@ Jangan mengandalkan toast yang hilang untuk menyampaikan hasil penting.
 - [ ] Sukses akun, sukses kebun, simpan lokal, dan sukses server dibedakan.
 - [ ] Detail pohon/aktivitas/panen tidak menghapus atau menyamarkan histori.
 - [ ] Daftar dapat dicari dan dipaginasi pada desktop serta mobile tanpa akses lintas scope.
+- [ ] Daftar Desa, Kebun, Produk, dan Varietas memakai satu aksi untuk membuka detail; Edit/Hapus tidak muncul di daftar dan hanya tersedia di detail sesuai permission.
+- [ ] Detail Produk mengikuti pola halaman detail Varietas; kontrol Edit/Hapus tidak digandakan antara daftar dan detail.
+- [ ] Ruang kerja Panen menampilkan satu baris tab yang tidak berulang di dalam konten section.
 - [ ] QR publik tidak mengungkap PII atau koordinat presisi.
 - [ ] Light/dark mode, skala teks besar, keyboard, screen reader, dan reduced motion berfungsi di semua state.
 - [ ] Tidak ada klaim/angka/visual yang tidak didukung PRD atau data nyata.

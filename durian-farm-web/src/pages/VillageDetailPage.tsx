@@ -11,6 +11,7 @@ import { formatDecimalId, formatNumberId } from '../utils/format';
 
 interface VillageDetailPageProps {
   villageId: string;
+  searchQuery?: string;
   onNavigate: (path: string) => void;
 }
 
@@ -39,9 +40,17 @@ function renderBlockApprovalBadge(status: string) {
   );
 }
 
-export function VillageDetailPage({ villageId, onNavigate }: VillageDetailPageProps) {
+export function VillageDetailPage({
+  villageId,
+  searchQuery = '',
+  onNavigate,
+}: VillageDetailPageProps) {
   const { roles, permissions } = useAuth();
   const canManage = roles.includes('super_admin') || permissions.includes('territory.manage');
+
+  const rawReturn = new URLSearchParams(searchQuery).get('return');
+  const cleanReturn = rawReturn ? new URLSearchParams(rawReturn).toString() : '';
+  const backToVillagesPath = cleanReturn ? `${ROUTES.villages}?${cleanReturn}` : ROUTES.villages;
 
   const [village, setVillage] = useState<VillageItem | null>(null);
   const [loading, setLoading] = useState(true);
@@ -104,7 +113,7 @@ export function VillageDetailPage({ villageId, onNavigate }: VillageDetailPagePr
     try {
       await apiClient.deleteVillage(village.id);
       setShowDelete(false);
-      onNavigate(ROUTES.villages);
+      onNavigate(backToVillagesPath);
     } catch (err) {
       setShowDelete(false);
       setError(
@@ -176,7 +185,7 @@ export function VillageDetailPage({ villageId, onNavigate }: VillageDetailPagePr
               <button
                 type="button"
                 className="breadcrumb-link"
-                onClick={() => onNavigate(ROUTES.villages)}
+                onClick={() => onNavigate(backToVillagesPath)}
               >
                 Desa
               </button>
@@ -199,6 +208,7 @@ export function VillageDetailPage({ villageId, onNavigate }: VillageDetailPagePr
                   <button
                     type="button"
                     className="btn btn-secondary"
+                    aria-label={`Edit Desa ${village.name}`}
                     onClick={() => setShowEdit(true)}
                   >
                     Edit
@@ -206,6 +216,7 @@ export function VillageDetailPage({ villageId, onNavigate }: VillageDetailPagePr
                   <button
                     type="button"
                     className="btn btn-danger-outline"
+                    aria-label={`Hapus Desa ${village.name}`}
                     onClick={() => setShowDelete(true)}
                   >
                     Hapus
@@ -291,11 +302,11 @@ export function VillageDetailPage({ villageId, onNavigate }: VillageDetailPagePr
                   <table className="data-table">
                     <thead>
                       <tr>
-                        <th>Nama Blok</th>
-                        <th>Luas (Ha)</th>
-                        <th>Kebun &amp; Pohon</th>
-                        <th>Status</th>
-                        <th>Aksi</th>
+                        <th scope="col">Nama Blok</th>
+                        <th scope="col">Luas (Ha)</th>
+                        <th scope="col">Kebun &amp; Pohon</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Aksi</th>
                       </tr>
                     </thead>
                     <tbody>

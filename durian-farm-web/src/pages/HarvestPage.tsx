@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from 'react';
 import { apiClient, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { AdminLayout } from '../components/AdminLayout';
@@ -410,9 +417,84 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
     average_weight_per_fruit_kg: 0,
   };
 
+  const showSeasonsTab = isSuperAdmin || moduleView === 'seasons';
+
+  function handleTabListKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'Home' && e.key !== 'End') {
+      return;
+    }
+    const tabs = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+    if (tabs.length === 0) return;
+    const currentIdx = tabs.indexOf(document.activeElement as HTMLButtonElement);
+    if (currentIdx === -1) return;
+    e.preventDefault();
+    const nextIdx =
+      e.key === 'Home'
+        ? 0
+        : e.key === 'End'
+          ? tabs.length - 1
+          : e.key === 'ArrowRight'
+            ? (currentIdx + 1) % tabs.length
+            : (currentIdx - 1 + tabs.length) % tabs.length;
+    tabs[nextIdx]?.focus();
+  }
+
+  function renderHarvestTabStrip() {
+    return (
+      <div
+        className="tab-strip tab-strip--scroll"
+        role="tablist"
+        aria-label="Bagian Panen"
+        style={{ marginTop: 0, marginBottom: 14 }}
+        onKeyDown={handleTabListKeyDown}
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={moduleView === 'sessions' && section === 'sessions'}
+          className={
+            moduleView === 'sessions' && section === 'sessions' ? 'tab-btn is-active' : 'tab-btn'
+          }
+          onClick={() => {
+            setSection('sessions');
+            onNavigate(ROUTES.harvestSessions);
+          }}
+        >
+          Sesi &amp; Hasil Panen
+        </button>
+        {canViewReports && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={moduleView === 'sessions' && section === 'reports'}
+            className={
+              moduleView === 'sessions' && section === 'reports' ? 'tab-btn is-active' : 'tab-btn'
+            }
+            onClick={() => {
+              setSection('reports');
+              onNavigate(`${ROUTES.harvestSessions}?section=reports`);
+            }}
+          >
+            Laporan &amp; Ekspor
+          </button>
+        )}
+        {showSeasonsTab && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={moduleView === 'seasons'}
+            className={moduleView === 'seasons' ? 'tab-btn is-active' : 'tab-btn'}
+            onClick={() => onNavigate(ROUTES.harvestSeasons)}
+          >
+            Musim Panen
+          </button>
+        )}
+      </div>
+    );
+  }
+
   // =========================================================================
-  // STANDALONE VIEW 1: MUSIM PANEN (FR-NAV-11 & Design Spec §8)
-  // No shortcuts/tabs to Sesi Panen, Hasil Panen, Laporan, or Ekspor!
+  // VIEW 1: MUSIM PANEN
   // =========================================================================
   if (moduleView === 'seasons') {
     return (
@@ -422,6 +504,7 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
         onNavigate={onNavigate}
       >
         <section className="card">
+          {renderHarvestTabStrip()}
           <div className="page-header-row">
             <div>
               <h1 className="page-title">Musim Panen</h1>
@@ -699,62 +782,29 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
   }
 
   // =========================================================================
-  // UNIFIED VIEW 2: SESI PANEN (FR-NAV-12 & Design Spec §8)
-  // Contains two internal sections: "Sesi & Hasil Panen" and "Laporan & Ekspor"
-  // preserving filters across both sections!
+  // VIEW 2: SESI & HASIL PANEN / LAPORAN & EKSPOR
+  // Single consolidated tab strip across the entire Panen workspace
   // =========================================================================
+  const activeSectionTitle =
+    section === 'reports' ? 'Laporan & Ekspor' : 'Sesi & Hasil Panen';
+  const activeSectionSubtitle =
+    section === 'reports'
+      ? 'Tinjau ringkasan produktivitas panen terkelompok serta unduh ekspor CSV sesuai filter cakupan.'
+      : 'Kelola sesi panen dan catatan hasil panen per pohon pada cakupan kebun Anda.';
+
   return (
     <AdminLayout
       activePage={section === 'reports' ? 'harvest-reports' : 'harvest-sessions'}
-      breadcrumbTitle={section === 'reports' ? 'Laporan Panen' : 'Sesi Panen'}
+      breadcrumbTitle={activeSectionTitle}
       onNavigate={onNavigate}
     >
       <section className="card">
-        {isSuperAdmin && (
-          <nav className="tab-strip" aria-label="Bagian Panen" style={{ marginBottom: 14 }}>
-            <a
-              href={ROUTES.harvestSessions}
-              className="tab-btn"
-              onClick={(e) => {
-                e.preventDefault();
-                onNavigate(ROUTES.harvestSessions);
-              }}
-            >
-              Sesi &amp; Hasil Panen
-            </a>
-            {canViewReports && (
-              <a
-                href={`${ROUTES.harvestSessions}?section=reports`}
-                className="tab-btn"
-                onClick={(e) => {
-                  e.preventDefault();
-                  onNavigate(`${ROUTES.harvestSessions}?section=reports`);
-                }}
-              >
-                Laporan &amp; Ekspor
-              </a>
-            )}
-            <a
-              href={ROUTES.harvestSeasons}
-              className="tab-btn is-active"
-              aria-current="page"
-              onClick={(e) => {
-                e.preventDefault();
-                onNavigate(ROUTES.harvestSeasons);
-              }}
-            >
-              Musim Panen
-            </a>
-          </nav>
-        )}
+        {renderHarvestTabStrip()}
 
         <div className="page-header-row">
           <div>
-            <h1 className="page-title">Sesi Panen</h1>
-            <p className="text-body text-secondary">
-              Kelola sesi dan hasil panen per pohon sekaligus laporan produktivitas serta ekspor
-              dalam satu modul.
-            </p>
+            <h1 className="page-title">{activeSectionTitle}</h1>
+            <p className="text-body text-secondary">{activeSectionSubtitle}</p>
           </div>
 
           {/* Contextual section actions: Buat Sesi ONLY in Sesi & Hasil; Ekspor ONLY in Laporan & Ekspor */}
@@ -910,48 +960,6 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
             </button>
           </div>
         )}
-
-        {/* Explicit 2-section internal tabs per Design Spec §8 */}
-        <div className="tab-strip" role="tablist" aria-label="Bagian modul Sesi Panen">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={section === 'sessions'}
-            className={section === 'sessions' ? 'tab-btn is-active' : 'tab-btn'}
-            onClick={() => {
-              setSection('sessions');
-              onNavigate(`${ROUTES.harvestSessions}?section=sessions`);
-            }}
-          >
-            Sesi &amp; Hasil Panen
-          </button>
-          {canViewReports && (
-            <button
-              type="button"
-              role="tab"
-              aria-selected={section === 'reports'}
-              className={section === 'reports' ? 'tab-btn is-active' : 'tab-btn'}
-              onClick={() => {
-                setSection('reports');
-                onNavigate(`${ROUTES.harvestSessions}?section=reports`);
-              }}
-            >
-              Laporan &amp; Ekspor
-            </button>
-          )}
-          {isSuperAdmin && (
-            <a
-              href={ROUTES.harvestSeasons}
-              className="tab-btn"
-              onClick={(e) => {
-                e.preventDefault();
-                onNavigate(ROUTES.harvestSeasons);
-              }}
-            >
-              Musim Panen
-            </a>
-          )}
-        </div>
 
         {feedback && (
           <div className="alert-box alert-box--info" role="status" style={{ marginTop: 16 }}>

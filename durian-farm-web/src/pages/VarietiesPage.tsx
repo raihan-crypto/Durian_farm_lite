@@ -1,34 +1,67 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { apiClient, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { AdminLayout } from '../components/AdminLayout';
 import { ModalDialog } from '../components/ModalDialog';
+import { ROUTES } from '../router';
 import type { DurianVarietyItem } from '../types/api';
 import { formatNumberId } from '../utils/format';
 
 interface VarietiesPageProps {
+  searchQuery?: string;
   onNavigate: (path: string) => void;
 }
 
-export function VarietiesPage({ onNavigate }: VarietiesPageProps) {
+export function VarietiesPage({ searchQuery = '', onNavigate }: VarietiesPageProps) {
   const { roles, permissions } = useAuth();
   const canManage = roles.includes('super_admin') || permissions.includes('varieties.manage');
 
+  const queryParams = useMemo(() => new URLSearchParams(searchQuery), [searchQuery]);
+  const detailId = queryParams.get('detail')?.trim() || '';
+
   const [items, setItems] = useState<DurianVarietyItem[]>([]);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(() => queryParams.get('q') ?? '');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  const [viewing, setViewing] = useState<DurianVarietyItem | null>(null);
+  // Detail record state (reuses loaded list item and refreshes from detail endpoint)
+  const [detailItem, setDetailItem] = useState<DurianVarietyItem | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
+
+  // Create / Edit modal state
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<DurianVarietyItem | null>(null);
   const [name, setName] = useState('');
   const [origin, setOrigin] = useState('');
   const [characteristics, setCharacteristics] = useState('');
   const [description, setDescription] = useState('');
+  const [isActive, setIsActive] = useState(true);
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+
+  // Delete confirmation modal state (only triggered from detail page)
+  const [showDelete, setShowDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  const listStateQuery = useMemo(() => {
+    const params = new URLSearchParams();
+    if (search.trim()) params.set('q', search.trim());
+    return params.toString();
+  }, [search]);
+
+  const backToListPath = listStateQuery ? `${ROUTES.varieties}?${listStateQuery}` : ROUTES.varieties;
+
+  useEffect(() => {
+    if (detailId || typeof window === 'undefined' || window.location.pathname !== ROUTES.varieties) {
+      return;
+    }
+    const desiredSearch = listStateQuery ? `?${listStateQuery}` : '';
+    if (window.location.search !== desiredSearch) {
+      window.history.replaceState(null, '', `${ROUTES.varieties}${desiredSearch}`);
+    }
+  }, [detailId, listStateQuery]);
 
   const loadVarieties = useCallback(
     async (signal?: AbortSignal) => {
@@ -61,12 +94,69 @@ export function VarietiesPage({ onNavigate }: VarietiesPageProps) {
     };
   }, [loadVarieties]);
 
+  const loadVarietyDetail = useCallback(
+    async (targetId: string, signal?: AbortSignal) => {
+      setDetailLoading(true);
+      setDetailError(null);
+      try {
+        const data = await apiClient.varietyDetail(targetId, signal);
+        if (!signal?.aborted) {
+          setDetailItem(data);
+        }
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        if (!signal?.aborted) {
+          setDetailError(
+            err instanceof ApiError ? err.message : 'Gagal memuat detail varietas durian.',
+          );
+        }
+      } finally {
+        if (!signal?.aborted) {
+          setDetailLoading(false);
+        }
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (!detailId) {
+      setDetailItem(null);
+      setDetailError(null);
+      setShowDelete(false);
+      return;
+    }
+    const cached = items.find((it) => it.id === detailId) ?? null;
+    if (cached) {
+      setDetailItem((prev) => (prev?.id === detailId ? prev : cached));
+    }
+    const controller = new AbortController();
+    void loadVarietyDetail(detailId, controller.signal);
+    return () => controller.abort();
+  }, [detailId, loadVarietyDetail]);
+
+  const activeVariety = useMemo(() => {
+    if (!detailId) return null;
+    if (detailItem?.id === detailId) return detailItem;
+    return items.find((it) => it.id === detailId) ?? null;
+  }, [detailId, detailItem, items]);
+
+  function openDetail(item: DurianVarietyItem) {
+    setFeedback(null);
+    setDetailError(null);
+    setDetailItem(item);
+    const params = new URLSearchParams(listStateQuery);
+    params.set('detail', item.id);
+    onNavigate(`${ROUTES.varieties}?${params.toString()}`);
+  }
+
   function openCreate() {
     setEditing(null);
     setName('');
     setOrigin('');
     setCharacteristics('');
     setDescription('');
+    setIsActive(true);
     setFormError(null);
     setShowForm(true);
   }
@@ -77,6 +167,7 @@ export function VarietiesPage({ onNavigate }: VarietiesPageProps) {
     setOrigin(item.origin ?? '');
     setCharacteristics(item.characteristics ?? '');
     setDescription(item.description ?? '');
+    setIsActive(item.is_active !== false);
     setFormError(null);
     setShowForm(true);
   }
@@ -96,9 +187,11 @@ export function VarietiesPage({ onNavigate }: VarietiesPageProps) {
         origin: origin.trim() || undefined,
         characteristics: characteristics.trim() || undefined,
         description: description.trim() || undefined,
+        is_active: isActive,
       };
       if (editing) {
-        await apiClient.updateVariety(editing.id, payload);
+        const updated = await apiClient.updateVariety(editing.id, payload);
+        setDetailItem((prev) => (prev?.id === editing.id ? updated : prev));
         setFeedback(`Varietas "${payload.name}" berhasil diperbarui.`);
       } else {
         await apiClient.createVariety(payload);
@@ -113,247 +206,354 @@ export function VarietiesPage({ onNavigate }: VarietiesPageProps) {
     }
   }
 
+  async function handleDelete() {
+    if (!activeVariety) return;
+    setDeleting(true);
+    setDetailError(null);
+    try {
+      await apiClient.deleteVariety(activeVariety.id);
+      setShowDelete(false);
+      setFeedback('Data dipindahkan ke Data Terhapus.');
+      void loadVarieties();
+      onNavigate(backToListPath);
+    } catch (err) {
+      setShowDelete(false);
+      setDetailError(
+        err instanceof ApiError
+          ? err.message
+          : 'Varietas tidak dapat dihapus karena masih digunakan oleh data pohon. Silakan nonaktifkan varietas ini.',
+      );
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   return (
     <AdminLayout
       activePage="varieties"
-      breadcrumbTitle="Varietas Durian"
+      breadcrumbTitle={
+        detailId
+          ? activeVariety
+            ? `Varietas Durian / ${activeVariety.name}`
+            : 'Detail Varietas Durian'
+          : 'Varietas Durian'
+      }
       onNavigate={onNavigate}
     >
-      <section className="card">
-        <div className="page-header-row">
-          <div>
-            <h1 className="page-title">Varietas Durian</h1>
-            <p className="text-body text-secondary">
-              {formatNumberId(items.length)} varietas durian terdaftar beserta kode varietasnya.
-            </p>
-          </div>
-          <div className="page-header-actions">
-            <input
-              type="search"
-              aria-label="Cari varietas atau kode"
-              className="field-input search-input"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari nama atau kode varietas…"
-            />
-            {canManage && (
-              <button type="button" className="btn btn-primary" onClick={openCreate}>
-                Tambah Varietas
-              </button>
-            )}
-          </div>
-        </div>
+      {detailId ? (
+        <>
+          {feedback && (
+            <div className="alert-box alert-box--info" role="status">
+              <span className="alert-icon" aria-hidden="true">
+                ✓
+              </span>
+              <span>{feedback}</span>
+            </div>
+          )}
 
-        {feedback && (
-          <div className="alert-box alert-box--info" role="status" style={{ marginTop: 16 }}>
-            <span className="alert-icon" aria-hidden="true">✓</span>
-            <span>{feedback}</span>
-          </div>
-        )}
-        {error && (
-          <div className="alert-box alert-box--error" role="alert" style={{ marginTop: 16 }}>
-            <span className="alert-icon" aria-hidden="true">!</span>
-            <span>{error}</span>
-          </div>
-        )}
-
-        {loading ? (
-          <p className="text-body text-secondary" style={{ marginTop: 20 }}>
-            Memuat katalog varietas…
-          </p>
-        ) : items.length === 0 ? (
-          <div className="empty-state" style={{ marginTop: 20 }}>
-            <strong>Belum ada data varietas untuk ditampilkan.</strong>
-            <p>Tambahkan varietas durian agar dapat dipilih saat mendaftarkan pohon.</p>
-          </div>
-        ) : (
-          <>
-            {/* Desktop Table: Kolom Kode dan Nama Varietas sesuai Design Spec §5 */}
+          {detailError && (
             <div
-              className="table-wrap territory-desktop-table"
-              tabIndex={0}
-              role="region"
-              aria-label="Daftar varietas durian"
-              style={{ marginTop: 20 }}
+              className="alert-box alert-box--error"
+              role="alert"
+              style={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}
             >
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Kode</th>
-                    <th scope="col">Nama Varietas</th>
-                    <th scope="col">Asal</th>
-                    <th scope="col">Pohon</th>
-                    <th scope="col">Deskripsi</th>
-                    <th scope="col">Aksi</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {items.map((v) => (
-                    <tr key={v.id}>
-                      <td>
-                        {v.code ? (
-                          <span className="inline-code">{v.code}</span>
-                        ) : (
-                          <span className="text-sm text-secondary">Kode belum tersedia</span>
-                        )}
-                      </td>
-                      <td>
-                        <button
-                          type="button"
-                          className="table-primary-link"
-                          onClick={() => setViewing(v)}
-                        >
-                          {v.name}
-                        </button>
-                      </td>
-                      <td>{v.origin || 'Belum tersedia'}</td>
-                      <td>{formatNumberId(v.trees_count ?? 0)} pohon</td>
-                      <td>{v.description || '—'}</td>
-                      <td>
-                        <div className="row-actions-split">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span className="alert-icon" aria-hidden="true">
+                  !
+                </span>
+                <span>{detailError}</span>
+              </div>
+              {!activeVariety && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-compact"
+                  onClick={() => onNavigate(backToListPath)}
+                >
+                  Kembali ke daftar
+                </button>
+              )}
+            </div>
+          )}
+
+          {detailLoading && !activeVariety ? (
+            <div className="card" role="status">
+              <p className="text-body text-secondary">Memuat detail varietas durian…</p>
+            </div>
+          ) : activeVariety ? (
+            <section className="card" aria-labelledby="variety-detail-title">
+              <nav className="breadcrumb-trail" aria-label="Jejak katalog varietas">
+                <button
+                  type="button"
+                  className="breadcrumb-link"
+                  onClick={() => onNavigate(backToListPath)}
+                >
+                  Varietas Durian
+                </button>
+                <span aria-hidden="true">/</span>
+                <span>{activeVariety.name}</span>
+              </nav>
+
+              <div className="page-header-row">
+                <div>
+                  <span
+                    className={
+                      activeVariety.is_active !== false
+                        ? 'status-badge status-badge--success'
+                        : 'status-badge'
+                    }
+                  >
+                    <span aria-hidden="true">
+                      {activeVariety.is_active !== false ? '✓' : '○'}
+                    </span>
+                    <span>{activeVariety.is_active !== false ? 'Aktif' : 'Nonaktif'}</span>
+                  </span>
+                  <h1 id="variety-detail-title" className="page-title" style={{ marginTop: 8 }}>
+                    {activeVariety.name}
+                  </h1>
+                  <p className="text-sm text-secondary" style={{ marginTop: 4 }}>
+                    Kode Varietas:{' '}
+                    {activeVariety.code ? (
+                      <strong className="inline-code">{activeVariety.code}</strong>
+                    ) : (
+                      <span>Kode belum tersedia</span>
+                    )}
+                  </p>
+                </div>
+
+                {canManage && (
+                  <div className="row-actions">
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      aria-label={`Edit Varietas ${activeVariety.name}`}
+                      onClick={() => openEdit(activeVariety)}
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-danger-outline"
+                      aria-label={`Hapus Varietas ${activeVariety.name}`}
+                      onClick={() => setShowDelete(true)}
+                    >
+                      Hapus
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="meta-grid" style={{ marginTop: 18 }}>
+                <div className="meta-tile">
+                  <span className="meta-tile-label">Kode Varietas</span>
+                  <span className="meta-tile-value">
+                    {activeVariety.code || 'Belum tersedia'}
+                  </span>
+                </div>
+                <div className="meta-tile">
+                  <span className="meta-tile-label">Asal Daerah</span>
+                  <span className="meta-tile-value">
+                    {activeVariety.origin || 'Belum tersedia'}
+                  </span>
+                </div>
+                <div className="meta-tile">
+                  <span className="meta-tile-label">Pohon Terdaftar</span>
+                  <span className="meta-tile-value">
+                    {formatNumberId(activeVariety.trees_count ?? 0)} pohon
+                  </span>
+                </div>
+              </div>
+
+              <div className="meta-grid" style={{ marginTop: 16 }}>
+                <div className="meta-tile">
+                  <span className="meta-tile-label">Karakteristik Buah</span>
+                  <span className="meta-tile-value">
+                    {activeVariety.characteristics || 'Belum tercatat'}
+                  </span>
+                </div>
+                <div className="meta-tile">
+                  <span className="meta-tile-label">Deskripsi</span>
+                  <span className="meta-tile-value">
+                    {activeVariety.description || 'Belum tercatat'}
+                  </span>
+                </div>
+              </div>
+            </section>
+          ) : null}
+        </>
+      ) : (
+        <section className="card">
+          <div className="page-header-row">
+            <div>
+              <h1 className="page-title">Varietas Durian</h1>
+              <p className="text-body text-secondary">
+                {formatNumberId(items.length)} varietas durian terdaftar beserta kode varietasnya.
+              </p>
+            </div>
+            <div className="page-header-actions">
+              <input
+                type="search"
+                aria-label="Cari varietas atau kode"
+                className="field-input search-input"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Cari nama atau kode varietas…"
+              />
+              {canManage && (
+                <button type="button" className="btn btn-primary" onClick={openCreate}>
+                  Tambah Varietas
+                </button>
+              )}
+            </div>
+          </div>
+
+          {feedback && (
+            <div className="alert-box alert-box--info" role="status" style={{ marginTop: 16 }}>
+              <span className="alert-icon" aria-hidden="true">
+                ✓
+              </span>
+              <span>{feedback}</span>
+            </div>
+          )}
+          {error && (
+            <div className="alert-box alert-box--error" role="alert" style={{ marginTop: 16 }}>
+              <span className="alert-icon" aria-hidden="true">
+                !
+              </span>
+              <span>{error}</span>
+            </div>
+          )}
+
+          {loading ? (
+            <p className="text-body text-secondary" style={{ marginTop: 20 }}>
+              Memuat katalog varietas…
+            </p>
+          ) : items.length === 0 ? (
+            <div className="empty-state" style={{ marginTop: 20 }}>
+              {search.trim() ? (
+                <>
+                  <strong>Tidak ada varietas yang cocok</strong>
+                  <p>Periksa kembali kata kunci pencarian nama atau kode varietas.</p>
+                </>
+              ) : (
+                <>
+                  <strong>Belum ada data varietas untuk ditampilkan.</strong>
+                  <p>Tambahkan varietas durian agar dapat dipilih saat mendaftarkan pohon.</p>
+                </>
+              )}
+            </div>
+          ) : (
+            <>
+              <div
+                className="table-wrap territory-desktop-table"
+                tabIndex={0}
+                role="region"
+                aria-label="Daftar varietas durian"
+                style={{ marginTop: 20 }}
+              >
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Kode</th>
+                      <th scope="col">Nama Varietas</th>
+                      <th scope="col">Asal</th>
+                      <th scope="col">Pohon</th>
+                      <th scope="col">Status</th>
+                      <th scope="col">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {items.map((v) => (
+                      <tr key={v.id}>
+                        <td>
+                          {v.code ? (
+                            <span className="inline-code">{v.code}</span>
+                          ) : (
+                            <span className="text-sm text-secondary">Kode belum tersedia</span>
+                          )}
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className="table-primary-link"
+                            onClick={() => openDetail(v)}
+                          >
+                            {v.name}
+                          </button>
+                          {v.description && (
+                            <div className="text-sm text-secondary">{v.description}</div>
+                          )}
+                        </td>
+                        <td>{v.origin || 'Belum tersedia'}</td>
+                        <td>{formatNumberId(v.trees_count ?? 0)} pohon</td>
+                        <td>
+                          <span
+                            className={
+                              v.is_active !== false
+                                ? 'status-badge status-badge--success'
+                                : 'status-badge'
+                            }
+                          >
+                            <span aria-hidden="true">{v.is_active !== false ? '✓' : '○'}</span>
+                            <span>{v.is_active !== false ? 'Aktif' : 'Nonaktif'}</span>
+                          </span>
+                        </td>
+                        <td>
                           <button
                             type="button"
                             className="btn btn-secondary btn-compact"
-                            onClick={() => setViewing(v)}
+                            aria-label={`Selengkapnya Varietas ${v.name}`}
+                            onClick={() => openDetail(v)}
                           >
-                            Lihat detail
+                            Selengkapnya
                           </button>
-                          {canManage && (
-                            <button
-                              type="button"
-                              className="btn btn-outline btn-compact"
-                              aria-label={`Edit Varietas ${v.name}`}
-                              onClick={() => openEdit(v)}
-                            >
-                              Edit
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
 
-            {/* Mobile Cards: Kode terbaca jelas tepat di bawah nama varietas */}
-            <div className="territory-mobile-list" style={{ marginTop: 16 }}>
-              {items.map((v) => (
-                <article key={v.id} className="garden-mobile-card">
-                  <div className="garden-mobile-head">
-                    <div>
-                      <h2 className="garden-mobile-title">{v.name}</h2>
-                      <p className="text-body" style={{ marginTop: 4 }}>
-                        {v.code ? (
-                          <>
-                            Kode Varietas: <strong className="inline-code">{v.code}</strong>
-                          </>
-                        ) : (
-                          <span className="text-secondary">Kode belum tersedia</span>
-                        )}
-                      </p>
+              <div className="territory-mobile-list" style={{ marginTop: 16 }}>
+                {items.map((v) => (
+                  <article key={v.id} className="garden-mobile-card">
+                    <div className="garden-mobile-head">
+                      <div>
+                        <h2 className="garden-mobile-title">{v.name}</h2>
+                        <p className="text-body" style={{ marginTop: 4 }}>
+                          {v.code ? (
+                            <>
+                              Kode Varietas: <strong className="inline-code">{v.code}</strong>
+                            </>
+                          ) : (
+                            <span className="text-secondary">Kode belum tersedia</span>
+                          )}
+                        </p>
+                      </div>
+                      <span className="status-badge status-badge--info">
+                        <span>{formatNumberId(v.trees_count ?? 0)} pohon</span>
+                      </span>
                     </div>
-                    <span className="status-badge status-badge--info">
-                      <span>{formatNumberId(v.trees_count ?? 0)} pohon</span>
-                    </span>
-                  </div>
-                  <p className="text-sm text-secondary">
-                    Asal: {v.origin || 'Belum tersedia'}
-                  </p>
-                  <div className="garden-mobile-actions">
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      onClick={() => setViewing(v)}
-                    >
-                      Lihat detail
-                    </button>
-                    {canManage && (
+                    <p className="text-sm text-secondary">
+                      Asal: {v.origin || 'Belum tersedia'} •{' '}
+                      {v.is_active !== false ? 'Aktif' : 'Nonaktif'}
+                    </p>
+                    <div className="garden-mobile-actions">
                       <button
                         type="button"
-                        className="btn btn-secondary"
-                        aria-label={`Edit Varietas ${v.name}`}
-                        onClick={() => openEdit(v)}
+                        className="btn btn-primary"
+                        aria-label={`Selengkapnya Varietas ${v.name}`}
+                        onClick={() => openDetail(v)}
                       >
-                        Edit
+                        Selengkapnya
                       </button>
-                    )}
-                  </div>
-                </article>
-              ))}
-            </div>
-          </>
-        )}
-      </section>
-
-      {/* Detail Varietas Modal: Kode ditampilkan jelas dekat Nama Varietas */}
-      <ModalDialog
-        open={Boolean(viewing)}
-        titleId="variety-detail-title"
-        onClose={() => setViewing(null)}
-        wide
-      >
-        <div className="page-header-row">
-          <div>
-            <h2 id="variety-detail-title">{viewing?.name}</h2>
-            <p className="text-body" style={{ marginTop: 6 }}>
-              Kode Varietas:{' '}
-              {viewing?.code ? (
-                <strong className="inline-code">{viewing.code}</strong>
-              ) : (
-                <span className="text-secondary">Kode belum tersedia</span>
-              )}
-            </p>
-          </div>
-          {canManage && viewing && (
-            <button
-              type="button"
-              className="btn btn-secondary btn-compact"
-              onClick={() => {
-                const current = viewing;
-                setViewing(null);
-                openEdit(current);
-              }}
-            >
-              Edit
-            </button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </>
           )}
-        </div>
-
-        <div className="meta-grid">
-          <div className="meta-tile">
-            <span className="meta-tile-label">Asal Daerah</span>
-            <span className="meta-tile-value">{viewing?.origin || 'Belum tersedia'}</span>
-          </div>
-          <div className="meta-tile">
-            <span className="meta-tile-label">Pohon Terdaftar</span>
-            <span className="meta-tile-value">
-              {formatNumberId(viewing?.trees_count ?? 0)} pohon
-            </span>
-          </div>
-        </div>
-
-        {(viewing?.characteristics || viewing?.description) && (
-          <div className="card-raised" style={{ display: 'grid', gap: 8 }}>
-            {viewing.characteristics && (
-              <p className="text-sm">
-                <strong>Karakteristik:</strong> {viewing.characteristics}
-              </p>
-            )}
-            {viewing.description && (
-              <p className="text-sm text-secondary">
-                <strong>Deskripsi:</strong> {viewing.description}
-              </p>
-            )}
-          </div>
-        )}
-
-        <div className="modal-actions">
-          <button type="button" className="btn btn-secondary" onClick={() => setViewing(null)}>
-            Tutup
-          </button>
-        </div>
-      </ModalDialog>
+        </section>
+      )}
 
       <ModalDialog
         open={showForm}
@@ -365,7 +565,9 @@ export function VarietiesPage({ onNavigate }: VarietiesPageProps) {
         <h2 id="var-title">{editing ? 'Edit Varietas Durian' : 'Tambah Varietas Durian'}</h2>
         {formError && (
           <div className="alert-box alert-box--error" role="alert">
-            <span className="alert-icon" aria-hidden="true">!</span>
+            <span className="alert-icon" aria-hidden="true">
+              !
+            </span>
             <span>{formError}</span>
           </div>
         )}
@@ -434,6 +636,14 @@ export function VarietiesPage({ onNavigate }: VarietiesPageProps) {
               onChange={(e) => setDescription(e.target.value)}
             />
           </div>
+          <label className="checkbox-item">
+            <input
+              type="checkbox"
+              checked={isActive}
+              onChange={(e) => setIsActive(e.target.checked)}
+            />
+            <span>Varietas aktif (dapat dipilih saat mendaftarkan pohon baru)</span>
+          </label>
           <div className="modal-actions">
             <button
               type="button"
@@ -448,6 +658,38 @@ export function VarietiesPage({ onNavigate }: VarietiesPageProps) {
             </button>
           </div>
         </form>
+      </ModalDialog>
+
+      <ModalDialog
+        open={showDelete && Boolean(activeVariety)}
+        titleId="variety-delete-title"
+        onClose={() => setShowDelete(false)}
+        busy={deleting}
+      >
+        <h2 id="variety-delete-title">Pindahkan Varietas ke Data Terhapus?</h2>
+        <p className="text-body text-secondary">
+          Varietas <strong>{activeVariety?.name}</strong> akan dipindahkan ke Data Terhapus. Data
+          dapat dipulihkan oleh Super Admin sesuai kebijakan sistem.
+        </p>
+        <div className="modal-actions">
+          <button
+            type="button"
+            className="btn btn-secondary"
+            autoFocus
+            disabled={deleting}
+            onClick={() => setShowDelete(false)}
+          >
+            Batal
+          </button>
+          <button
+            type="button"
+            className="btn btn-danger"
+            disabled={deleting}
+            onClick={() => void handleDelete()}
+          >
+            {deleting ? 'Memindahkan…' : 'Hapus'}
+          </button>
+        </div>
       </ModalDialog>
     </AdminLayout>
   );

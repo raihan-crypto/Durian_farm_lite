@@ -494,6 +494,9 @@ export function PetaniGardenDashboard({
     setHarvestSummary(null);
     setHarvestLoaded(false);
     setHarvestError(null);
+    setSales([]);
+    setSalesGrossIdr(null);
+    setSalesError(null);
     setTreeSearch('');
     setTreeStatusFilter('');
     setFeedback(null);
@@ -1162,7 +1165,11 @@ export function PetaniGardenDashboard({
                 harvestWeightKg={canViewHarvest ? totalHarvestWeight : null}
                 harvestFruitCount={canViewHarvest ? totalHarvestFruits : null}
                 revenueIdr={
-                  canViewSales ? (harvestSummary?.totals?.gross_revenue_idr ?? salesGrossIdr) : null
+                  canViewSales
+                    ? harvestSummary?.totals && 'gross_revenue_idr' in harvestSummary.totals
+                      ? (harvestSummary.totals.gross_revenue_idr ?? null)
+                      : salesGrossIdr
+                    : null
                 }
                 loading={loadingHarvest && !harvestLoaded && canViewHarvest}
                 ariaLabel={`Ringkasan kebun ${garden.name}`}

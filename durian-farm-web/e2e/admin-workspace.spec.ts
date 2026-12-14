@@ -299,4 +299,191 @@ test.describe('C. Workspace Super Admin (ADM-01..ADM-15 / WEB-ADM-01..WEB-ADM-12
       await expect(purgeRow).toHaveCount(0, { timeout: 15_000 });
     }
   });
+
+  test('WEB-ADM-13: pola daftar-detail Desa, Kebun, Varietas, Produk & tab tunggal Panen', async ({
+    page,
+  }) => {
+    const fx = loadFixtures();
+    const runId = uniqueRunId('ux');
+    await loginViaApiToken(page, fx.users.admin.email, fx.password);
+
+    // 1. Desa (/villages): hanya "Lihat selengkapnya" di daftar, Edit/Hapus di detail + state cari terjaga
+    await page.goto('/villages');
+    const villageSearch = page.getByRole('searchbox', { name: /Cari nama desa/i });
+    await villageSearch.fill(fx.territory.villageA.name);
+    const villageRow = page.locator('tbody tr', { hasText: fx.territory.villageA.name }).first();
+    await expect(villageRow).toBeVisible();
+    await expect(villageRow.getByRole('button', { name: /^Edit/i })).toHaveCount(0);
+    await expect(villageRow.getByRole('button', { name: /^Hapus/i })).toHaveCount(0);
+    await villageRow.getByRole('button', { name: /Lihat selengkapnya/i }).click();
+
+    await expect(page).toHaveURL(new RegExp(`/villages/${fx.territory.villageA.id}`));
+    await expect(page.getByRole('button', { name: /^Edit Desa/i })).toBeVisible();
+    const delVillageBtn = page.getByRole('button', { name: /^Hapus Desa/i });
+    await expect(delVillageBtn).toBeVisible();
+    await delVillageBtn.click();
+    let confirmDlg = page.getByRole('dialog');
+    await expect(confirmDlg).toBeVisible();
+    await confirmDlg.getByRole('button', { name: 'Batal' }).click();
+    await expect(confirmDlg).toBeHidden();
+    // Dependency guard: Desa A masih memiliki blok aktif
+    await delVillageBtn.click();
+    confirmDlg = page.getByRole('dialog');
+    await confirmDlg.getByRole('button', { name: 'Hapus' }).click();
+    await expect(page.getByRole('alert')).toBeVisible();
+    await page.getByRole('navigation', { name: /Jejak wilayah/i }).getByRole('button', { name: 'Desa' }).click();
+    await expect(page.getByRole('searchbox', { name: /Cari nama desa/i })).toHaveValue(
+      fx.territory.villageA.name,
+    );
+
+    // 2. Kebun (/gardens): hanya "Lihat selengkapnya" di daftar, Edit/Hapus di detail + state cari terjaga
+    await page.goto('/gardens');
+    const gardenSearch = page.getByRole('searchbox', { name: /Cari nama kebun/i });
+    await gardenSearch.fill(fx.gardens.gardenA.name);
+    const gardenRow = page.locator('tbody tr', { hasText: fx.gardens.gardenA.name }).first();
+    await expect(gardenRow).toBeVisible();
+    await expect(gardenRow.getByRole('button', { name: /^Edit/i })).toHaveCount(0);
+    await expect(gardenRow.getByRole('button', { name: /^Hapus/i })).toHaveCount(0);
+    await gardenRow.getByRole('button', { name: /Lihat selengkapnya/i }).click();
+
+    await expect(page).toHaveURL(new RegExp(`/gardens/${fx.gardens.gardenA.id}`));
+    await expect(page.getByRole('button', { name: /^Edit Kebun/i })).toBeVisible();
+    const delGardenBtn = page.getByRole('button', { name: /^Hapus Kebun/i });
+    await expect(delGardenBtn).toBeVisible();
+    await delGardenBtn.click();
+    confirmDlg = page.getByRole('dialog');
+    await confirmDlg.getByRole('button', { name: 'Hapus' }).click();
+    await expect(page.getByRole('alert')).toBeVisible();
+    await page.getByRole('navigation', { name: /Jejak wilayah/i }).getByRole('button', { name: 'Kebun' }).click();
+    await expect(page.getByRole('searchbox', { name: /Cari nama kebun/i })).toHaveValue(
+      fx.gardens.gardenA.name,
+    );
+
+    // 3. Varietas (/varieties): hanya "Selengkapnya" di daftar; Edit & Hapus berada di detail
+    await page.goto('/varieties');
+    const mkRow = page.locator('tbody tr', { hasText: fx.varieties.mk.name }).first();
+    await expect(mkRow).toBeVisible();
+    await expect(mkRow.getByRole('button', { name: /^Edit/i })).toHaveCount(0);
+    await expect(mkRow.getByRole('button', { name: /^Hapus/i })).toHaveCount(0);
+    await mkRow.getByRole('button', { name: /Selengkapnya/i }).click();
+    await expect(
+      page.getByRole('heading', { level: 1, name: new RegExp(fx.varieties.mk.name) }),
+    ).toBeVisible();
+    await expectNoSeriousAxeViolations(page, 'Admin Variety Detail');
+    // Dependency guard on variety used by trees
+    await page.getByRole('button', { name: /^Hapus Varietas/i }).click();
+    confirmDlg = page.getByRole('dialog');
+    await confirmDlg.getByRole('button', { name: 'Hapus' }).click();
+    await expect(page.getByRole('alert')).toContainText(/tidak dapat dihapus|digunakan/i);
+    await page
+      .getByRole('navigation', { name: /Jejak katalog varietas/i })
+      .getByRole('button', { name: /Varietas Durian/i })
+      .click();
+
+    // Create disposable variety, edit & soft-delete from detail
+    await page.getByRole('button', { name: /Tambah Varietas/i }).click();
+    let formDlg = page.getByRole('dialog');
+    const dispVarName = `Var Detail ${runId}`;
+    await formDlg.locator('#v-name').fill(dispVarName);
+    await formDlg.getByRole('button', { name: 'Simpan' }).click();
+    await expect(formDlg).toBeHidden();
+    await page
+      .locator('tbody tr', { hasText: dispVarName })
+      .first()
+      .getByRole('button', { name: /Selengkapnya/i })
+      .click();
+    await page.getByRole('button', { name: /^Edit Varietas/i }).click();
+    formDlg = page.getByRole('dialog');
+    await formDlg.locator('#v-origin').fill('Wonosobo');
+    await formDlg.getByRole('button', { name: 'Simpan' }).click();
+    await expect(formDlg).toBeHidden();
+    await expect(page.getByText('Wonosobo')).toBeVisible();
+    await page.getByRole('button', { name: /^Hapus Varietas/i }).click();
+    confirmDlg = page.getByRole('dialog');
+    await confirmDlg.getByRole('button', { name: 'Hapus' }).click();
+    await expect(page.locator('tbody tr', { hasText: dispVarName })).toHaveCount(0);
+
+    // 4. Produk (/products): hanya "Selengkapnya" di daftar; detail mengikuti pola Varietas + Edit/Hapus di detail
+    await page.goto('/products');
+    const npkRow = page.locator('tbody tr', { hasText: fx.products.npk.name }).first();
+    await expect(npkRow).toBeVisible();
+    await expect(npkRow.getByRole('button', { name: /^Edit|^Ubah/i })).toHaveCount(0);
+    await expect(npkRow.getByRole('button', { name: /^Hapus/i })).toHaveCount(0);
+    await npkRow.getByRole('button', { name: /Selengkapnya/i }).click();
+    await expect(
+      page.getByRole('heading', { level: 1, name: new RegExp(fx.products.npk.name) }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('heading', { level: 2, name: /Pemakaian pada Catatan Aktivitas/i }),
+    ).toBeVisible();
+    await expectNoSeriousAxeViolations(page, 'Admin Product Detail');
+    // Dependency guard on NPK used in fertilization fixture
+    await page.getByRole('button', { name: /^Hapus Produk/i }).click();
+    confirmDlg = page.getByRole('dialog');
+    await confirmDlg.getByRole('button', { name: 'Hapus' }).click();
+    await expect(page.getByRole('alert')).toContainText(/tidak dapat dihapus|digunakan/i);
+    await page
+      .getByRole('navigation', { name: /Jejak katalog produk/i })
+      .getByRole('button', { name: /Produk Pertanian/i })
+      .click();
+
+    // Create disposable product, edit & soft-delete from detail
+    await page.getByRole('button', { name: /Tambah Produk/i }).click();
+    formDlg = page.getByRole('dialog');
+    const dispProdName = `Prod Detail ${runId}`;
+    await formDlg.locator('#pf-name').fill(dispProdName);
+    await formDlg.locator('#pf-cat').selectOption(fx.products.catPupuk.id);
+    await formDlg.locator('#pf-unit').fill('liter');
+    await formDlg.getByRole('button', { name: /Simpan produk/i }).click();
+    await expect(formDlg).toBeHidden();
+    await page
+      .locator('tbody tr', { hasText: dispProdName })
+      .first()
+      .getByRole('button', { name: /Selengkapnya/i })
+      .click();
+    await page.getByRole('button', { name: /^Edit Produk/i }).click();
+    formDlg = page.getByRole('dialog');
+    await formDlg.locator('#pf-brand').fill('Merek Uji');
+    await formDlg.getByRole('button', { name: /Simpan produk/i }).click();
+    await expect(formDlg).toBeHidden();
+    await expect(page.getByText('Merek Uji')).toBeVisible();
+    await page.getByRole('button', { name: /^Hapus Produk/i }).click();
+    confirmDlg = page.getByRole('dialog');
+    await confirmDlg.getByRole('button', { name: 'Hapus' }).click();
+    await expect(page.locator('tbody tr', { hasText: dispProdName })).toHaveCount(0);
+
+    // 5. Panen (/harvest): tepat satu baris tab, sinkron antara tab aktif, judul, isi, dan route
+    await page.goto('/harvest');
+    await expect(page.getByRole('tablist')).toHaveCount(1);
+    await expect(page.locator('.tab-strip')).toHaveCount(1);
+    const sessionsTab = page.getByRole('tab', { name: /Sesi & Hasil Panen/i });
+    const reportsTab = page.getByRole('tab', { name: /Laporan & Ekspor/i });
+    const seasonsTab = page.getByRole('tab', { name: /Musim Panen/i });
+    await expect(sessionsTab).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('heading', { level: 1, name: 'Sesi & Hasil Panen' })).toBeVisible();
+    await expectNoSeriousAxeViolations(page, 'Admin Harvest Sessions Tab');
+
+    // Keyboard arrow navigation inside tablist
+    await sessionsTab.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(reportsTab).toBeFocused();
+    await reportsTab.click();
+    await expect(page).toHaveURL(/\/harvest\/sessions\?section=reports$/);
+    await expect(page.getByRole('tablist')).toHaveCount(1);
+    await expect(page.locator('.tab-strip')).toHaveCount(1);
+    await expect(reportsTab).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('heading', { level: 1, name: 'Laporan & Ekspor' })).toBeVisible();
+    await expectNoSeriousAxeViolations(page, 'Admin Harvest Reports Tab');
+
+    await seasonsTab.click();
+    await expect(page).toHaveURL(/\/harvest\/seasons$/);
+    await expect(page.getByRole('tablist')).toHaveCount(1);
+    await expect(page.locator('.tab-strip')).toHaveCount(1);
+    await expect(page.getByRole('tab', { name: /Musim Panen/i })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await expect(page.getByRole('heading', { level: 1, name: 'Musim Panen' })).toBeVisible();
+    await expectNoSeriousAxeViolations(page, 'Admin Harvest Seasons Tab');
+  });
 });

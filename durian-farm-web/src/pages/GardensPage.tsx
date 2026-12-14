@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiClient, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { AddGardenWizardModal } from '../components/AddGardenWizardModal';
 import { AdminLayout } from '../components/AdminLayout';
-import { ModalDialog } from '../components/ModalDialog';
 import { PetaniGardenCard, PetaniSummaryCards } from '../components/PetaniSharedCards';
 import {
   EMPTY_TERRITORY_FILTER,
@@ -11,20 +10,29 @@ import {
   type TerritoryFilterValue,
 } from '../components/TerritoryFilterControl';
 import { ROUTES } from '../router';
-import type {
-  GardenItem,
-  DashboardSummary,
-  PaginationMeta,
-  RegistrationBlockOption,
-  RegistrationVillageOption,
+import {
+  extractGrossRevenueIdr,
+  type GardenItem,
+  type DashboardSummary,
+  type PaginationMeta,
 } from '../types/api';
 import { formatAreaM2, formatGardenNumber, formatNumberId, resolveAreaM2 } from '../utils/format';
 
 interface GardensPageProps {
+  searchQuery?: string;
   onNavigate: (path: string) => void;
 }
 
-export function GardensPage({ onNavigate }: GardensPageProps) {
+function parsePositivePage(raw: string | null): number {
+  const parsed = Number.parseInt(raw ?? '1', 10);
+  return Number.isFinite(parsed) && parsed > 1 ? parsed : 1;
+}
+
+function parseLocationStatus(raw: string | null): string {
+  return raw === 'complete' || raw === 'incomplete' ? raw : '';
+}
+
+export function GardensPage({ searchQuery = '', onNavigate }: GardensPageProps) {
   const { roles, permissions } = useAuth();
   const isSuperAdmin = roles.includes('super_admin');
   const isOwnerRole =
@@ -34,17 +42,15 @@ export function GardensPage({ onNavigate }: GardensPageProps) {
     isSuperAdmin ||
     permissions.includes('gardens.manage') ||
     permissions.includes('territory.manage');
+  const canViewSales = isSuperAdmin || permissions.includes('sales.view');
 
-  const editNameRef = useRef<HTMLInputElement>(null);
+  const initialParams = useMemo(() => new URLSearchParams(searchQuery), []);
 
   const [items, setItems] = useState<GardenItem[]>([]);
   const [dashboardSummary, setDashboardSummary] = useState<DashboardSummary | null>(null);
   const [dashboardSummaryLoading, setDashboardSummaryLoading] = useState(true);
   const [dashboardSummaryError, setDashboardSummaryError] = useState(false);
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
-  const [villages, setVillages] = useState<RegistrationVillageOption[]>([]);
-  const [blocks, setBlocks] = useState<RegistrationBlockOption[]>([]);
-  const [territoryLoadError, setTerritoryLoadError] = useState<string | null>(null);
   const [pagination, setPagination] = useState<PaginationMeta>({
     current_page: 1,
     last_page: 1,
@@ -52,11 +58,23 @@ export function GardensPage({ onNavigate }: GardensPageProps) {
     total: 0,
   });
 
-  const [search, setSearch] = useState('');
-  const [appliedSearch, setAppliedSearch] = useState('');
-  const [territoryFilter, setTerritoryFilter] = useState<TerritoryFilterValue>(EMPTY_TERRITORY_FILTER);
-  const [filterLocationStatus, setFilterLocationStatus] = useState('');
-  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState(() => initialParams.get('q') ?? '');
+  const [appliedSearch, setAppliedSearch] = useState(() =>
+    (initialParams.get('q') ?? '').trim(),
+  );
+  const [territoryFilter, setTerritoryFilter] = useState<TerritoryFilterValue>(() => ({
+    provinceName: initialParams.get('prov') ?? '',
+    regencyName: initialParams.get('reg') ?? '',
+    districtName: initialParams.get('dist') ?? '',
+    villageId: initialParams.get('vid') ?? '',
+    villageName: initialParams.get('vname') ?? '',
+    blockId: initialParams.get('bid') ?? '',
+    blockName: initialParams.get('bname') ?? '',
+  }));
+  const [filterLocationStatus, setFilterLocationStatus] = useState(() =>
+    parseLocationStatus(initialParams.get('loc')),
+  );
+  const [page, setPage] = useState(() => parsePositivePage(initialParams.get('page')));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isForbidden, setIsForbidden] = useState(false);
@@ -64,6 +82,24 @@ export function GardensPage({ onNavigate }: GardensPageProps) {
 
   // Simplified Create Garden modal
   const [showCreateWizard, setShowCreateWizard] = useState(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(searchQuery);
+    const nextSearch = params.get('q') ?? '';
+    setSearch(nextSearch);
+    setAppliedSearch(nextSearch.trim());
+    setTerritoryFilter({
+      provinceName: params.get('prov') ?? '',
+      regencyName: params.get('reg') ?? '',
+      districtName: params.get('dist') ?? '',
+      villageId: params.get('vid') ?? '',
+      villageName: params.get('vname') ?? '',
+      blockId: params.get('bid') ?? '',
+      blockName: params.get('bname') ?? '',
+    });
+    setFilterLocationStatus(parseLocationStatus(params.get('loc')));
+    setPage(parsePositivePage(params.get('page')));
+  }, [searchQuery]);
 
   useEffect(() => {
     if (!isOwnerRole) {
@@ -98,59 +134,73 @@ export function GardensPage({ onNavigate }: GardensPageProps) {
     return () => controller.abort();
   }, [isOwnerRole]);
 
-  // Edit / Pelengkapan Data modal (Desa -> Blok -> Kebun, Luas m², Patokan/Deskripsi; tanpa koordinat)
-  const [editing, setEditing] = useState<GardenItem | null>(null);
-  const [editVillageId, setEditVillageId] = useState('');
-  const [blockId, setBlockId] = useState('');
-  const [editResetNotice, setEditResetNotice] = useState<string | null>(null);
-  const [name, setName] = useState('');
-  const [gardenNumber, setGardenNumber] = useState('');
-  const [areaM2, setAreaM2] = useState('');
-  const [address, setAddress] = useState('');
-  const [description, setDescription] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
-
-  // Soft-delete confirmation
-  const [deletingItem, setDeletingItem] = useState<GardenItem | null>(null);
-  const [deleting, setDeleting] = useState(false);
-
   useEffect(() => {
     const timer = setTimeout(() => {
-      setAppliedSearch(search.trim());
-      setPage(1);
+      const next = search.trim();
+      setAppliedSearch((prev) => {
+        if (prev !== next) {
+          setPage(1);
+        }
+        return next;
+      });
     }, 250);
     return () => clearTimeout(timer);
   }, [search]);
 
-  const loadTerritoryOptions = useCallback(async (signal?: AbortSignal) => {
-    setTerritoryLoadError(null);
-    try {
-      const res = await apiClient.registrationOptions(signal);
-      if (!signal?.aborted) {
-        setVillages(res?.villages ?? []);
-        setBlocks(res?.blocks ?? []);
-      }
-    } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') {
-        return;
-      }
-      if (!signal?.aborted) {
-        setTerritoryLoadError('Daftar wilayah belum dapat dimuat. Coba lagi.');
-      }
-    }
-  }, []);
+  const buildListQuery = useCallback(
+    (searchText: string) => {
+      const params = new URLSearchParams();
+      if (searchText) params.set('q', searchText);
+      if (territoryFilter.provinceName) params.set('prov', territoryFilter.provinceName);
+      if (territoryFilter.regencyName) params.set('reg', territoryFilter.regencyName);
+      if (territoryFilter.districtName) params.set('dist', territoryFilter.districtName);
+      if (territoryFilter.villageId) params.set('vid', territoryFilter.villageId);
+      if (territoryFilter.villageName) params.set('vname', territoryFilter.villageName);
+      if (territoryFilter.blockId) params.set('bid', territoryFilter.blockId);
+      if (territoryFilter.blockName) params.set('bname', territoryFilter.blockName);
+      if (filterLocationStatus) params.set('loc', filterLocationStatus);
+      if (page > 1) params.set('page', String(page));
+      return params.toString();
+    },
+    [
+      territoryFilter.provinceName,
+      territoryFilter.regencyName,
+      territoryFilter.districtName,
+      territoryFilter.villageId,
+      territoryFilter.villageName,
+      territoryFilter.blockId,
+      territoryFilter.blockName,
+      filterLocationStatus,
+      page,
+    ],
+  );
+
+  const listStateQuery = useMemo(
+    () => buildListQuery(appliedSearch),
+    [buildListQuery, appliedSearch],
+  );
 
   useEffect(() => {
-    const controller = new AbortController();
-    void loadTerritoryOptions(controller.signal);
-    return () => controller.abort();
-  }, [loadTerritoryOptions]);
+    if (typeof window === 'undefined' || window.location.pathname !== ROUTES.gardens) {
+      return;
+    }
+    const desiredSearch = listStateQuery ? `?${listStateQuery}` : '';
+    if (window.location.search !== desiredSearch) {
+      window.history.replaceState(null, '', `${ROUTES.gardens}${desiredSearch}`);
+    }
+  }, [listStateQuery]);
 
-  const editBlocksForVillage = useMemo(
-    () => (editVillageId ? blocks.filter((b) => b.village_id === editVillageId) : []),
-    [blocks, editVillageId],
-  );
+  function openGardenDetail(targetGardenId: string) {
+    const currentQuery = buildListQuery(search.trim());
+    if (typeof window !== 'undefined' && window.location.pathname === ROUTES.gardens) {
+      const desiredSearch = currentQuery ? `?${currentQuery}` : '';
+      if (window.location.search !== desiredSearch) {
+        window.history.replaceState(null, '', `${ROUTES.gardens}${desiredSearch}`);
+      }
+    }
+    const base = ROUTES.gardenDetail(targetGardenId);
+    onNavigate(currentQuery ? `${base}?return=${encodeURIComponent(currentQuery)}` : base);
+  }
 
   const hasSearchOrFilter = Boolean(
     appliedSearch ||
@@ -240,103 +290,6 @@ export function GardensPage({ onNavigate }: GardensPageProps) {
     resetPanelFilters();
   }
 
-  function openEdit(item: GardenItem) {
-    const parentVillageId =
-      item.block?.village_id ??
-      item.block?.village?.id ??
-      blocks.find((b) => b.id === item.block_id)?.village_id ??
-      '';
-    const currentAreaM2 = resolveAreaM2(item.area_m2, item.area_hectares);
-    setEditing(item);
-    setEditVillageId(parentVillageId);
-    setBlockId(item.block_id ?? '');
-    setEditResetNotice(null);
-    setName(item.name);
-    setGardenNumber(item.garden_code ? formatGardenNumber(item.garden_code) : '');
-    setAreaM2(currentAreaM2 != null ? String(currentAreaM2) : '');
-    setAddress(item.address ?? '');
-    setDescription(item.description ?? '');
-    setFormError(null);
-    setTimeout(() => editNameRef.current?.focus(), 0);
-  }
-
-  async function handleSaveEdit(e: FormEvent) {
-    e.preventDefault();
-    if (!editing) {
-      return;
-    }
-    if (!editVillageId) {
-      setFormError('Pilih desa terlebih dahulu.');
-      return;
-    }
-    if (!blockId) {
-      setFormError('Pilih blok pada desa tersebut terlebih dahulu.');
-      return;
-    }
-    if (!name.trim()) {
-      setFormError('Nama kebun wajib diisi.');
-      editNameRef.current?.focus();
-      return;
-    }
-
-    const trimmedNum = gardenNumber.trim();
-    if (trimmedNum && (!/^\d{1,3}$/.test(trimmedNum) || Number.parseInt(trimmedNum, 10) < 1)) {
-      setFormError('Nomor kebun harus berupa angka 1 sampai 999.');
-      return;
-    }
-
-    if (areaM2.trim() && (Number.isNaN(Number(areaM2)) || Number(areaM2) < 0)) {
-      setFormError('Luas kebun (m²) harus berupa angka nol atau lebih.');
-      return;
-    }
-
-    setSaving(true);
-    setFormError(null);
-    try {
-      const payload = {
-        block_id: blockId,
-        name: name.trim(),
-        garden_code: trimmedNum ? formatGardenNumber(trimmedNum) : null,
-        area_m2: areaM2.trim() ? Number(areaM2) : null,
-        address: address.trim() || undefined,
-        description: description.trim() || undefined,
-      };
-      await apiClient.updateGarden(editing.id, payload);
-      setFeedback(`Kebun "${payload.name}" berhasil diperbarui.`);
-      setEditing(null);
-      void loadGardens();
-    } catch (err) {
-      setFormError(
-        err instanceof ApiError
-          ? `Perubahan belum tersimpan. ${err.message}`
-          : 'Perubahan belum tersimpan karena kendala koneksi. Silakan coba lagi.',
-      );
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function handleDelete() {
-    if (!deletingItem) return;
-    setDeleting(true);
-    setError(null);
-    try {
-      await apiClient.deleteGarden(deletingItem.id);
-      setFeedback('Data dipindahkan ke Data Terhapus.');
-      setDeletingItem(null);
-      void loadGardens();
-    } catch (err) {
-      setError(
-        err instanceof ApiError
-          ? err.message
-          : 'Gagal menghapus kebun. Periksa kembali apakah masih ada pohon terdaftar di kebun ini.',
-      );
-      setDeletingItem(null);
-    } finally {
-      setDeleting(false);
-    }
-  }
-
   const dashboardGardenCount = dashboardSummary?.territory?.gardens_count;
   const dashboardHarvestKg =
     dashboardSummary?.harvest_totals?.total_weight_kg ?? dashboardSummary?.harvest?.total_weight_kg ?? null;
@@ -361,7 +314,7 @@ export function GardensPage({ onNavigate }: GardensPageProps) {
             treesCount={dashboardSummary?.territory?.trees_count ?? null}
             harvestWeightKg={dashboardHarvestKg}
             harvestFruitCount={dashboardHarvestFruitCount}
-            revenueIdr={null}
+            revenueIdr={canViewSales ? extractGrossRevenueIdr(dashboardSummary) : null}
             loading={dashboardSummaryLoading}
             ariaLabel="Ringkasan seluruh kebun Petani"
           />
@@ -514,7 +467,7 @@ export function GardensPage({ onNavigate }: GardensPageProps) {
             </>
           ) : (
             <>
-              {/* Tabel Desktop (Super Admin — tidak diubah) */}
+              {/* Tabel Desktop */}
               <div
                 className="table-wrap gardens-desktop-table"
                 tabIndex={0}
@@ -525,11 +478,11 @@ export function GardensPage({ onNavigate }: GardensPageProps) {
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>Nama Kebun</th>
-                    <th>Blok &amp; Desa</th>
-                    <th>Pemilik</th>
-                    <th>Luas &amp; Pohon</th>
-                    <th>Aksi</th>
+                    <th scope="col">Nama Kebun</th>
+                    <th scope="col">Blok &amp; Desa</th>
+                    <th scope="col">Pemilik</th>
+                    <th scope="col">Luas &amp; Pohon</th>
+                    <th scope="col">Aksi</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -547,7 +500,7 @@ export function GardensPage({ onNavigate }: GardensPageProps) {
                           <button
                             type="button"
                             className="table-primary-link"
-                            onClick={() => onNavigate(ROUTES.gardenDetail(item.id))}
+                            onClick={() => openGardenDetail(item.id)}
                           >
                             {item.name}
                           </button>
@@ -592,35 +545,14 @@ export function GardensPage({ onNavigate }: GardensPageProps) {
                           </div>
                         </td>
                         <td>
-                          <div className="row-actions-split">
-                            <button
-                              type="button"
-                              className="btn btn-secondary btn-compact"
-                              onClick={() => onNavigate(ROUTES.gardenDetail(item.id))}
-                            >
-                              {isOwnerRole ? 'Buka kebun' : 'Lihat detail'}
-                            </button>
-                            {canManage && (
-                              <div className="row-actions-secondary">
-                                <button
-                                  type="button"
-                                  className="btn btn-outline btn-compact"
-                                  aria-label={`Edit Kebun ${item.name}`}
-                                  onClick={() => openEdit(item)}
-                                >
-                                  Edit
-                                </button>
-                                <button
-                                  type="button"
-                                  className="btn btn-danger-outline btn-compact"
-                                  aria-label={`Hapus Kebun ${item.name}`}
-                                  onClick={() => setDeletingItem(item)}
-                                >
-                                  Hapus
-                                </button>
-                              </div>
-                            )}
-                          </div>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-compact"
+                            aria-label={`Lihat selengkapnya Kebun ${item.name}`}
+                            onClick={() => openGardenDetail(item.id)}
+                          >
+                            Lihat selengkapnya
+                          </button>
                         </td>
                       </tr>
                     );
@@ -663,30 +595,11 @@ export function GardensPage({ onNavigate }: GardensPageProps) {
                       <button
                         type="button"
                         className="btn btn-primary"
-                        onClick={() => onNavigate(ROUTES.gardenDetail(item.id))}
+                        aria-label={`Lihat selengkapnya Kebun ${item.name}`}
+                        onClick={() => openGardenDetail(item.id)}
                       >
-                        {isOwnerRole ? 'Buka kebun' : 'Lihat detail'}
+                        Lihat selengkapnya
                       </button>
-                      {canManage && (
-                        <>
-                          <button
-                            type="button"
-                            className="btn btn-secondary"
-                            aria-label={`Edit Kebun ${item.name}`}
-                            onClick={() => openEdit(item)}
-                          >
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-danger-outline"
-                            aria-label={`Hapus Kebun ${item.name}`}
-                            onClick={() => setDeletingItem(item)}
-                          >
-                            Hapus
-                          </button>
-                        </>
-                      )}
                     </div>
                   </article>
                 );
@@ -731,258 +644,6 @@ export function GardensPage({ onNavigate }: GardensPageProps) {
           void loadGardens();
         }}
       />
-
-      <ModalDialog
-        open={Boolean(editing)}
-        titleId="garden-edit-title"
-        onClose={() => setEditing(null)}
-        busy={saving}
-        wide
-      >
-        <h2 id="garden-edit-title">Edit Kebun</h2>
-        {territoryLoadError && (
-          <div
-            className="alert-box alert-box--error"
-            role="alert"
-            style={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}
-          >
-            <span>{territoryLoadError}</span>
-            <button
-              type="button"
-              className="btn btn-secondary btn-compact"
-              onClick={() => void loadTerritoryOptions()}
-            >
-              Coba lagi
-            </button>
-          </div>
-        )}
-        {editResetNotice && (
-          <div className="alert-box alert-box--info" role="status">
-            <span className="alert-icon" aria-hidden="true">i</span>
-            <span>{editResetNotice}</span>
-          </div>
-        )}
-        {formError && (
-          <div className="alert-box alert-box--error" role="alert">
-            <span className="alert-icon" aria-hidden="true">!</span>
-            <span>{formError}</span>
-          </div>
-        )}
-        <form onSubmit={handleSaveEdit} className="auth-form" noValidate>
-          <div className="form-grid-2">
-            <div className="field">
-              <div className="field-label-row">
-                <label htmlFor="gf-village" className="field-label">
-                  Desa
-                </label>
-                <span className="field-required">Wajib</span>
-              </div>
-              <select
-                id="gf-village"
-                className="field-input"
-                value={editVillageId}
-                disabled={saving || Boolean(territoryLoadError)}
-                onChange={(e) => {
-                  const nextVillage = e.target.value;
-                  const hadBlock = Boolean(blockId);
-                  setEditVillageId(nextVillage);
-                  const nextBlocks = blocks.filter((b) => b.village_id === nextVillage);
-                  const nextBlock = nextBlocks.length === 1 ? nextBlocks[0].id : '';
-                  setBlockId(nextBlock);
-                  setFormError(null);
-                  if (hadBlock && nextBlock !== blockId) {
-                    setEditResetNotice('Pilihan blok direset mengikuti perubahan desa.');
-                  } else {
-                    setEditResetNotice(null);
-                  }
-                }}
-              >
-                <option value="">-- Pilih desa --</option>
-                {villages.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.name}
-                    {v.district ? ` — Kec. ${v.district}` : ''}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="field">
-              <div className="field-label-row">
-                <label htmlFor="gf-block" className="field-label">
-                  Blok
-                </label>
-                <span className="field-required">Wajib</span>
-              </div>
-              <select
-                id="gf-block"
-                className="field-input"
-                value={blockId}
-                disabled={!editVillageId || saving || Boolean(territoryLoadError)}
-                onChange={(e) => {
-                  setBlockId(e.target.value);
-                  setEditResetNotice(null);
-                  setFormError(null);
-                }}
-              >
-                <option value="">
-                  {!editVillageId ? 'Pilih desa terlebih dahulu' : '-- Pilih blok --'}
-                </option>
-                {editBlocksForVillage.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                    {b.block_code ? ` (${b.block_code})` : ''}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="form-grid-2">
-            <div className="field">
-              <div className="field-label-row">
-                <label htmlFor="gf-name" className="field-label">
-                  Nama Kebun
-                </label>
-                <span className="field-required">Wajib</span>
-              </div>
-              <input
-                ref={editNameRef}
-                id="gf-name"
-                type="text"
-                className="field-input"
-                value={name}
-                disabled={!blockId || saving}
-                onChange={(e) => setName(e.target.value)}
-              />
-            </div>
-
-            <div className="field">
-              <div className="field-label-row">
-                <label htmlFor="gf-number" className="field-label">
-                  Nomor Kebun (3 Digit)
-                </label>
-                <span className="field-required">Opsional</span>
-              </div>
-              <input
-                id="gf-number"
-                type="text"
-                inputMode="numeric"
-                maxLength={3}
-                className="field-input"
-                value={gardenNumber}
-                disabled={!blockId || saving}
-                onChange={(e) => setGardenNumber(e.target.value.replace(/\D/g, '').slice(0, 3))}
-                placeholder="Contoh: 027 atau 100"
-              />
-            </div>
-          </div>
-
-          <div className="form-grid-2">
-            <div className="field">
-              <div className="field-label-row">
-                <label htmlFor="gf-area" className="field-label">
-                  Luas Kebun (m²)
-                </label>
-                <span className="field-required">Opsional</span>
-              </div>
-              <input
-                id="gf-area"
-                type="number"
-                inputMode="decimal"
-                step="1"
-                min="0"
-                className="field-input"
-                value={areaM2}
-                disabled={!blockId || saving}
-                onChange={(e) => setAreaM2(e.target.value)}
-                placeholder="Contoh: 2500"
-              />
-            </div>
-
-            <div className="field">
-              <div className="field-label-row">
-                <label htmlFor="gf-address" className="field-label">
-                  Patokan / Alamat
-                </label>
-                <span className="field-required">Opsional</span>
-              </div>
-              <input
-                id="gf-address"
-                type="text"
-                className="field-input"
-                value={address}
-                disabled={!blockId || saving}
-                onChange={(e) => setAddress(e.target.value)}
-                placeholder="Contoh: Dekat jembatan timur desa"
-              />
-            </div>
-          </div>
-
-          <div className="field">
-            <div className="field-label-row">
-              <label htmlFor="gf-desc" className="field-label">
-                Deskripsi / Keterangan
-              </label>
-              <span className="field-required">Opsional</span>
-            </div>
-            <input
-              id="gf-desc"
-              type="text"
-              className="field-input"
-              value={description}
-              disabled={!blockId || saving}
-              onChange={(e) => setDescription(e.target.value)}
-            />
-          </div>
-
-          <div className="modal-actions">
-            <button
-              type="button"
-              className="btn btn-secondary"
-              disabled={saving}
-              onClick={() => setEditing(null)}
-            >
-              Batal
-            </button>
-            <button type="submit" className="btn btn-primary" disabled={saving || !blockId}>
-              {saving ? 'Menyimpan…' : 'Simpan perubahan'}
-            </button>
-          </div>
-        </form>
-      </ModalDialog>
-
-      <ModalDialog
-        open={Boolean(deletingItem)}
-        titleId="garden-delete-title"
-        onClose={() => setDeletingItem(null)}
-        busy={deleting}
-      >
-        <h2 id="garden-delete-title">Pindahkan Kebun ke Data Terhapus?</h2>
-        <p className="text-body text-secondary">
-          Kebun <strong>{deletingItem?.name}</strong> akan dipindahkan ke Data Terhapus. Data dapat
-          dipulihkan oleh Super Admin sesuai kebijakan sistem.
-        </p>
-        <div className="modal-actions">
-          <button
-            type="button"
-            className="btn btn-secondary"
-            autoFocus
-            disabled={deleting}
-            onClick={() => setDeletingItem(null)}
-          >
-            Batal
-          </button>
-          <button
-            type="button"
-            className="btn btn-danger"
-            disabled={deleting}
-            onClick={() => void handleDelete()}
-          >
-            {deleting ? 'Memindahkan…' : 'Hapus'}
-          </button>
-        </div>
-      </ModalDialog>
     </AdminLayout>
   );
 }

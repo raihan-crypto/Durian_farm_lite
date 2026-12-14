@@ -96,15 +96,21 @@ function renderWorkspacePage(
     case 'dashboard':
       return <DashboardPage onNavigate={navigate} />;
     case 'villages':
-      return <VillagesPage onNavigate={navigate} />;
+      return <VillagesPage searchQuery={searchQuery} onNavigate={navigate} />;
     case 'villageDetail':
-      return <VillageDetailPage villageId={effectiveRoute.villageId} onNavigate={navigate} />;
+      return (
+        <VillageDetailPage
+          villageId={effectiveRoute.villageId}
+          searchQuery={searchQuery}
+          onNavigate={navigate}
+        />
+      );
     case 'blocks':
       return <BlocksPage onNavigate={navigate} />;
     case 'blockDetail':
       return <BlockDetailPage blockId={effectiveRoute.blockId} onNavigate={navigate} />;
     case 'gardens':
-      return <GardensPage onNavigate={navigate} />;
+      return <GardensPage searchQuery={searchQuery} onNavigate={navigate} />;
     case 'gardenDetail':
       return (
         <GardenDetailPage
@@ -122,9 +128,9 @@ function renderWorkspacePage(
     case 'qrCodes':
       return <QrCodesPage onNavigate={navigate} />;
     case 'varieties':
-      return <VarietiesPage onNavigate={navigate} />;
+      return <VarietiesPage searchQuery={searchQuery} onNavigate={navigate} />;
     case 'products':
-      return <ProductsPage onNavigate={navigate} />;
+      return <ProductsPage searchQuery={searchQuery} onNavigate={navigate} />;
     case 'activities':
       return <ActivitiesPage searchQuery={searchQuery} onNavigate={navigate} />;
     case 'activityFertilization':

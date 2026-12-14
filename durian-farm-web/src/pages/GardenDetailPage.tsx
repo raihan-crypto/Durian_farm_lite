@@ -144,12 +144,25 @@ export function GardenDetailPage({ gardenId, searchQuery, onNavigate }: GardenDe
       />
     );
   }
-  return <SuperAdminGardenDetailView gardenId={gardenId} onNavigate={onNavigate} />;
+  return (
+    <SuperAdminGardenDetailView
+      gardenId={gardenId}
+      searchQuery={searchQuery}
+      onNavigate={onNavigate}
+    />
+  );
 }
 
-function SuperAdminGardenDetailView({ gardenId, onNavigate }: GardenDetailPageProps) {
+function SuperAdminGardenDetailView({
+  gardenId,
+  searchQuery = '',
+  onNavigate,
+}: GardenDetailPageProps) {
   const { roles, permissions } = useAuth();
   const isSuperAdmin = roles.includes('super_admin');
+  const rawReturn = new URLSearchParams(searchQuery).get('return');
+  const cleanReturn = rawReturn ? new URLSearchParams(rawReturn).toString() : '';
+  const backToGardensPath = cleanReturn ? `${ROUTES.gardens}?${cleanReturn}` : ROUTES.gardens;
   const canManage =
     isSuperAdmin ||
     permissions.includes('gardens.manage') ||
@@ -551,7 +564,7 @@ function SuperAdminGardenDetailView({ gardenId, onNavigate }: GardenDetailPagePr
     try {
       await apiClient.deleteGarden(garden.id);
       setShowDelete(false);
-      onNavigate(ROUTES.gardens);
+      onNavigate(backToGardensPath);
     } catch (err) {
       setShowDelete(false);
       setError(
@@ -643,9 +656,9 @@ function SuperAdminGardenDetailView({ gardenId, onNavigate }: GardenDetailPagePr
                   <button
                     type="button"
                     className="breadcrumb-link"
-                    onClick={() => onNavigate(ROUTES.villages)}
+                    onClick={() => onNavigate(backToGardensPath)}
                   >
-                    Desa
+                    Kebun
                   </button>
                   {garden.block?.village && (
                     <>
@@ -734,6 +747,7 @@ function SuperAdminGardenDetailView({ gardenId, onNavigate }: GardenDetailPagePr
                   <button
                     type="button"
                     className="btn btn-secondary"
+                    aria-label={`Edit Kebun ${garden.name}`}
                     onClick={() => openEditModal('edit')}
                   >
                     Edit
@@ -741,6 +755,7 @@ function SuperAdminGardenDetailView({ gardenId, onNavigate }: GardenDetailPagePr
                   <button
                     type="button"
                     className="btn btn-danger-outline"
+                    aria-label={`Hapus Kebun ${garden.name}`}
                     onClick={() => setShowDelete(true)}
                   >
                     Hapus

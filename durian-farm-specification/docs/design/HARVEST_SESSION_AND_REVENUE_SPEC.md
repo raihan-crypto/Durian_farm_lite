@@ -2,6 +2,7 @@
 
 - **Status:** DRAFT — rancangan untuk ditinjau; belum menjadi kontrak implementasi final
 - **Tanggal audit kode:** 11 Desember 2026
+- **Pembaruan UX:** 14 Desember 2026 — navigasi tab Panen tidak boleh terduplikasi
 - **Cakupan:** alur pembuatan sesi panen pada konteks kebun dan sumber data revenue Petani
 - **Batas dokumen:** spesifikasi ini tidak mengubah atau menyatakan kode aplikasi/database telah diimplementasikan
 
@@ -53,6 +54,8 @@ Karena tidak ada satu kebun yang menjadi konteks, Admin memilih kebun terlebih d
 - Nama sesi bukan pengganti tanggal, musim, atau kebun. Pengguna boleh mengosongkannya.
 - Status enum musim tetap dikelola dalam fitur Musim Panen dan tidak perlu menjadi pilihan pada form sesi sehari-hari.
 - Pilihan musim eksplisit tetap dapat disediakan untuk Admin/pengelola pada mode pencatatan historis, bukan dipaksakan kepada Petani pada alur normal.
+- Ruang kerja Panen gabungan memiliki satu baris tab untuk **Sesi & Hasil Panen**, **Laporan & Ekspor**, dan **Musim Panen**. Jangan merender kumpulan tab yang sama lagi di dalam konten section aktif.
+- Screenshot rujukan 14 Desember 2026 memperlihatkan tab Panen muncul dua kali pada satu layar. Saat perbaikan UI, pertahankan satu lokasi navigasi yang konsisten; pastikan tab aktif, judul section, isi, dan route tetap sinkron. Perbaikan duplikasi ini tidak mengubah fungsi masing-masing tab atau kontrak API.
 
 ## 4. Kontrak dan Validasi Sesi yang Dituju
 

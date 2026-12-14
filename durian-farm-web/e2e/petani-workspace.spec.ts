@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { E2E_API_URL } from './support/e2e-env.mjs';
 import {
   expectNoSeriousAxeViolations,
   loadFixtures,
@@ -22,6 +23,8 @@ test.describe('B. Workspace Petani (PET-01..PET-14 / WEB-PET-01..WEB-PET-24)', (
     await expect(page.getByText('3.500 m²')).toBeVisible();
     await expect(page.getByText('3 pohon')).toBeVisible();
     await expect(page.getByText('25 kg')).toBeVisible();
+    const revenueCard = page.locator('article.petani-summary-card', { hasText: 'Revenue bruto' });
+    await expect(revenueCard).toContainText('Rp1.500.000');
     await expect(page.getByText(fx.gardens.gardenSecretB.name)).toHaveCount(0);
 
     // Toggle harvest unit kg -> butir uses real fruit count (10), not synthetic conversion
@@ -384,12 +387,27 @@ test.describe('B. Workspace Petani (PET-01..PET-14 / WEB-PET-01..WEB-PET-24)', (
     await expect(page.getByText(/43,5|43\.5/i).first()).toBeVisible();
 
     // 2. Harvest Sales & Void inside Kebun A Detail -> Panen -> Penjualan
+    const petaniAToken = await loginViaApiToken(page, fx.users.petaniA.email, fx.password);
+
+    // Kebun B Draft has no confirmed sales -> Revenue bruto must show "Belum tersedia" (not Rp0 / not Kebun A's revenue)
+    await page.goto(`/gardens/${fx.gardens.gardenBDraft.id}`);
+    const draftGardenRevenueCard = page.locator('article.petani-summary-card', {
+      hasText: 'Revenue bruto',
+    });
+    await expect(draftGardenRevenueCard).toContainText('Belum tersedia');
+
+    // Kebun A Detail shows fixture confirmed gross revenue Rp1.500.000
     await page.goto(`/gardens/${fx.gardens.gardenA.id}`);
+    const gardenARevenueCard = page.locator('article.petani-summary-card', {
+      hasText: 'Revenue bruto',
+    });
+    await expect(gardenARevenueCard).toContainText('Rp1.500.000');
+
     await page.getByRole('tab', { name: /Panen/i }).first().click();
     await page.getByRole('tab', { name: /Penjualan/i }).first().click();
     await expect(page.getByText(fx.harvest.saleA1.referenceNo)).toBeVisible();
 
-    // Record a new sale then void it
+    // Record a new confirmed sale (2 kg x Rp100.000 = Rp200.000 -> total Rp1.700.000)
     const recordSaleBtn = page.getByRole('button', { name: /Catat penjualan/i }).first();
     await recordSaleBtn.click();
     const saleDialog = page.getByRole('dialog');
@@ -411,15 +429,111 @@ test.describe('B. Workspace Petani (PET-01..PET-14 / WEB-PET-01..WEB-PET-24)', (
     await expect(saleDialog).toBeHidden({ timeout: 15_000 });
     await expect(page.getByText(`Pembeli ${runId}`)).toBeVisible();
 
-    // Void the test sale
+    // Draft sale on Kebun A must NOT be counted in gross revenue
+    const draftSaleRes = await page.request.post(`${E2E_API_URL}/api/v1/harvest-sales`, {
+      headers: { Accept: 'application/json', Authorization: `Bearer ${petaniAToken}` },
+      data: {
+        garden_id: fx.gardens.gardenA.id,
+        sale_date: '2026-12-13',
+        status: 'draft',
+        buyer_name: `Draft ${runId}`,
+        items: [
+          {
+            harvest_record_id: fx.harvest.recordA1.id,
+            unit: 'kg',
+            quantity_sold: 3,
+            unit_price_idr: 300000,
+          },
+        ],
+      },
+    });
+    expect(draftSaleRes.ok(), `Draft sale creation failed: ${draftSaleRes.status()}`).toBeTruthy();
+
+    // Dashboard Petani A immediately reflects Rp1.700.000 (confirmed only, draft excluded)
+    await page.goto('/dashboard');
+    const dashboardRevenueA = page.locator('article.petani-summary-card', {
+      hasText: 'Revenue bruto',
+    });
+    await expect(dashboardRevenueA).toContainText('Rp1.700.000');
+
+    // Out-of-scope confirmed sale by Petani B on gardenSecretB must NOT affect Petani A's dashboard
+    const petaniBLoginRes = await page.request.post(`${E2E_API_URL}/api/v1/auth/login`, {
+      headers: { Accept: 'application/json' },
+      data: { email: fx.users.petaniB.email, password: fx.password },
+    });
+    expect(petaniBLoginRes.ok()).toBeTruthy();
+    const petaniBToken = (await petaniBLoginRes.json()).data.token as string;
+
+    const sessionBRes = await page.request.post(`${E2E_API_URL}/api/v1/harvest-sessions`, {
+      headers: { Accept: 'application/json', Authorization: `Bearer ${petaniBToken}` },
+      data: {
+        garden_id: fx.gardens.gardenSecretB.id,
+        harvest_date: '2026-12-13',
+        session_name: `Sesi B ${runId}`,
+      },
+    });
+    expect(sessionBRes.ok(), `Session B failed: ${sessionBRes.status()}`).toBeTruthy();
+    const sessionBId = (await sessionBRes.json()).data.id as string;
+
+    const recBRes = await page.request.post(`${E2E_API_URL}/api/v1/harvest-records`, {
+      headers: { Accept: 'application/json', Authorization: `Bearer ${petaniBToken}` },
+      data: {
+        session_id: sessionBId,
+        tree_id: fx.trees.treeSecretB1.id,
+        fruit_count: 10,
+        total_weight_kg: 30,
+      },
+    });
+    expect(recBRes.ok(), `Record B failed: ${recBRes.status()}`).toBeTruthy();
+    const recBId = (await recBRes.json()).data.id as string;
+
+    const saleBRes = await page.request.post(`${E2E_API_URL}/api/v1/harvest-sales`, {
+      headers: { Accept: 'application/json', Authorization: `Bearer ${petaniBToken}` },
+      data: {
+        garden_id: fx.gardens.gardenSecretB.id,
+        sale_date: '2026-12-13',
+        status: 'confirmed',
+        buyer_name: `Pembeli B ${runId}`,
+        items: [
+          {
+            harvest_record_id: recBId,
+            unit: 'kg',
+            quantity_sold: 20,
+            unit_price_idr: 150000,
+          },
+        ],
+      },
+    });
+    expect(saleBRes.ok(), `Sale B failed: ${saleBRes.status()}`).toBeTruthy();
+
+    // Reload Dashboard Petani A -> still Rp1.700.000 (no leakage from Petani B's Rp3.000.000)
+    await page.reload();
+    await expect(dashboardRevenueA).toContainText('Rp1.700.000');
+
+    // Void the Rp200.000 test sale on Kebun A -> both Kebun A & Dashboard Petani return to Rp1.500.000
+    await page.goto(`/gardens/${fx.gardens.gardenA.id}?tab=harvest`);
+    await page.getByRole('tab', { name: /Penjualan/i }).first().click();
     const saleRow = page.locator('tr', { hasText: `Pembeli ${runId}` }).first();
-    if ((await saleRow.count()) > 0) {
-      await saleRow.getByRole('button', { name: /Batalkan/i }).click();
-      const voidConfirm = page.getByRole('dialog');
-      if ((await voidConfirm.count()) > 0) {
-        await voidConfirm.getByRole('button', { name: /Batalkan|Ya|Konfirmasi/i }).last().click();
-      }
-      await expect(saleRow).toContainText(/Batal|Void/i, { timeout: 10_000 });
+    await expect(saleRow).toBeVisible();
+    await saleRow.getByRole('button', { name: /Batalkan/i }).click();
+    const voidConfirm = page.getByRole('dialog');
+    if ((await voidConfirm.count()) > 0) {
+      await voidConfirm.getByRole('button', { name: /Batalkan|Ya|Konfirmasi/i }).last().click();
     }
+    await expect(saleRow).toContainText(/Batal|Void/i, { timeout: 10_000 });
+
+    await page.getByRole('tab', { name: /Ringkasan/i }).first().click();
+    await expect(gardenARevenueCard).toContainText('Rp1.500.000');
+
+    await page.goto('/dashboard');
+    await expect(dashboardRevenueA).toContainText('Rp1.500.000');
+
+    // Verify Petani B's dashboard sees ONLY Petani B's Rp3.000.000 (not Petani A's Rp1.500.000)
+    await loginViaApiToken(page, fx.users.petaniB.email, fx.password);
+    await page.goto('/dashboard');
+    const dashboardRevenueB = page.locator('article.petani-summary-card', {
+      hasText: 'Revenue bruto',
+    });
+    await expect(dashboardRevenueB).toContainText('Rp3.000.000');
   });
 });

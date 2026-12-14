@@ -53,7 +53,10 @@ class DashboardController extends Controller
         $isAdmin = $user && $user->hasRole('super_admin');
         $canViewSales = $user && ($isAdmin || $user->hasPermission('sales.view'));
         $roleKey = ($isAdmin ? 'admin' : 'scoped').($canViewSales ? ':sales' : ':nosales');
-        $mutationTime = (int) Cache::get("org:{$orgId}:last_mutation_time", 0);
+        $mutationTime = max(
+            (int) Cache::get("org:{$orgId}:last_mutation_time", 0),
+            (int) Cache::get('org:global:last_mutation_time', 0)
+        );
         $scopeHash = md5(json_encode([$roleKey, $user?->id, $accessibleVillageIds, $accessibleBlockIds, $accessibleGardenIds]));
         $cacheKey = "org:{$orgId}:dashboard:summary:v3:{$scopeHash}:{$mutationTime}";
 

@@ -2,12 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiClient, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { ROUTES } from '../router';
-import type {
-  ActivityRecordItem,
-  DashboardSummary,
-  GardenItem,
-  SyncBootstrapPayload,
-  TreeItem,
+import {
+  extractGrossRevenueIdr,
+  type ActivityRecordItem,
+  type DashboardSummary,
+  type GardenItem,
+  type SyncBootstrapPayload,
+  type TreeItem,
 } from '../types/api';
 import {
   formatDateId,
@@ -78,7 +79,8 @@ function formatDateTimeId(iso: string | null | undefined): string {
  * WEB_SIDEBAR_DASHBOARD_DESIGN_SPEC (§3.1):
  * - No personal "Halo, ..." greeting.
  * - 5 summary cards in Petani scope: Jumlah kebun, Luas total (m²), Jumlah pohon,
- *   Panen (toggle kg/butir without conversion), Revenue ("Belum tersedia" until API source exists).
+ *   Panen (toggle kg/butir without conversion), Revenue bruto (dari penjualan confirmed;
+ *   "Belum tersedia" bila belum ada transaksi terkonfirmasi atau tanpa izin sales.view).
  * - "Lanjutkan kebun terakhir" (max 1 card, hidden when no valid history).
  * - "Perlu dilengkapi" (ONLY from verified loaded incomplete garden/tree data; never from API errors).
  * - "Aktivitas terbaru" lintas kebun (date, type, origin garden; opens in garden context).
@@ -92,6 +94,7 @@ export function PetaniDashboardView({ onNavigate }: PetaniDashboardViewProps) {
   const canViewTrees = permissions.includes('trees.view');
   const canManageTrees = permissions.includes('trees.manage');
   const canViewActivities = permissions.includes('activities.view');
+  const canViewSales = permissions.includes('sales.view');
   const hasSyncAccess = permissions.includes('sync.access');
 
   const [gardens, setGardens] = useState<GardenItem[]>([]);
@@ -506,7 +509,7 @@ export function PetaniDashboardView({ onNavigate }: PetaniDashboardViewProps) {
         treesCount={totalTreesCount}
         harvestWeightKg={harvestWeightKg}
         harvestFruitCount={harvestFruitCount}
-        revenueIdr={typeof summary?.revenueGrossIdr === 'number' ? summary.revenueGrossIdr : null}
+        revenueIdr={canViewSales ? extractGrossRevenueIdr(summary) : null}
         loading={loading}
         ariaLabel="Ringkasan kebun dan panen Petani"
       />

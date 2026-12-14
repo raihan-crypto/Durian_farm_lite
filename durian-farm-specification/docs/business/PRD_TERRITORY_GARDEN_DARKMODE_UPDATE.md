@@ -2,8 +2,8 @@
 
 - **ID**: `FEAT-TERRITORY-GARDEN-DARKMODE-02`
 - **Status**: `DRAFT` — usulan produk, belum menjadi kontrak implementasi
-- **Versi**: 1.1
-- **Tanggal**: 2026-12-05
+- **Versi**: 1.2
+- **Tanggal**: 2026-12-14
 - **PRD terkait**: [`PRD_KEBUN_DAN_WILAYAH.md`](./PRD_KEBUN_DAN_WILAYAH.md), [`PRD_SISTEM_DURIAN_FARM.md`](./PRD_SISTEM_DURIAN_FARM.md)
 - **Design Spec**: [`TERRITORY_GARDEN_DARKMODE_DESIGN_SPEC.md`](../design/TERRITORY_GARDEN_DARKMODE_DESIGN_SPEC.md)
 - **Filter dan tampilan referensi wilayah**: [`TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md`](../design/TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md)
@@ -80,7 +80,7 @@ Role aplikasi pada versi ini hanya `super_admin` dan `petani`.
 
 `Daftar Desa → pilih baris Desa → detail Desa`.
 
-Detail menampilkan nama, kode Desa bila tersedia, konteks administrasi, jumlah Blok, jumlah Kebun, total Pohon, serta peta jika koordinat valid tersedia. Tombol **Edit** membuka form edit. Memilih baris atau nama Desa tidak langsung membuka form edit. ID hash tidak ditampilkan.
+Detail menampilkan nama, kode Desa bila tersedia, konteks administrasi, jumlah Blok, jumlah Kebun, total Pohon, serta peta jika koordinat valid tersedia. Tombol **Edit** dan **Hapus** yang diizinkan berada di halaman detail; Hapus mengikuti konfirmasi, soft delete, dan dependency guard. Di daftar Desa hanya tampil **Lihat selengkapnya**. Memilih baris atau nama Desa tidak langsung membuka form edit. ID hash tidak ditampilkan.
 
 ### 4.3 Lihat dan edit Blok
 
@@ -104,7 +104,7 @@ Detail Kebun memuat:
 - Riwayat aktivitas kebun.
 - Laporan hasil panen kebun.
 
-Tombol **Edit** membuka form perubahan kebun. Menu tambah/edit data terkait hanya muncul jika permission dan fungsi yang sesuai tersedia. Satu form kebun tidak mencampur form pohon, aktivitas, atau panen.
+Tombol **Edit** dan **Hapus** yang diizinkan berada di halaman detail. Hapus mengikuti konfirmasi, soft delete, dan dependency guard. Di daftar Kebun hanya tampil **Lihat selengkapnya**. Menu tambah/edit data terkait hanya muncul jika permission dan fungsi yang sesuai tersedia. Satu form kebun tidak mencampur form pohon, aktivitas, atau panen.
 
 Pembuatan awal hanya meminta nama Kebun dan langsung membuat record kebun tanpa status Draft atau nama Desa sementara. Gunakan kembali alur **Lengkapi data** di dashboard untuk melengkapi hierarki wilayah kanonik, Blok, dan luas m²; patokan/deskripsi opsional. Dashboard menandai lokasi belum lengkap. Izin operasi sebelum lokasi lengkap belum diputuskan. Kebijakan Blok awal dijabarkan pada dokumen target terkait; master wilayah tetap dikelola sesuai permission.
 
@@ -126,13 +126,13 @@ Pengguna dapat memakai preferensi tema aplikasi atau mengikuti preferensi perang
 |---|---|
 | `FR-TG-01` | Form Desa menyediakan pilihan administratif bertingkat Provinsi, Kabupaten/Kota, Kecamatan, dan Desa dengan validasi hubungan parent-child. |
 | `FR-TG-02` | Katalog wilayah nasional berasal dari sumber resmi/versioned yang disetujui; sistem tidak mengarang atau mengubah nama/kode tanpa audit pembaruan. |
-| `FR-TG-03` | Pemilihan baris Desa/Blok/Kebun membuka detail; tombol **Edit** membuka form edit. Perilaku ini konsisten pada web dan mobile. |
+| `FR-TG-03` | Daftar Desa (`/villages`) dan Kebun (`/gardens`) menyediakan satu aksi **Lihat selengkapnya**; Edit/Hapus hanya tersedia di detail sesuai permission. Perubahan ini tidak mengubah daftar Blok atau perilaku mobile. |
 | `FR-TG-04` | Detail Desa menampilkan jumlah Blok, Kebun, dan Pohon dalam scope akses, serta peta berbasis koordinat valid jika tersedia. |
 | `FR-TG-05` | Detail Blok menampilkan Desa induk, jumlah Kebun dan Pohon dalam Blok, serta peta menggunakan koordinat yang diketahui dengan label ketepatan lokasi yang jujur. |
 | `FR-TG-06` | Form Kebun memfilter pilihan Blok berdasarkan Desa terpilih dan mempertahankan hirarki valid saat pengguna mengubah Desa. |
 | `FR-TG-07` | Detail Kebun menampilkan seluruh informasi yang tercantum pada §4.4, dengan bagian yang tidak tersedia dilabeli **Belum tersedia** atau tidak ditampilkan sesuai desain. |
 | `FR-TG-08` | Ringkasan hitungan hanya menghitung record aktif yang dapat diakses pengguna dan mengikuti definisi hitungan yang sama di seluruh aplikasi. |
-| `FR-TG-09` | ID Desa/Blok/Kebun/Pohon memakai ID hash internal stabil. Hanya kode Desa yang ditampilkan; Blok/Kebun/Pohon tidak mempunyai kode tampilan. Detail target algoritma dan migrasi mengikuti ID_AND_TERRITORY_CODE_SPEC. |
+| `FR-TG-09` | ID Desa/Blok/Kebun/Pohon memakai ID hash internal stabil. Kode identifikasi pohon mengikuti format target pada `ID_AND_TERRITORY_CODE_SPEC.md`; kode Blok/Kebun tidak diminta sebagai input. |
 | `FR-TG-10` | Aksi hapus yang diizinkan menggunakan soft delete dan tidak mengekspos operasi hapus permanen kepada pengguna umum. |
 | `FR-TG-11` | Hanya `super_admin` yang dapat mengakses daftar data terhapus dan menjalankan restore; semua operasi tercatat di audit. |
 | `FR-TG-12` | Restore memeriksa konflik dan dependensi. Kegagalan restore tidak mengubah status record secara parsial. |
@@ -179,7 +179,8 @@ Sebelum implementasi, inventarisasi semua entitas yang dapat dihapus, relasi par
 - [ ] Dataset nasional punya sumber, versi, dan tanggal pembaruan yang jelas sebelum digunakan.
 - [ ] Dashboard Admin hanya menampilkan Desa dan Blok yang telah dipakai kebun; pemilihan Petani tetap dapat mencari semua Desa dari katalog nasional.
 - [ ] Desa yang mulai digunakan memiliki minimal 30 Blok awal; import katalog tidak membuat Blok kosong nasional.
-- [ ] Klik baris Desa, Blok, atau Kebun membuka detail; hanya aksi **Edit** membuka form edit.
+- [ ] Daftar Desa dan Kebun menampilkan **Lihat selengkapnya** tanpa tombol Edit/Hapus; halaman detail menyediakan tindakan yang diizinkan.
+- [ ] Daftar Blok mempertahankan perilaku yang sudah berlaku karena tidak termasuk revisi ini.
 - [ ] Detail Desa dan Blok menampilkan jumlah turunan sesuai scope dan definisi hitung yang disepakati.
 - [ ] Peta hanya menyatakan lokasi yang didukung koordinat; lokasi perkiraan diberi label dan memiliki alternatif teks.
 - [ ] Detail Kebun memuat data, pohon, aktivitas, dan laporan panen sesuai izin.
