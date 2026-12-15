@@ -45,18 +45,26 @@ import type {
   UserListItem,
   VillageItem,
   VillageReferenceCatalogPayload,
+  WeatherForecastPayload,
   WeatherRecordItem,
 } from '../types/api';
 
 export class ApiError extends Error {
   status: number;
   validationErrors?: Record<string, string[]>;
+  errorCode?: string;
 
-  constructor(message: string, status: number, validationErrors?: Record<string, string[]>) {
+  constructor(
+    message: string,
+    status: number,
+    validationErrors?: Record<string, string[]>,
+    errorCode?: string,
+  ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.validationErrors = validationErrors;
+    this.errorCode = errorCode;
   }
 }
 
@@ -116,6 +124,11 @@ export interface ApiClient {
   villageDetail(id: string, signal?: AbortSignal): Promise<VillageItem>;
   createVillage(payload: { name: string; reference_code?: string; district?: string; regency?: string; province?: string }): Promise<VillageItem>;
   updateVillage(id: string, payload: { name: string; reference_code?: string; district?: string; regency?: string; province?: string }): Promise<VillageItem>;
+  updateVillageCoordinates(
+    id: string,
+    payload: { latitude: number; longitude: number; coordinate_source?: string | null },
+  ): Promise<VillageItem>;
+  deleteVillageCoordinates(id: string): Promise<VillageItem>;
   deleteVillage(id: string): Promise<void>;
 
   // Blocks & Block Assignments
@@ -310,7 +323,8 @@ export interface ApiClient {
 
   // Weather & IoT
   weatherList(params?: ListQueryParams, signal?: AbortSignal): Promise<PaginatedResponse<WeatherRecordItem>>;
-  weatherLatest(gardenId?: string, signal?: AbortSignal): Promise<WeatherRecordItem | null>;
+  weatherLatest(gardenId?: string, signal?: AbortSignal, options?: { refresh?: boolean }): Promise<WeatherRecordItem | null>;
+  weatherForecast(gardenId: string, days?: number, signal?: AbortSignal, options?: { refresh?: boolean }): Promise<WeatherForecastPayload | null>;
   weatherFetch(payload: { garden_id?: string; monitoring_area_id?: string; queue?: boolean }): Promise<WeatherRecordItem | null>;
   iotDevices(params?: ListQueryParams, signal?: AbortSignal): Promise<PaginatedResponse<IotDeviceItem>>;
 }
@@ -406,7 +420,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         notifyUnauthorized();
       }
       const msg = body?.message || `Permintaan gagal dengan kode HTTP ${response.status}`;
-      throw new ApiError(msg, response.status, body?.errors);
+      throw new ApiError(msg, response.status, body?.errors, body?.error_code);
     }
 
     return (body?.data as T) ?? (undefined as T);
@@ -483,6 +497,20 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     },
     updateVillage(id, payload) {
       return request<VillageItem>(`/api/v1/villages/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) }, true);
+    },
+    updateVillageCoordinates(id, payload) {
+      return request<VillageItem>(
+        `/api/v1/villages/${encodeURIComponent(id)}/coordinates`,
+        { method: 'PUT', body: JSON.stringify(payload) },
+        true,
+      );
+    },
+    deleteVillageCoordinates(id) {
+      return request<VillageItem>(
+        `/api/v1/villages/${encodeURIComponent(id)}/coordinates`,
+        { method: 'DELETE' },
+        true,
+      );
     },
     deleteVillage(id) {
       return request<void>(`/api/v1/villages/${encodeURIComponent(id)}`, { method: 'DELETE' }, true);
@@ -893,9 +921,19 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     weatherList(params, signal) {
       return request<PaginatedResponse<WeatherRecordItem>>(`/api/v1/weather${toQueryString(params)}`, { method: 'GET', signal }, true);
     },
-    weatherLatest(gardenId, signal) {
-      const q = gardenId ? `?garden_id=${encodeURIComponent(gardenId)}` : '';
+    weatherLatest(gardenId, signal, reqOptions) {
+      const params = new URLSearchParams();
+      if (gardenId) params.set('garden_id', gardenId);
+      if (reqOptions?.refresh) params.set('refresh', '1');
+      const q = params.toString() ? `?${params.toString()}` : '';
       return request<WeatherRecordItem | null>(`/api/v1/weather/latest${q}`, { method: 'GET', signal }, true);
+    },
+    weatherForecast(gardenId, days = 5, signal, reqOptions) {
+      const params = new URLSearchParams();
+      params.set('garden_id', gardenId);
+      params.set('days', String(days));
+      if (reqOptions?.refresh) params.set('refresh', '1');
+      return request<WeatherForecastPayload | null>(`/api/v1/weather/forecast?${params.toString()}`, { method: 'GET', signal }, true);
     },
     weatherFetch(payload) {
       return request<WeatherRecordItem | null>('/api/v1/weather/fetch', { method: 'POST', body: JSON.stringify(payload) }, true);

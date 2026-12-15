@@ -95,6 +95,8 @@ Route::prefix('v1')->group(function () {
         Route::post('/villages', [VillageController::class, 'store'])->middleware('permission:territory.manage');
         Route::get('/villages/{id}', [VillageController::class, 'show'])->middleware('permission:territory.view');
         Route::put('/villages/{id}', [VillageController::class, 'update'])->middleware('permission:territory.manage');
+        Route::put('/villages/{id}/coordinates', [VillageController::class, 'updateCoordinates'])->middleware('permission:territory.manage');
+        Route::delete('/villages/{id}/coordinates', [VillageController::class, 'deleteCoordinates'])->middleware('permission:territory.manage');
         Route::delete('/villages/{id}', [VillageController::class, 'destroy'])->middleware('permission:territory.manage');
 
         // Blocks management & block farmer assignments
@@ -268,11 +270,11 @@ Route::prefix('v1')->group(function () {
         // Dashboard summary (SRS 9.1 & 11.3)
         Route::get('/dashboard/summary', [DashboardController::class, 'summary']);
 
-        // Weather API integration (SRS Bab 13 & 16.3)
+        // Weather API integration — Data Prakiraan Cuaca Terbuka BMKG (BMKG_WEATHER_API_SPEC)
         Route::get('/weather', [WeatherController::class, 'index'])->middleware('permission:territory.view');
-        Route::get('/weather/latest', [WeatherController::class, 'latest'])->middleware('permission:territory.view');
-        Route::get('/weather/forecast', [WeatherController::class, 'forecast'])->middleware('permission:territory.view');
-        Route::post('/weather/fetch', [WeatherController::class, 'fetch'])->middleware('permission:territory.manage');
+        Route::get('/weather/latest', [WeatherController::class, 'latest'])->middleware(['permission:territory.view', 'throttle:weather-api']);
+        Route::get('/weather/forecast', [WeatherController::class, 'forecast'])->middleware(['permission:territory.view', 'throttle:weather-api']);
+        Route::post('/weather/fetch', [WeatherController::class, 'fetch'])->middleware(['permission:territory.manage', 'throttle:weather-api']);
 
         // IoT preparation: monitoring areas & devices (SRS Bab 14)
         Route::get('/monitoring-areas', [MonitoringAreaController::class, 'index'])->middleware('permission:territory.view');

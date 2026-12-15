@@ -13,6 +13,7 @@ import type {
   HarvestSeasonItem,
   HarvestSessionItem,
   HarvestSummaryPayload,
+  WeatherForecastPayload,
   WeatherRecordItem,
 } from '../types/api';
 import {
@@ -44,7 +45,10 @@ type ActivityKind =
   | 'flowering'
   | 'fruit_development';
 type LegacyActivityKind = 'fertilization' | 'spraying' | 'flowering' | 'fruit_development';
-type WeatherState = 'loading' | 'available' | 'unavailable' | 'error';
+type WeatherState = 'loading' | 'available' | 'location_missing' | 'unavailable' | 'error';
+
+const BMKG_WEATHER_ATTRIBUTION = 'Sumber: BMKG';
+const WEATHER_REFRESH_COOLDOWN_MS = 10_000;
 
 interface PetaniGardenDashboardProps {
   gardenId: string;
@@ -240,10 +244,13 @@ export function PetaniGardenDashboard({
   const [isAccessOrNotFound, setIsAccessOrNotFound] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  // Isolated weather state strictly for THIS garden
+  // Isolated weather state strictly for THIS garden (Google Weather API via backend)
   const [weatherState, setWeatherState] = useState<WeatherState>('loading');
   const [weather, setWeather] = useState<WeatherRecordItem | null>(null);
+  const [forecast, setForecast] = useState<WeatherForecastPayload | null>(null);
   const [weatherError, setWeatherError] = useState<string | null>(null);
+  const [forecastError, setForecastError] = useState<string | null>(null);
+  const [weatherRefreshCooldown, setWeatherRefreshCooldown] = useState(false);
 
   // Edit / Lengkapi Info Kebun state
   const [showEdit, setShowEdit] = useState(false);
@@ -391,34 +398,99 @@ export function PetaniGardenDashboard({
   );
 
   const loadWeather = useCallback(
-    async (signal?: AbortSignal) => {
+    async (signal?: AbortSignal, forceRefresh = false) => {
       setWeatherState('loading');
       setWeatherError(null);
-      try {
-        const w = await apiClient.weatherLatest(gardenId, signal);
-        if (signal?.aborted) return;
-        if (!w) {
-          setWeather(null);
-          setWeatherState('unavailable');
-        } else {
-          setWeather(w);
-          setWeatherState('available');
-        }
-      } catch (err) {
-        if (err instanceof DOMException && err.name === 'AbortError') return;
-        if (signal?.aborted) return;
-        if (err instanceof ApiError && err.status === 404) {
-          setWeather(null);
-          setWeatherState('unavailable');
-        } else {
-          setWeatherError(
-            err instanceof ApiError ? err.message : 'Data cuaca kebun gagal dimuat.',
-          );
-          setWeatherState('error');
-        }
+      setForecastError(null);
+      if (forceRefresh) {
+        setWeatherRefreshCooldown(true);
+        window.setTimeout(() => setWeatherRefreshCooldown(false), WEATHER_REFRESH_COOLDOWN_MS);
       }
+
+      const [currentSettled, forecastSettled] = await Promise.allSettled([
+        apiClient.weatherLatest(gardenId, signal, { refresh: forceRefresh }),
+        apiClient.weatherForecast(gardenId, 3, signal, { refresh: forceRefresh }),
+      ]);
+
+      if (signal?.aborted) return;
+
+      const currentErr = currentSettled.status === 'rejected' ? currentSettled.reason : null;
+      const forecastErr = forecastSettled.status === 'rejected' ? forecastSettled.reason : null;
+
+      if (
+        (currentErr instanceof DOMException && currentErr.name === 'AbortError') ||
+        (forecastErr instanceof DOMException && forecastErr.name === 'AbortError')
+      ) {
+        return;
+      }
+
+      const currentData = currentSettled.status === 'fulfilled' ? currentSettled.value : null;
+      const forecastData = forecastSettled.status === 'fulfilled' ? forecastSettled.value : null;
+
+      const missingCodeErrors = new Set([
+        'weather_bmkg_code_missing',
+        'weather_bmkg_code_not_found',
+        'weather_bmkg_code_mismatch',
+        'weather_location_missing',
+      ]);
+      const isLocationMissing =
+        (currentErr instanceof ApiError &&
+          (missingCodeErrors.has(currentErr.errorCode ?? '') || currentErr.status === 422)) ||
+        (forecastErr instanceof ApiError &&
+          (missingCodeErrors.has(forecastErr.errorCode ?? '') || forecastErr.status === 422));
+
+      if (isLocationMissing && !currentData && !forecastData) {
+        const primaryMissingErr = currentErr instanceof ApiError ? currentErr : forecastErr;
+        setWeather(null);
+        setForecast(null);
+        setWeatherError(primaryMissingErr instanceof ApiError ? primaryMissingErr.message : null);
+        setWeatherState('location_missing');
+        return;
+      }
+
+      if (currentData || (forecastData && forecastData.days?.length > 0)) {
+        setWeather(currentData);
+        setForecast(forecastData && forecastData.days?.length > 0 ? forecastData : null);
+        if (currentErr && !currentData) {
+          setWeatherError(
+            currentErr instanceof ApiError
+              ? currentErr.message
+              : 'Prakiraan periode terdekat belum dapat dimuat.',
+          );
+        }
+        if (forecastErr && !forecastData) {
+          setForecastError(
+            forecastErr instanceof ApiError
+              ? forecastErr.message
+              : 'Prakiraan 3 hari belum dapat dimuat.',
+          );
+        }
+        setWeatherState('available');
+        return;
+      }
+
+      setWeather(null);
+      setForecast(null);
+
+      const isUnavailable =
+        (currentErr instanceof ApiError &&
+          (currentErr.status === 404 || currentErr.errorCode === 'weather_unavailable')) ||
+        (!currentErr && !currentData && (!forecastErr || (forecastErr instanceof ApiError && forecastErr.status === 404)));
+
+      if (isUnavailable) {
+        setWeatherState('unavailable');
+        return;
+      }
+
+      const primaryErr = currentErr ?? forecastErr;
+      setWeatherError(
+        primaryErr instanceof ApiError
+          ? primaryErr.message
+          : 'Data cuaca kebun gagal dimuat. Fitur kebun lainnya tetap dapat digunakan.',
+      );
+      setWeatherState('error');
     },
-    [gardenId, user?.id],
+    [gardenId],
   );
 
   const loadNotes = useCallback(
@@ -567,6 +639,10 @@ export function PetaniGardenDashboard({
 
   // Reset all garden-bound state when switching active garden
   useEffect(() => {
+    setWeather(null);
+    setForecast(null);
+    setWeatherError(null);
+    setForecastError(null);
     setNotes([]);
     setNotesLoaded(false);
     setNotesError(null);
@@ -1133,8 +1209,16 @@ export function PetaniGardenDashboard({
 
   const weatherCondition = weather?.weather_condition || weather?.condition || null;
   const weatherHumidity = weather?.humidity_percent ?? weather?.humidity_pct ?? null;
-  const weatherTimestamp =
-    weather?.recorded_at || weather?.fetched_at || weather?.created_at || null;
+  const weatherForecastSlotAt = weather?.local_datetime || weather?.recorded_at || null;
+  const weatherAnalysisAt = weather?.analysis_date || forecast?.analysis_date || null;
+  const weatherFetchedAt = weather?.fetched_at || weather?.created_at || forecast?.fetched_at || null;
+  const weatherVillageName =
+    weather?.village?.name || forecast?.village?.name || garden?.block?.village?.name || null;
+  const weatherLocationLabel =
+    weather?.location_label || forecast?.location_label || 'Prakiraan BMKG tingkat Desa';
+  const weatherAttribution =
+    weather?.attribution || forecast?.attribution || BMKG_WEATHER_ATTRIBUTION;
+  const isWeatherCached = Boolean(weather?.cached || forecast?.cached);
 
   const activeOwnersText = useMemo(() => {
     const names = (garden?.owners ?? [])
@@ -1581,7 +1665,7 @@ export function PetaniGardenDashboard({
                 </section>
               )}
 
-              {/* 4. Panel Cuaca khusus untuk kebun aktif */}
+              {/* 4. Panel Prakiraan Cuaca khusus untuk kebun aktif (BMKG Open Data via backend) */}
               <section className="weather-banner" aria-labelledby="garden-weather-heading">
                 <div className="weather-banner-head">
                   <div className="weather-banner-title-group">
@@ -1593,42 +1677,76 @@ export function PetaniGardenDashboard({
                         Cuaca Kebun
                       </h2>
                       <p className="text-sm text-secondary">
-                        Lokasi acuan: {garden.name}
-                        {garden.block?.village?.name ? ` (${garden.block.village.name})` : ''}
+                        {garden.name}
+                        {weatherVillageName ? ` · Desa ${weatherVillageName}` : ''}
                       </p>
+                      {weatherState === 'available' && (weather || forecast) && (
+                        <span
+                          className="status-badge status-badge--info"
+                          style={{ marginTop: 6, display: 'inline-flex' }}
+                        >
+                          <span>{weatherLocationLabel}</span>
+                        </span>
+                      )}
                     </div>
                   </div>
                   <button
                     type="button"
                     className="btn btn-secondary btn-compact"
-                    disabled={weatherState === 'loading'}
-                    onClick={() => void loadWeather()}
+                    disabled={weatherState === 'loading' || weatherRefreshCooldown}
+                    onClick={() => void loadWeather(undefined, true)}
                   >
                     <RefreshIcon size={14} />
-                    <span>{weatherState === 'loading' ? 'Memuat…' : 'Perbarui cuaca'}</span>
+                    <span>
+                      {weatherState === 'loading'
+                        ? 'Memuat…'
+                        : weatherRefreshCooldown
+                          ? 'Menunggu…'
+                          : 'Perbarui cuaca'}
+                    </span>
                   </button>
                 </div>
 
                 {weatherState === 'loading' && (
                   <p className="text-sm text-secondary" role="status">
-                    Memuat data cuaca kebun…
+                    Memuat prakiraan cuaca 3 hari BMKG untuk Desa kebun…
                   </p>
                 )}
 
+                {weatherState === 'location_missing' && (
+                  <div className="empty-state" role="status" style={{ padding: '14px 16px' }}>
+                    <strong>Kode wilayah BMKG belum tersedia</strong>
+                    <p>
+                      {weatherError ||
+                        `Kode wilayah administratif tingkat IV (BMKG) untuk ${
+                          weatherVillageName ? `Desa ${weatherVillageName}` : 'Desa kebun ini'
+                        } belum tersedia atau belum cocok. Prakiraan cuaca tidak menebak nama Desa atau memakai koordinat perangkat.`}
+                    </p>
+                  </div>
+                )}
+
                 {weatherState === 'unavailable' && (
-                  <p className="text-sm text-secondary">
-                    Data cuaca belum tersedia dari penyedia layanan untuk kebun ini.
-                  </p>
+                  <div className="empty-state" role="status" style={{ padding: '14px 16px' }}>
+                    <strong>Data prakiraan belum tersedia</strong>
+                    <p>
+                      Layanan BMKG belum mengembalikan data prakiraan untuk Desa kebun ini. Fitur
+                      kebun lainnya tetap dapat digunakan.
+                    </p>
+                  </div>
                 )}
 
                 {weatherState === 'error' && (
                   <div className="alert-box alert-box--error" role="alert">
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>
-                      <span>{weatherError || 'Data cuaca kebun gagal dimuat.'}</span>
+                      <span>
+                        {weatherError ||
+                          'Data prakiraan cuaca BMKG gagal dimuat. Fitur kebun lainnya tetap dapat digunakan.'}
+                      </span>
                       <button
                         type="button"
                         className="btn btn-secondary btn-compact"
-                        onClick={() => void loadWeather()}
+                        disabled={weatherRefreshCooldown}
+                        onClick={() => void loadWeather(undefined, true)}
                       >
                         Coba lagi
                       </button>
@@ -1636,45 +1754,158 @@ export function PetaniGardenDashboard({
                   </div>
                 )}
 
-                {weatherState === 'available' && weather && (
-                  <div className="weather-metrics-strip">
-                    <div className="weather-metric-cell">
-                      <span className="meta-tile-label">Kondisi</span>
-                      <span className="meta-tile-value">{weatherCondition || 'Belum tersedia'}</span>
-                      {weather.source && (
-                        <span className="meta-tile-sub">Sumber: {weather.source}</span>
-                      )}
-                    </div>
-                    <div className="weather-metric-cell">
-                      <span className="meta-tile-label">Suhu Udara</span>
-                      <span className="meta-tile-value">
-                        {weather.temperature_c != null
-                          ? `${formatDecimalId(weather.temperature_c)} °C`
-                          : 'Belum tersedia'}
-                      </span>
-                    </div>
-                    <div className="weather-metric-cell">
-                      <span className="meta-tile-label">Kelembapan</span>
-                      <span className="meta-tile-value">
-                        {weatherHumidity != null
-                          ? `${formatDecimalId(weatherHumidity)} %`
-                          : 'Belum tersedia'}
-                      </span>
-                    </div>
-                    {weather.rainfall_mm != null && (
-                      <div className="weather-metric-cell">
-                        <span className="meta-tile-label">Curah Hujan</span>
-                        <span className="meta-tile-value">
-                          {formatDecimalId(weather.rainfall_mm)} mm
-                        </span>
+                {weatherState === 'available' && (weather || forecast) && (
+                  <>
+                    {weather && (
+                      <div className="weather-metrics-strip">
+                        {weatherCondition && (
+                          <div className="weather-metric-cell">
+                            <span className="meta-tile-label">Prakiraan Periode Terdekat</span>
+                            <span className="meta-tile-value">{weatherCondition}</span>
+                          </div>
+                        )}
+                        {weather.temperature_c != null && (
+                          <div className="weather-metric-cell">
+                            <span className="meta-tile-label">Suhu Udara</span>
+                            <span className="meta-tile-value">
+                              {formatDecimalId(weather.temperature_c)} °C
+                            </span>
+                          </div>
+                        )}
+                        {weatherHumidity != null && (
+                          <div className="weather-metric-cell">
+                            <span className="meta-tile-label">Kelembapan</span>
+                            <span className="meta-tile-value">
+                              {formatDecimalId(weatherHumidity)} %
+                            </span>
+                          </div>
+                        )}
+                        {weather.rainfall_mm != null && (
+                          <div className="weather-metric-cell">
+                            <span className="meta-tile-label">Curah Hujan</span>
+                            <span className="meta-tile-value">
+                              {formatDecimalId(weather.rainfall_mm)} mm
+                            </span>
+                          </div>
+                        )}
+                        {weather.wind_speed != null && (
+                          <div className="weather-metric-cell">
+                            <span className="meta-tile-label">Kecepatan Angin</span>
+                            <span className="meta-tile-value">
+                              {formatDecimalId(weather.wind_speed)}{' '}
+                              {weather.wind_speed_unit || 'km/jam'}
+                              {weather.wind_direction ? ` (${weather.wind_direction})` : ''}
+                            </span>
+                          </div>
+                        )}
+                        {weather.cloud_cover_percent != null && (
+                          <div className="weather-metric-cell">
+                            <span className="meta-tile-label">Tutupan Awan</span>
+                            <span className="meta-tile-value">
+                              {formatNumberId(weather.cloud_cover_percent)} %
+                            </span>
+                          </div>
+                        )}
+                        <div className="weather-metric-cell">
+                          <span className="meta-tile-label">Waktu Prakiraan Lokal</span>
+                          <span className="meta-tile-value">
+                            {weather.local_datetime
+                              ? weather.local_datetime.slice(0, 16)
+                              : formatDateTimeId(weatherForecastSlotAt || weatherFetchedAt)}
+                          </span>
+                          <span className="meta-tile-sub">
+                            {weatherAnalysisAt
+                              ? `Analisis BMKG: ${formatDateTimeId(weatherAnalysisAt)}`
+                              : isWeatherCached
+                                ? `Data cache · Diambil ${formatDateTimeId(weatherFetchedAt)}`
+                                : `Diambil ${formatDateTimeId(weatherFetchedAt)}`}
+                          </span>
+                        </div>
                       </div>
                     )}
-                    <div className="weather-metric-cell">
-                      <span className="meta-tile-label">Pembaruan Data</span>
-                      <span className="meta-tile-value">{formatDateTimeId(weatherTimestamp)}</span>
-                      <span className="meta-tile-sub">Data tersimpan server</span>
+
+                    {weatherError && !weather && (
+                      <p className="text-sm text-secondary" role="status">
+                        {weatherError}
+                      </p>
+                    )}
+
+                    {forecast && forecast.days.length > 0 && (
+                      <div className="weather-forecast-section" aria-label="Prakiraan cuaca 3 hari BMKG">
+                        <div className="weather-forecast-head">
+                          <h3 className="text-sm" style={{ margin: 0, fontWeight: 600 }}>
+                            Prakiraan {formatNumberId(forecast.days.length)} Hari
+                          </h3>
+                          {forecast.fetched_at && (
+                            <span className="text-xs text-secondary">
+                              {forecast.cached ? 'Data cache · ' : ''}
+                              Diambil {formatDateTimeId(forecast.fetched_at)}
+                            </span>
+                          )}
+                        </div>
+                        <div className="weather-forecast-grid">
+                          {forecast.days.slice(0, 3).map((day) => (
+                            <div key={day.date} className="weather-forecast-day">
+                              <span className="weather-forecast-date">{formatDateId(day.date)}</span>
+                              {day.weather_condition && (
+                                <span className="weather-forecast-cond">{day.weather_condition}</span>
+                              )}
+                              {(day.temperature_min_c != null || day.temperature_max_c != null) && (
+                                <span className="weather-forecast-temp">
+                                  {day.temperature_min_c != null
+                                    ? `${formatDecimalId(day.temperature_min_c)} °C`
+                                    : '—'}
+                                  {' – '}
+                                  {day.temperature_max_c != null
+                                    ? `${formatDecimalId(day.temperature_max_c)} °C`
+                                    : '—'}
+                                </span>
+                              )}
+                              {(day.humidity_min_percent != null || day.humidity_max_percent != null) && (
+                                <span className="weather-forecast-meta">
+                                  Kelembapan:{' '}
+                                  {day.humidity_min_percent != null
+                                    ? `${formatNumberId(day.humidity_min_percent)}%`
+                                    : '—'}
+                                  {' – '}
+                                  {day.humidity_max_percent != null
+                                    ? `${formatNumberId(day.humidity_max_percent)}%`
+                                    : '—'}
+                                </span>
+                              )}
+                              {day.precipitation_sum_mm != null && (
+                                <span className="weather-forecast-meta">
+                                  Curah hujan: {formatDecimalId(day.precipitation_sum_mm)} mm
+                                </span>
+                              )}
+                              {day.wind_speed_max != null && (
+                                <span className="weather-forecast-meta">
+                                  Angin maks: {formatDecimalId(day.wind_speed_max)} km/jam
+                                </span>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {forecastError && !forecast && (
+                      <p className="text-sm text-secondary" role="status">
+                        {forecastError}
+                      </p>
+                    )}
+
+                    <div className="weather-attribution-bar">
+                      <span className="weather-attribution-text">{weatherAttribution}</span>
+                      {weatherFetchedAt && (
+                        <span>
+                          {isWeatherCached
+                            ? `Data cache · Diambil ${formatDateTimeId(weatherFetchedAt)}`
+                            : `Diambil ${formatDateTimeId(weatherFetchedAt)}`}
+                        </span>
+                      )}
                     </div>
-                  </div>
+                  </>
                 )}
               </section>
 

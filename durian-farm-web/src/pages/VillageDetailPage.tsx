@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { apiClient, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { AdminLayout } from '../components/AdminLayout';
 import { ModalDialog } from '../components/ModalDialog';
-import { TerritoryLocationCard } from '../components/TerritoryLocationCard';
+import {
+  parseCoordinatePair,
+  TerritoryLocationCard,
+} from '../components/TerritoryLocationCard';
 import { VillageCatalogModal } from '../components/VillageCatalogModal';
 import { ROUTES } from '../router';
 import type { VillageItem } from '../types/api';
@@ -46,7 +49,9 @@ export function VillageDetailPage({
   onNavigate,
 }: VillageDetailPageProps) {
   const { roles, permissions } = useAuth();
-  const canManage = roles.includes('super_admin') || permissions.includes('territory.manage');
+  const isSuperAdmin = roles.includes('super_admin');
+  const canManage = isSuperAdmin || permissions.includes('territory.manage');
+  const canManageCoordinates = isSuperAdmin && canManage;
 
   const rawReturn = new URLSearchParams(searchQuery).get('return');
   const cleanReturn = rawReturn ? new URLSearchParams(rawReturn).toString() : '';
@@ -61,6 +66,21 @@ export function VillageDetailPage({
   const [showEdit, setShowEdit] = useState(false);
   const [showDelete, setShowDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+
+  // Lokasi perwakilan Desa (Super Admin only)
+  const [showCoordModal, setShowCoordModal] = useState(false);
+  const [coordLat, setCoordLat] = useState('');
+  const [coordLng, setCoordLng] = useState('');
+  const [coordSource, setCoordSource] = useState('');
+  const [coordSaving, setCoordSaving] = useState(false);
+  const [coordError, setCoordError] = useState<string | null>(null);
+  const [coordFieldErrors, setCoordFieldErrors] = useState<{
+    latitude?: string;
+    longitude?: string;
+    coordinate_source?: string;
+  }>({});
+  const [showDeleteCoords, setShowDeleteCoords] = useState(false);
+  const [deletingCoords, setDeletingCoords] = useState(false);
 
   const loadDetail = useCallback(
     async (signal?: AbortSignal) => {
@@ -126,7 +146,129 @@ export function VillageDetailPage({
     }
   }
 
+  function openCoordModal() {
+    if (!village) return;
+    setCoordLat(village.latitude != null ? String(village.latitude) : '');
+    setCoordLng(village.longitude != null ? String(village.longitude) : '');
+    setCoordSource(village.coordinate_source ?? '');
+    setCoordError(null);
+    setCoordFieldErrors({});
+    setShowCoordModal(true);
+  }
+
+  async function handleSaveCoordinates(e: FormEvent) {
+    e.preventDefault();
+    if (!village) return;
+
+    const latRaw = coordLat.trim();
+    const lngRaw = coordLng.trim();
+    const sourceRaw = coordSource.trim();
+    const nextFieldErrors: {
+      latitude?: string;
+      longitude?: string;
+      coordinate_source?: string;
+    } = {};
+
+    if (!latRaw && !lngRaw) {
+      nextFieldErrors.latitude = 'Latitude wajib diisi bersama longitude.';
+      nextFieldErrors.longitude = 'Longitude wajib diisi bersama latitude.';
+    } else if (!latRaw) {
+      nextFieldErrors.latitude = 'Latitude harus diisi bersama longitude.';
+    } else if (!lngRaw) {
+      nextFieldErrors.longitude = 'Longitude harus diisi bersama latitude.';
+    }
+
+    const latNum = Number(latRaw);
+    const lngNum = Number(lngRaw);
+
+    if (latRaw && (!Number.isFinite(latNum) || latNum < -90 || latNum > 90)) {
+      nextFieldErrors.latitude = 'Latitude harus berupa angka valid antara -90 sampai 90.';
+    }
+    if (lngRaw && (!Number.isFinite(lngNum) || lngNum < -180 || lngNum > 180)) {
+      nextFieldErrors.longitude = 'Longitude harus berupa angka valid antara -180 sampai 180.';
+    }
+    if (sourceRaw.length > 100) {
+      nextFieldErrors.coordinate_source = 'Sumber / metode penetapan maksimal 100 karakter.';
+    }
+
+    if (Object.keys(nextFieldErrors).length > 0) {
+      setCoordFieldErrors(nextFieldErrors);
+      setCoordError('Periksa kembali pasangan koordinat perwakilan Desa.');
+      return;
+    }
+
+    setCoordSaving(true);
+    setCoordError(null);
+    setCoordFieldErrors({});
+    try {
+      const updated = await apiClient.updateVillageCoordinates(village.id, {
+        latitude: latNum,
+        longitude: lngNum,
+        coordinate_source: sourceRaw || null,
+      });
+      setVillage((prev) =>
+        prev
+          ? {
+              ...prev,
+              ...updated,
+              blocks: updated.blocks ?? prev.blocks,
+            }
+          : updated,
+      );
+      setShowCoordModal(false);
+      setFeedback('Koordinat perwakilan Desa untuk peta/lokasi berhasil disimpan.');
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setCoordError(err.message);
+        if (err.validationErrors) {
+          setCoordFieldErrors({
+            latitude: err.validationErrors.latitude?.[0],
+            longitude: err.validationErrors.longitude?.[0],
+            coordinate_source: err.validationErrors.coordinate_source?.[0],
+          });
+        }
+      } else {
+        setCoordError('Gagal menyimpan koordinat perwakilan Desa.');
+      }
+    } finally {
+      setCoordSaving(false);
+    }
+  }
+
+  async function handleDeleteCoordinates() {
+    if (!village) return;
+    setDeletingCoords(true);
+    setError(null);
+    try {
+      const updated = await apiClient.deleteVillageCoordinates(village.id);
+      setVillage((prev) =>
+        prev
+          ? {
+              ...prev,
+              ...updated,
+              blocks: updated.blocks ?? prev.blocks,
+            }
+          : updated,
+      );
+      setShowDeleteCoords(false);
+      setFeedback(
+        'Koordinat perwakilan Desa untuk peta telah dihapus. Prakiraan cuaca BMKG tetap menggunakan kode wilayah Desa tingkat IV.',
+      );
+    } catch (err) {
+      setShowDeleteCoords(false);
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : 'Gagal menghapus koordinat perwakilan Desa.',
+      );
+    } finally {
+      setDeletingCoords(false);
+    }
+  }
+
   const blocks = village?.blocks ?? [];
+  const parsedVillageCoords = parseCoordinatePair(village?.latitude, village?.longitude);
+  const hasCoordinates = Boolean(village?.has_weather_coordinates) || parsedVillageCoords !== null;
   const administrativeText = village
     ? [
         `Desa ${village.name}`,
@@ -263,13 +405,105 @@ export function VillageDetailPage({
               </div>
             </div>
 
-            {/* 4. Lokasi / Peta Jujur */}
-            <TerritoryLocationCard
-              heading="Lokasi Wilayah Desa"
-              administrativeText={administrativeText}
-              latitude={village.latitude}
-              longitude={village.longitude}
-            />
+            {/* 4. Lokasi perwakilan Desa (peta/lokasi; terpisah dari kode wilayah BMKG) */}
+            <div className="location-panel" aria-labelledby="village-weather-location-heading">
+              <div className="page-header-row">
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <h2 id="village-weather-location-heading" className="panel-heading" style={{ margin: 0 }}>
+                      Lokasi perwakilan Desa
+                    </h2>
+                    <span
+                      className={
+                        hasCoordinates
+                          ? 'status-badge status-badge--success'
+                          : 'status-badge'
+                      }
+                    >
+                      <span aria-hidden="true">{hasCoordinates ? '✓' : '○'}</span>
+                      <span>{hasCoordinates ? 'Sudah diatur' : 'Belum diatur'}</span>
+                    </span>
+                  </div>
+                  <p className="text-sm text-secondary" style={{ marginTop: 4 }}>
+                    <strong>Titik perwakilan Desa</strong> untuk tampilan peta/lokasi (opsional).
+                    Prakiraan cuaca BMKG memakai kode wilayah tingkat IV:{' '}
+                    <strong>{village.reference_code || 'Belum tersedia'}</strong>.
+                  </p>
+                </div>
+
+                {canManageCoordinates && (
+                  <div className="row-actions">
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-compact"
+                      onClick={openCoordModal}
+                    >
+                      {hasCoordinates ? 'Ubah koordinat' : 'Atur koordinat'}
+                    </button>
+                    {hasCoordinates && (
+                      <button
+                        type="button"
+                        className="btn btn-danger-outline btn-compact"
+                        onClick={() => setShowDeleteCoords(true)}
+                      >
+                        Hapus koordinat
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {isSuperAdmin && parsedVillageCoords ? (
+                <>
+                  <div className="meta-grid" style={{ marginTop: 14 }}>
+                    <div className="meta-tile">
+                      <span className="meta-tile-label">Latitude</span>
+                      <span
+                        className="meta-tile-value"
+                        style={{ fontVariantNumeric: 'tabular-nums' }}
+                      >
+                        {parsedVillageCoords.lat.toFixed(6)}
+                      </span>
+                    </div>
+                    <div className="meta-tile">
+                      <span className="meta-tile-label">Longitude</span>
+                      <span
+                        className="meta-tile-value"
+                        style={{ fontVariantNumeric: 'tabular-nums' }}
+                      >
+                        {parsedVillageCoords.lng.toFixed(6)}
+                      </span>
+                    </div>
+                    <div className="meta-tile">
+                      <span className="meta-tile-label">Sumber / Metode Penetapan</span>
+                      <span className="meta-tile-value">
+                        {village.coordinate_source || 'Belum dicatat'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <TerritoryLocationCard
+                    heading="Pratinjau Titik Perwakilan Desa"
+                    administrativeText={administrativeText}
+                    latitude={parsedVillageCoords.lat}
+                    longitude={parsedVillageCoords.lng}
+                  />
+                </>
+              ) : hasCoordinates ? (
+                <div className="card-raised" role="status" style={{ marginTop: 14 }}>
+                  <p className="text-sm text-secondary">
+                    Koordinat perwakilan Desa sudah diatur untuk tampilan peta lokasi Desa ini.
+                  </p>
+                </div>
+              ) : (
+                <div className="card-raised" role="status" style={{ marginTop: 14 }}>
+                  <p className="text-sm text-secondary">
+                    Koordinat perwakilan Desa untuk peta belum diatur (opsional). Prakiraan cuaca
+                    BMKG tetap menggunakan kode wilayah tingkat IV Desa.
+                  </p>
+                </div>
+              )}
+            </div>
           </section>
 
           {/* 5. Daftar Blok dalam Desa */}
@@ -397,6 +631,150 @@ export function VillageDetailPage({
           void loadDetail();
         }}
       />
+
+      <ModalDialog
+        open={showCoordModal && Boolean(village)}
+        titleId="village-coordinates-modal-title"
+        onClose={() => setShowCoordModal(false)}
+        busy={coordSaving}
+      >
+        <h2 id="village-coordinates-modal-title">
+          {hasCoordinates ? 'Ubah Koordinat Perwakilan Desa' : 'Atur Koordinat Perwakilan Desa'}
+        </h2>
+        <p className="text-sm text-secondary" style={{ marginTop: 4 }}>
+          Masukkan titik koordinat perwakilan untuk peta Desa <strong>{village?.name}</strong>.
+          Koordinat bersifat opsional dan tidak memengaruhi prakiraan cuaca BMKG.
+        </p>
+
+        {coordError && (
+          <div className="alert-box alert-box--error" role="alert" style={{ marginTop: 12 }}>
+            <span className="alert-icon" aria-hidden="true">!</span>
+            <span>{coordError}</span>
+          </div>
+        )}
+
+        <form onSubmit={(e) => void handleSaveCoordinates(e)} noValidate style={{ marginTop: 14 }}>
+          <div className="form-grid" style={{ display: 'grid', gap: 12 }}>
+            <div className="field-group">
+              <label htmlFor="village-coord-lat" className="field-label">
+                Latitude <span aria-hidden="true">*</span>
+              </label>
+              <input
+                id="village-coord-lat"
+                name="latitude"
+                type="text"
+                inputMode="decimal"
+                className="field-input"
+                placeholder="Contoh: -6.917464"
+                value={coordLat}
+                onChange={(e) => setCoordLat(e.target.value)}
+                disabled={coordSaving}
+                aria-invalid={Boolean(coordFieldErrors.latitude)}
+              />
+              <span className="field-help">Rentang geografis valid: -90 sampai 90.</span>
+              {coordFieldErrors.latitude && (
+                <span className="field-error" role="alert">
+                  {coordFieldErrors.latitude}
+                </span>
+              )}
+            </div>
+
+            <div className="field-group">
+              <label htmlFor="village-coord-lng" className="field-label">
+                Longitude <span aria-hidden="true">*</span>
+              </label>
+              <input
+                id="village-coord-lng"
+                name="longitude"
+                type="text"
+                inputMode="decimal"
+                className="field-input"
+                placeholder="Contoh: 107.619123"
+                value={coordLng}
+                onChange={(e) => setCoordLng(e.target.value)}
+                disabled={coordSaving}
+                aria-invalid={Boolean(coordFieldErrors.longitude)}
+              />
+              <span className="field-help">Rentang geografis valid: -180 sampai 180.</span>
+              {coordFieldErrors.longitude && (
+                <span className="field-error" role="alert">
+                  {coordFieldErrors.longitude}
+                </span>
+              )}
+            </div>
+
+            <div className="field-group">
+              <label htmlFor="village-coord-source" className="field-label">
+                Sumber / Metode Penetapan (opsional)
+              </label>
+              <input
+                id="village-coord-source"
+                name="coordinate_source"
+                type="text"
+                className="field-input"
+                placeholder="Contoh: Titik tengah kantor Desa / survei lapangan"
+                maxLength={100}
+                value={coordSource}
+                onChange={(e) => setCoordSource(e.target.value)}
+                disabled={coordSaving}
+                aria-invalid={Boolean(coordFieldErrors.coordinate_source)}
+              />
+              {coordFieldErrors.coordinate_source && (
+                <span className="field-error" role="alert">
+                  {coordFieldErrors.coordinate_source}
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="modal-actions" style={{ marginTop: 18 }}>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={coordSaving}
+              onClick={() => setShowCoordModal(false)}
+            >
+              Batal
+            </button>
+            <button type="submit" className="btn btn-primary" disabled={coordSaving}>
+              {coordSaving ? 'Menyimpan…' : 'Simpan koordinat'}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
+
+      <ModalDialog
+        open={showDeleteCoords && Boolean(village)}
+        titleId="village-delete-coords-title"
+        onClose={() => setShowDeleteCoords(false)}
+        busy={deletingCoords}
+      >
+        <h2 id="village-delete-coords-title">Hapus Koordinat Perwakilan Desa?</h2>
+        <p className="text-body text-secondary">
+          Koordinat perwakilan untuk peta Desa <strong>{village?.name}</strong> akan dihapus.
+          Tampilan peta Desa tidak akan menampilkan penanda titik sampai koordinat diatur kembali;
+          prakiraan cuaca BMKG tetap menggunakan kode wilayah Desa tingkat IV.
+        </p>
+        <div className="modal-actions">
+          <button
+            type="button"
+            className="btn btn-secondary"
+            autoFocus
+            disabled={deletingCoords}
+            onClick={() => setShowDeleteCoords(false)}
+          >
+            Batal
+          </button>
+          <button
+            type="button"
+            className="btn btn-danger"
+            disabled={deletingCoords}
+            onClick={() => void handleDeleteCoordinates()}
+          >
+            {deletingCoords ? 'Menghapus…' : 'Hapus koordinat'}
+          </button>
+        </div>
+      </ModalDialog>
 
       <ModalDialog
         open={showDelete && Boolean(village)}

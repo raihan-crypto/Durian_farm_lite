@@ -109,7 +109,7 @@ Sistem harus menghasilkan atau mengelola QR Code unik per pohon. Halaman publik 
 Sistem menyediakan ringkasan sesuai organisasi, role, dan permission. Angka laporan harus dapat ditelusuri ke data sumber.
 
 ### FR-023 — Cuaca (SHOULD)
-Sistem dapat mengambil dan menyimpan data cuaca dari provider yang ditentukan. Kegagalan provider tidak boleh menggagalkan fungsi inti pencatatan.
+Sistem mengambil prakiraan 3 hari dari Data Prakiraan Cuaca Terbuka BMKG (`https://www.bmkg.go.id/publik/cuaca/{adm4}`) melalui backend (`BmkgWeatherProvider` + `WeatherService`) sesuai [`BMKG_WEATHER_API_SPEC.md`](../../durian-farm-specification/docs/design/BMKG_WEATHER_API_SPEC.md). Backend menentukan kode wilayah administrasi tingkat IV BMKG dari relasi kebun → blok → desa (`villages.reference_code` format Kepmendagri `XX.XX.XX.XXXX`); klien tidak mengirim koordinat atau kode lokasi arbitrary. Koordinat Desa yang sudah tersimpan hanya digunakan untuk peta/lokasi, bukan request cuaca. Cache berbagi tingkat Desa, rate limit konservatif di bawah 60 request/menit/IP, atribusi **Sumber: BMKG**, pembersihan cache (`durian:prune-weather`), dan penanganan kegagalan provider telah diterapkan dan diverifikasi via PHPUnit, Playwright E2E, serta probe live endpoint BMKG.
 
 ### FR-024 — Fondasi IoT (COULD)
 Sistem dapat menerima telemetry perangkat pada tahap pengembangan lanjutan. Integrasi operasional belum menjadi prasyarat rilis inti.

@@ -11,6 +11,8 @@ Dokumen rancangan UX/UI Durian Farm. Semua berstatus `DRAFT` kecuali dinyatakan 
 - [`ID_AND_TERRITORY_CODE_SPEC.md`](./ID_AND_TERRITORY_CODE_SPEC.md) — Rancangan target ID hash, kode wilayah dan kode identifikasi pohon ringkas, pengelompokan wilayah, alur pelengkapan lokasi, dan dampak migrasi.
 - [`TREE_PRINTED_LABEL_SPEC.md`](./TREE_PRINTED_LABEL_SPEC.md) — Rancangan isi label fisik pohon: QR dan kode singkat kebun+nomor urut pohon, tanpa varietas atau umur.
 - [`HARVEST_SESSION_AND_REVENUE_SPEC.md`](./HARVEST_SESSION_AND_REVENUE_SPEC.md) — Spesifikasi alur sesi panen, penjualan aktual, Revenue bruto, navigasi tab tunggal, dan daftar penjualan lintas kebun pada ruang kerja Panen.
+- [`BMKG_WEATHER_API_SPEC.md`](./BMKG_WEATHER_API_SPEC.md) — Spesifikasi target cuaca BMKG berdasarkan kode wilayah Desa tingkat IV, cache, atribusi, batas request, UX, dan kriteria penerimaan.
+- [`GOOGLE_WEATHER_API_SPEC.md`](./GOOGLE_WEATHER_API_SPEC.md) — Catatan historis Google Weather API yang sudah digantikan BMKG.
 - [`NATIONAL_TERRITORY_CATALOG_SPEC.md`](./NATIONAL_TERRITORY_CATALOG_SPEC.md) — Katalog referensi wilayah nasional, aturan minimal 30 Blok lazy per Desa yang mulai dipakai, dan daftar operasional Desa/Blok Admin.
 - [`TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md`](./TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md) — Filter ringkas dengan satu tombol **Filter**, opsi wilayah operasional terpakai saja, pemilih Desa tanpa kode, serta tampilan referensi Admin.
 - [`FARMER_GARDEN_CREATION_FLOW_SPEC.md`](./FARMER_GARDEN_CREATION_FLOW_SPEC.md) — Alur pembuatan kebun Petani tanpa Draft dan penggunaan fitur **Lengkapi data** yang sudah ada.

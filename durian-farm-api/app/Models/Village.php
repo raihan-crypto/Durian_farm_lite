@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Services\TerritoryCodeService;
 use App\Services\TerritoryDuplicateGuard;
+use App\Services\WeatherService;
 use App\Traits\Auditable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -31,7 +32,34 @@ class Village extends Model
         'district',
         'regency',
         'province',
+        'latitude',
+        'longitude',
+        'coordinate_source',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'latitude' => 'decimal:7',
+            'longitude' => 'decimal:7',
+        ];
+    }
+
+    public function hasValidCoordinates(): bool
+    {
+        if ($this->latitude === null || $this->longitude === null) {
+            return false;
+        }
+
+        if (! is_numeric($this->latitude) || ! is_numeric($this->longitude)) {
+            return false;
+        }
+
+        $lat = (float) $this->latitude;
+        $lng = (float) $this->longitude;
+
+        return $lat >= -90.0 && $lat <= 90.0 && $lng >= -180.0 && $lng <= 180.0;
+    }
 
     protected static function booted(): void
     {
@@ -50,6 +78,10 @@ class Village extends Model
         static::saved(function (Village $village) {
             if ($village->wasChanged('village_code')) {
                 app(TerritoryCodeService::class)->cascadeVillage($village);
+            }
+
+            if ($village->wasChanged('reference_code')) {
+                app(WeatherService::class)->invalidateVillageCache($village->id);
             }
         });
     }

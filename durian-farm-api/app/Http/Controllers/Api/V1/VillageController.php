@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\VillageCoordinatesRequest;
 use App\Http\Requests\Api\V1\VillageRequest;
 use App\Http\Resources\Api\V1\VillageResource;
 use App\Models\Block;
@@ -448,6 +449,77 @@ class VillageController extends Controller
         $village = $this->baseVillageQuery($request->user())->find($village->id);
 
         return $this->successResponse(new VillageResource($village), 'Desa berhasil diperbarui');
+    }
+
+    /**
+     * Set or update the representative weather coordinates of a Village (Super Admin only).
+     */
+    public function updateCoordinates(VillageCoordinatesRequest $request, string $id): JsonResponse
+    {
+        if ($denied = $this->denyUnlessSuperAdmin($request)) {
+            return $denied;
+        }
+
+        $village = Village::find($id);
+
+        if (! $village) {
+            return $this->errorResponse('Desa tidak ditemukan', 404);
+        }
+
+        if (! $this->territoryScope->canAccessVillage($request->user(), $village->id)) {
+            return $this->errorResponse('Anda tidak memiliki akses untuk mengubah koordinat desa ini', 403);
+        }
+
+        $validated = $request->validated();
+        $source = isset($validated['coordinate_source']) && trim((string) $validated['coordinate_source']) !== ''
+            ? trim((string) $validated['coordinate_source'])
+            : 'Input manual Super Admin';
+
+        $village->update([
+            'latitude' => round((float) $validated['latitude'], 7),
+            'longitude' => round((float) $validated['longitude'], 7),
+            'coordinate_source' => $source,
+        ]);
+
+        $village = $this->baseVillageQuery($request->user())->find($village->id);
+
+        return $this->successResponse(
+            new VillageResource($village),
+            'Koordinat perwakilan Desa berhasil diperbarui'
+        );
+    }
+
+    /**
+     * Clear the representative weather coordinates of a Village (Super Admin only).
+     */
+    public function deleteCoordinates(Request $request, string $id): JsonResponse
+    {
+        if ($denied = $this->denyUnlessSuperAdmin($request)) {
+            return $denied;
+        }
+
+        $village = Village::find($id);
+
+        if (! $village) {
+            return $this->errorResponse('Desa tidak ditemukan', 404);
+        }
+
+        if (! $this->territoryScope->canAccessVillage($request->user(), $village->id)) {
+            return $this->errorResponse('Anda tidak memiliki akses untuk menghapus koordinat desa ini', 403);
+        }
+
+        $village->update([
+            'latitude' => null,
+            'longitude' => null,
+            'coordinate_source' => null,
+        ]);
+
+        $village = $this->baseVillageQuery($request->user())->find($village->id);
+
+        return $this->successResponse(
+            new VillageResource($village),
+            'Koordinat perwakilan Desa berhasil dihapus'
+        );
     }
 
     /**
