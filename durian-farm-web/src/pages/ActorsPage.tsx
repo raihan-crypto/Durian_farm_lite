@@ -202,61 +202,48 @@ export function ActorsPage({ onNavigate }: ActorsPageProps) {
               dikelola langsung pada detail masing-masing kebun.
             </p>
           </div>
-          <div className="page-header-actions">
-            <form
-              className="search-form"
-              role="search"
-              onSubmit={(e) => {
-                e.preventDefault();
-                setAppliedSearch(search.trim());
-                setPage(1);
-              }}
-            >
-              <label htmlFor="petani-search" className="sr-only">
-                Cari petani
-              </label>
-              <input
-                id="petani-search"
-                type="search"
-                className="field-input search-input"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Cari nama atau kontak…"
-              />
-              {search && (
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-compact"
-                  onClick={() => {
-                    setSearch('');
-                    setAppliedSearch('');
-                    setPage(1);
-                  }}
-                >
-                  Bersihkan
-                </button>
-              )}
-            </form>
-
-            <button
-              type="button"
-              className="btn btn-secondary"
-              aria-expanded={showFilters}
-              onClick={() => setShowFilters((prev) => !prev)}
-            >
-              Filter{ownerTypeFilter ? ' (1)' : ''}
+          {canManage && (
+            <button type="button" className="btn btn-primary" onClick={openCreate}>
+              Tambah Petani
             </button>
-
-            {canManage && (
-              <button type="button" className="btn btn-primary" onClick={openCreate}>
-                Tambah Petani
-              </button>
-            )}
-          </div>
+          )}
         </div>
 
+        <search
+          className="page-header-actions"
+          style={{ justifyContent: 'flex-start', marginTop: 14 }}
+        >
+          <label htmlFor="petani-search" className="sr-only">
+            Cari petani
+          </label>
+          <input
+            id="petani-search"
+            type="search"
+            className="field-input search-input"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Cari nama atau kontak…"
+          />
+
+          <button
+            type="button"
+            className="btn btn-secondary"
+            aria-expanded={showFilters}
+            aria-controls="petani-filter-panel"
+            onClick={() => setShowFilters((prev) => !prev)}
+          >
+            Filter{ownerTypeFilter ? ' (1)' : ''}
+          </button>
+        </search>
+
         {showFilters && (
-          <div className="filter-panel" aria-label="Filter daftar petani">
+          <div
+            id="petani-filter-panel"
+            className="filter-panel"
+            role="region"
+            aria-label="Filter daftar petani"
+            style={{ marginTop: 12 }}
+          >
             <div className="field">
               <label htmlFor="petani-owner-type-filter" className="field-label">
                 Kategori Kepemilikan
@@ -276,62 +263,44 @@ export function ActorsPage({ onNavigate }: ActorsPageProps) {
                 <option value="organization">Organisasi / Perusahaan</option>
               </select>
             </div>
-            <div className="field" style={{ alignSelf: 'end' }}>
+            <div
+              className="field"
+              style={{ alignSelf: 'end', display: 'flex', flexDirection: 'row', gap: 8 }}
+            >
               <button
                 type="button"
-                className="btn btn-secondary btn-compact"
+                className="btn btn-outline btn-compact"
                 disabled={!ownerTypeFilter}
                 onClick={() => {
                   setOwnerTypeFilter('');
                   setPage(1);
                 }}
               >
-                Reset
+                Reset filter
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-compact"
+                onClick={() => setShowFilters(false)}
+              >
+                Tutup
               </button>
             </div>
           </div>
         )}
 
-        {hasActiveFilter && (
-          <div className="active-chips-row">
-            {appliedSearch && (
-              <button
-                type="button"
-                className="filter-chip"
-                onClick={() => {
-                  setSearch('');
-                  setAppliedSearch('');
-                  setPage(1);
-                }}
-              >
-                <span>Kata kunci: {appliedSearch}</span>
-                <span aria-hidden="true">×</span>
-              </button>
-            )}
-            {ownerTypeFilter && (
-              <button
-                type="button"
-                className="filter-chip"
-                onClick={() => {
-                  setOwnerTypeFilter('');
-                  setPage(1);
-                }}
-              >
-                <span>Kategori: {formatOwnerCategory(ownerTypeFilter)}</span>
-                <span aria-hidden="true">×</span>
-              </button>
-            )}
+        {ownerTypeFilter && (
+          <div className="active-chips-row" aria-label="Filter aktif">
             <button
               type="button"
-              className="text-link-btn"
+              className="filter-chip"
               onClick={() => {
-                setSearch('');
-                setAppliedSearch('');
                 setOwnerTypeFilter('');
                 setPage(1);
               }}
             >
-              Reset filter
+              <span>Kategori: {formatOwnerCategory(ownerTypeFilter)}</span>
+              <span aria-hidden="true">×</span>
             </button>
           </div>
         )}

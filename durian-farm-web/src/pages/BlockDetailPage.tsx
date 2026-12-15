@@ -6,10 +6,17 @@ import { ModalDialog } from '../components/ModalDialog';
 import { TerritoryLocationCard } from '../components/TerritoryLocationCard';
 import { ROUTES } from '../router';
 import type { BlockItem, VillageItem } from '../types/api';
-import { formatAreaM2, formatDecimalId, formatGardenNumber, formatNumberId, resolveAreaM2 } from '../utils/format';
+import {
+  formatAreaM2,
+  formatDecimalId,
+  formatGardenNumber,
+  formatNumberId,
+  resolveAreaM2,
+} from '../utils/format';
 
 interface BlockDetailPageProps {
   blockId: string;
+  searchQuery?: string;
   onNavigate: (path: string) => void;
 }
 
@@ -38,10 +45,18 @@ function renderApprovalStatus(status: string) {
   );
 }
 
-export function BlockDetailPage({ blockId, onNavigate }: BlockDetailPageProps) {
+export function BlockDetailPage({
+  blockId,
+  searchQuery = '',
+  onNavigate,
+}: BlockDetailPageProps) {
   const { roles, permissions } = useAuth();
   const canManage = roles.includes('super_admin') || permissions.includes('territory.manage');
   const canRequest = false;
+
+  const rawReturn = new URLSearchParams(searchQuery).get('return');
+  const cleanReturn = rawReturn ? new URLSearchParams(rawReturn).toString() : '';
+  const backToBlocksPath = cleanReturn ? `${ROUTES.blocks}?${cleanReturn}` : ROUTES.blocks;
 
   const [block, setBlock] = useState<BlockItem | null>(null);
   const [villages, setVillages] = useState<VillageItem[]>([]);
@@ -59,7 +74,9 @@ export function BlockDetailPage({ blockId, onNavigate }: BlockDetailPageProps) {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
-  // Delete modal
+  // Sensitive action confirmation modals (Approve/Reject & Delete)
+  const [confirmingApproval, setConfirmingApproval] = useState<'approve' | 'reject' | null>(null);
+  const [processingApproval, setProcessingApproval] = useState(false);
   const [showDelete, setShowDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -163,28 +180,34 @@ export function BlockDetailPage({ blockId, onNavigate }: BlockDetailPageProps) {
     }
   }
 
-  async function handleApproval(action: 'approve' | 'reject') {
-    if (!block) return;
+  async function handleConfirmApproval() {
+    if (!block || !confirmingApproval) return;
+    setProcessingApproval(true);
     setError(null);
     try {
-      if (action === 'approve') {
+      if (confirmingApproval === 'approve') {
         const res = await apiClient.approveBlock(block.id);
+        setConfirmingApproval(null);
         if (!res && block.approval_status === 'pending_deletion') {
-          onNavigate(ROUTES.blocks);
+          onNavigate(backToBlocksPath);
           return;
         }
         setFeedback(`Pengajuan blok "${block.name}" berhasil disetujui.`);
       } else {
         const res = await apiClient.rejectBlock(block.id);
+        setConfirmingApproval(null);
         if (!res && block.approval_status === 'pending_addition') {
-          onNavigate(ROUTES.blocks);
+          onNavigate(backToBlocksPath);
           return;
         }
         setFeedback(`Pengajuan blok "${block.name}" telah ditolak.`);
       }
       void loadDetail();
     } catch (err) {
+      setConfirmingApproval(null);
       setError(err instanceof ApiError ? err.message : 'Gagal memproses persetujuan blok.');
+    } finally {
+      setProcessingApproval(false);
     }
   }
 
@@ -199,7 +222,7 @@ export function BlockDetailPage({ blockId, onNavigate }: BlockDetailPageProps) {
         setFeedback(`Permohonan penghapusan blok "${block.name}" telah diajukan.`);
         void loadDetail();
       } else {
-        onNavigate(ROUTES.blocks);
+        onNavigate(backToBlocksPath);
       }
     } catch (err) {
       setShowDelete(false);
@@ -266,15 +289,14 @@ export function BlockDetailPage({ blockId, onNavigate }: BlockDetailPageProps) {
         </div>
       ) : block ? (
         <>
-          {/* 1. Breadcrumb Desa -> Blok, Identitas, Status Persetujuan, Desa Induk, Ringkasan 2 Angka, Peta Jujur */}
           <section className="card" aria-labelledby="block-detail-title">
             <nav className="breadcrumb-trail" aria-label="Jejak wilayah">
               <button
                 type="button"
                 className="breadcrumb-link"
-                onClick={() => onNavigate(ROUTES.villages)}
+                onClick={() => onNavigate(backToBlocksPath)}
               >
-                Desa
+                Blok
               </button>
               {block.village && (
                 <>
@@ -284,7 +306,7 @@ export function BlockDetailPage({ blockId, onNavigate }: BlockDetailPageProps) {
                     className="breadcrumb-link"
                     onClick={() => onNavigate(ROUTES.villageDetail(block.village_id))}
                   >
-                    {block.village.name}
+                    Desa {block.village.name}
                   </button>
                 </>
               )}
@@ -294,7 +316,6 @@ export function BlockDetailPage({ blockId, onNavigate }: BlockDetailPageProps) {
 
             <div className="page-header-row">
               <div>
-                {/* 2. Status persetujuan blok */}
                 <div style={{ marginBottom: 8 }}>{renderApprovalStatus(block.approval_status)}</div>
                 <h1 id="block-detail-title" className="page-title">
                   {block.name}
@@ -310,14 +331,14 @@ export function BlockDetailPage({ blockId, onNavigate }: BlockDetailPageProps) {
                     <button
                       type="button"
                       className="btn btn-primary"
-                      onClick={() => void handleApproval('approve')}
+                      onClick={() => setConfirmingApproval('approve')}
                     >
                       Setujui
                     </button>
                     <button
                       type="button"
                       className="btn btn-danger-outline"
-                      onClick={() => void handleApproval('reject')}
+                      onClick={() => setConfirmingApproval('reject')}
                     >
                       Tolak
                     </button>
@@ -327,6 +348,7 @@ export function BlockDetailPage({ blockId, onNavigate }: BlockDetailPageProps) {
                   <button
                     type="button"
                     className="btn btn-secondary"
+                    aria-label={`Edit Blok ${block.name}`}
                     onClick={openEditModal}
                   >
                     Edit
@@ -336,6 +358,7 @@ export function BlockDetailPage({ blockId, onNavigate }: BlockDetailPageProps) {
                   <button
                     type="button"
                     className="btn btn-danger-outline"
+                    aria-label={`Hapus Blok ${block.name}`}
                     onClick={() => setShowDelete(true)}
                   >
                     {canRequest ? 'Ajukan Hapus' : 'Hapus'}
@@ -344,7 +367,6 @@ export function BlockDetailPage({ blockId, onNavigate }: BlockDetailPageProps) {
               </div>
             </div>
 
-            {/* 3. Desa induk, Luas, Keterangan */}
             <div className="meta-grid" style={{ marginTop: 18 }}>
               <div className="meta-tile">
                 <span className="meta-tile-label">Desa Induk</span>
@@ -382,7 +404,6 @@ export function BlockDetailPage({ blockId, onNavigate }: BlockDetailPageProps) {
               </div>
             </div>
 
-            {/* 4. Ringkasan 2 angka (Kebun dan Pohon saja — tanpa penghitung Blok sesuai Design Spec §2.3) */}
             <div className="summary-ledger-strip" aria-label="Ringkasan cakupan blok">
               <div className="summary-ledger-cell">
                 <span className="summary-ledger-label">Kebun</span>
@@ -398,7 +419,6 @@ export function BlockDetailPage({ blockId, onNavigate }: BlockDetailPageProps) {
               </div>
             </div>
 
-            {/* 5. Lokasi / Peta Jujur */}
             <TerritoryLocationCard
               heading="Lokasi Blok"
               administrativeText={administrativeText}
@@ -411,7 +431,6 @@ export function BlockDetailPage({ blockId, onNavigate }: BlockDetailPageProps) {
             />
           </section>
 
-          {/* 6. Daftar Kebun dalam Blok */}
           <section className="card" aria-labelledby="block-gardens-heading">
             <div className="page-header-row">
               <div>
@@ -441,11 +460,11 @@ export function BlockDetailPage({ blockId, onNavigate }: BlockDetailPageProps) {
                   <table className="data-table">
                     <thead>
                       <tr>
-                        <th>Nama Kebun</th>
-                        <th>Luas (Ha)</th>
-                        <th>Jumlah Pohon</th>
-                        <th>Status</th>
-                        <th>Aksi</th>
+                        <th scope="col">Nama Kebun</th>
+                        <th scope="col">Luas</th>
+                        <th scope="col">Jumlah Pohon</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Aksi</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -487,6 +506,7 @@ export function BlockDetailPage({ blockId, onNavigate }: BlockDetailPageProps) {
                             <button
                               type="button"
                               className="btn btn-secondary btn-compact"
+                              aria-label={`Lihat detail Kebun ${garden.name}`}
                               onClick={() => onNavigate(ROUTES.gardenDetail(garden.id))}
                             >
                               Lihat detail
@@ -552,84 +572,92 @@ export function BlockDetailPage({ blockId, onNavigate }: BlockDetailPageProps) {
           </div>
         )}
         <form onSubmit={handleSaveEdit} className="auth-form" noValidate>
-          <div className="field">
-            <div className="field-label-row">
-              <label htmlFor="bd-village" className="field-label">
-                Desa
-              </label>
-              <span className="field-required">Wajib</span>
-            </div>
-            <select
-              id="bd-village"
-              className="field-input"
-              value={villageId}
-              disabled={saving}
-              onChange={(e) => setVillageId(e.target.value)}
-            >
-              {villages.length === 0 && block?.village && (
-                <option value={block.village_id}>{block.village.name}</option>
-              )}
-              {villages.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.name}
-                  {v.district ? ` — Kec. ${v.district}` : ''}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="form-grid-2">
+          <fieldset className="form-section-fieldset">
+            <legend className="form-section-legend">1. Wilayah Induk</legend>
             <div className="field">
               <div className="field-label-row">
-                <label htmlFor="bd-name" className="field-label">
-                  Nama Blok
+                <label htmlFor="bd-village" className="field-label">
+                  Desa
                 </label>
                 <span className="field-required">Wajib</span>
               </div>
-              <input
-                id="bd-name"
-                type="text"
+              <select
+                id="bd-village"
                 className="field-input"
-                value={name}
+                value={villageId}
                 disabled={saving}
-                onChange={(e) => setName(e.target.value)}
-              />
+                onChange={(e) => setVillageId(e.target.value)}
+              >
+                {villages.length === 0 && block?.village && (
+                  <option value={block.village_id}>{block.village.name}</option>
+                )}
+                {villages.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.name}
+                    {v.district ? ` — Kec. ${v.district}` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </fieldset>
+
+          <fieldset className="form-section-fieldset">
+            <legend className="form-section-legend">2. Identitas &amp; Ukuran Blok</legend>
+            <div className="form-grid-2">
+              <div className="field">
+                <div className="field-label-row">
+                  <label htmlFor="bd-name" className="field-label">
+                    Nama Blok
+                  </label>
+                  <span className="field-required">Wajib</span>
+                </div>
+                <input
+                  id="bd-name"
+                  type="text"
+                  className="field-input"
+                  value={name}
+                  disabled={saving}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </div>
+              <div className="field">
+                <div className="field-label-row">
+                  <label htmlFor="bd-area" className="field-label">
+                    Luas (Ha)
+                  </label>
+                  <span className="field-required">Opsional</span>
+                </div>
+                <input
+                  id="bd-area"
+                  type="number"
+                  inputMode="decimal"
+                  step="0.01"
+                  min="0"
+                  className="field-input"
+                  value={areaHectares}
+                  disabled={saving}
+                  onChange={(e) => setAreaHectares(e.target.value)}
+                />
+              </div>
             </div>
             <div className="field">
               <div className="field-label-row">
-                <label htmlFor="bd-area" className="field-label">
-                  Luas (Ha)
+                <label htmlFor="bd-desc" className="field-label">
+                  Keterangan Tambahan
                 </label>
                 <span className="field-required">Opsional</span>
               </div>
               <input
-                id="bd-area"
-                type="number"
-                inputMode="decimal"
-                step="0.01"
-                min="0"
+                id="bd-desc"
+                type="text"
                 className="field-input"
-                value={areaHectares}
+                value={description}
                 disabled={saving}
-                onChange={(e) => setAreaHectares(e.target.value)}
+                onChange={(e) => setDescription(e.target.value)}
               />
             </div>
-          </div>
-          <div className="field">
-            <div className="field-label-row">
-              <label htmlFor="bd-desc" className="field-label">
-                Keterangan
-              </label>
-              <span className="field-required">Opsional</span>
-            </div>
-            <input
-              id="bd-desc"
-              type="text"
-              className="field-input"
-              value={description}
-              disabled={saving}
-              onChange={(e) => setDescription(e.target.value)}
-            />
-          </div>
+          </fieldset>
+
           <div className="modal-actions">
             <button
               type="button"
@@ -644,6 +672,64 @@ export function BlockDetailPage({ blockId, onNavigate }: BlockDetailPageProps) {
             </button>
           </div>
         </form>
+      </ModalDialog>
+
+      <ModalDialog
+        open={Boolean(confirmingApproval) && Boolean(block)}
+        titleId="block-detail-approval-title"
+        onClose={() => setConfirmingApproval(null)}
+        busy={processingApproval}
+      >
+        <h2 id="block-detail-approval-title">
+          {confirmingApproval === 'approve'
+            ? 'Setujui Pengajuan Blok?'
+            : 'Tolak Pengajuan Blok?'}
+        </h2>
+        <p className="text-body text-secondary">
+          {confirmingApproval === 'approve' ? (
+            block?.approval_status === 'pending_deletion' ? (
+              <>
+                Menyetujui pengajuan hapus untuk blok <strong>{block?.name}</strong>
+                {block?.village?.name ? ` (Desa ${block.village.name})` : ''} akan memindahkan blok
+                ke Pusat Data Terhapus sesuai aturan ketergantungan kebun.
+              </>
+            ) : (
+              <>
+                Blok <strong>{block?.name}</strong>
+                {block?.village?.name ? ` pada Desa ${block.village.name}` : ''} akan diaktifkan
+                sehingga dapat digunakan untuk pendaftaran kebun.
+              </>
+            )
+          ) : (
+            <>
+              Pengajuan pada blok <strong>{block?.name}</strong>
+              {block?.village?.name ? ` (Desa ${block.village.name})` : ''} akan ditolak.
+            </>
+          )}
+        </p>
+        <div className="modal-actions">
+          <button
+            type="button"
+            className="btn btn-secondary"
+            autoFocus
+            disabled={processingApproval}
+            onClick={() => setConfirmingApproval(null)}
+          >
+            Batal
+          </button>
+          <button
+            type="button"
+            className={confirmingApproval === 'approve' ? 'btn btn-primary' : 'btn btn-danger'}
+            disabled={processingApproval}
+            onClick={() => void handleConfirmApproval()}
+          >
+            {processingApproval
+              ? 'Memproses…'
+              : confirmingApproval === 'approve'
+                ? 'Setujui'
+                : 'Tolak Pengajuan'}
+          </button>
+        </div>
       </ModalDialog>
 
       <ModalDialog
@@ -663,8 +749,9 @@ export function BlockDetailPage({ blockId, onNavigate }: BlockDetailPageProps) {
             </>
           ) : (
             <>
-              Blok <strong>{block?.name}</strong> akan dipindahkan ke Data Terhapus. Data dapat
-              dipulihkan oleh Super Admin sesuai kebijakan sistem.
+              Blok <strong>{block?.name}</strong>
+              {block?.village?.name ? ` (Desa ${block.village.name})` : ''} akan dipindahkan ke Data
+              Terhapus. Blok yang masih memiliki kebun aktif tidak dapat dihapus.
             </>
           )}
         </p>

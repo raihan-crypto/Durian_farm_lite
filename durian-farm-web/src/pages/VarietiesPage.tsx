@@ -21,6 +21,11 @@ export function VarietiesPage({ searchQuery = '', onNavigate }: VarietiesPagePro
 
   const [items, setItems] = useState<DurianVarietyItem[]>([]);
   const [search, setSearch] = useState(() => queryParams.get('q') ?? '');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>(() => {
+    const raw = queryParams.get('status');
+    return raw === 'active' || raw === 'inactive' ? raw : 'all';
+  });
+  const [showFilters, setShowFilters] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -48,8 +53,15 @@ export function VarietiesPage({ searchQuery = '', onNavigate }: VarietiesPagePro
   const listStateQuery = useMemo(() => {
     const params = new URLSearchParams();
     if (search.trim()) params.set('q', search.trim());
+    if (statusFilter !== 'all') params.set('status', statusFilter);
     return params.toString();
-  }, [search]);
+  }, [search, statusFilter]);
+
+  const visibleItems = useMemo(() => {
+    if (statusFilter === 'active') return items.filter((it) => it.is_active !== false);
+    if (statusFilter === 'inactive') return items.filter((it) => it.is_active === false);
+    return items;
+  }, [items, statusFilter]);
 
   const backToListPath = listStateQuery ? `${ROUTES.varieties}?${listStateQuery}` : ROUTES.varieties;
 
@@ -386,25 +398,99 @@ export function VarietiesPage({ searchQuery = '', onNavigate }: VarietiesPagePro
             <div>
               <h1 className="page-title">Varietas Durian</h1>
               <p className="text-body text-secondary">
-                {formatNumberId(items.length)} varietas durian terdaftar beserta kode varietasnya.
+                {formatNumberId(visibleItems.length)} varietas durian terdaftar beserta kode varietasnya.
               </p>
             </div>
-            <div className="page-header-actions">
-              <input
-                type="search"
-                aria-label="Cari varietas atau kode"
-                className="field-input search-input"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Cari nama atau kode varietas…"
-              />
-              {canManage && (
-                <button type="button" className="btn btn-primary" onClick={openCreate}>
-                  Tambah Varietas
-                </button>
-              )}
-            </div>
+            {canManage && (
+              <button type="button" className="btn btn-primary" onClick={openCreate}>
+                Tambah Varietas
+              </button>
+            )}
           </div>
+
+          <search
+            className="page-header-actions"
+            style={{ justifyContent: 'flex-start', marginTop: 14 }}
+          >
+            <input
+              type="search"
+              aria-label="Cari varietas atau kode"
+              className="field-input search-input"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Cari nama atau kode varietas…"
+            />
+            <button
+              type="button"
+              className="btn btn-secondary"
+              aria-expanded={showFilters}
+              aria-controls="varieties-filter-panel"
+              onClick={() => setShowFilters((prev) => !prev)}
+            >
+              Filter{statusFilter !== 'all' ? ' (1)' : ''}
+            </button>
+          </search>
+
+          {showFilters && (
+            <div
+              id="varieties-filter-panel"
+              className="filter-panel"
+              role="region"
+              aria-label="Filter varietas durian"
+              style={{ marginTop: 12 }}
+            >
+              <div className="field">
+                <label htmlFor="var-status-filter" className="field-label">
+                  Status Varietas
+                </label>
+                <select
+                  id="var-status-filter"
+                  className="field-input"
+                  value={statusFilter}
+                  onChange={(e) =>
+                    setStatusFilter(e.target.value as 'all' | 'active' | 'inactive')
+                  }
+                >
+                  <option value="all">Semua Status</option>
+                  <option value="active">Aktif</option>
+                  <option value="inactive">Nonaktif</option>
+                </select>
+              </div>
+              <div
+                className="field"
+                style={{ alignSelf: 'end', display: 'flex', flexDirection: 'row', gap: 8 }}
+              >
+                <button
+                  type="button"
+                  className="btn btn-outline btn-compact"
+                  disabled={statusFilter === 'all'}
+                  onClick={() => setStatusFilter('all')}
+                >
+                  Reset filter
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-compact"
+                  onClick={() => setShowFilters(false)}
+                >
+                  Tutup
+                </button>
+              </div>
+            </div>
+          )}
+
+          {statusFilter !== 'all' && (
+            <div className="active-chips-row" aria-label="Filter aktif">
+              <button
+                type="button"
+                className="filter-chip"
+                onClick={() => setStatusFilter('all')}
+              >
+                <span>Status: {statusFilter === 'active' ? 'Aktif' : 'Nonaktif'}</span>
+                <span aria-hidden="true">×</span>
+              </button>
+            </div>
+          )}
 
           {feedback && (
             <div className="alert-box alert-box--info" role="status" style={{ marginTop: 16 }}>
@@ -415,11 +501,29 @@ export function VarietiesPage({ searchQuery = '', onNavigate }: VarietiesPagePro
             </div>
           )}
           {error && (
-            <div className="alert-box alert-box--error" role="alert" style={{ marginTop: 16 }}>
-              <span className="alert-icon" aria-hidden="true">
-                !
-              </span>
-              <span>{error}</span>
+            <div
+              className="alert-box alert-box--error"
+              role="alert"
+              style={{
+                marginTop: 16,
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span className="alert-icon" aria-hidden="true">
+                  !
+                </span>
+                <span>{error}</span>
+              </div>
+              <button
+                type="button"
+                className="btn btn-secondary btn-compact"
+                onClick={() => void loadVarieties()}
+              >
+                Coba lagi
+              </button>
             </div>
           )}
 
@@ -427,12 +531,24 @@ export function VarietiesPage({ searchQuery = '', onNavigate }: VarietiesPagePro
             <p className="text-body text-secondary" style={{ marginTop: 20 }}>
               Memuat katalog varietas…
             </p>
-          ) : items.length === 0 ? (
+          ) : visibleItems.length === 0 ? (
             <div className="empty-state" style={{ marginTop: 20 }}>
-              {search.trim() ? (
+              {search.trim() || statusFilter !== 'all' ? (
                 <>
                   <strong>Tidak ada varietas yang cocok</strong>
-                  <p>Periksa kembali kata kunci pencarian nama atau kode varietas.</p>
+                  <p>Periksa kembali kata kunci pencarian atau filter status varietas.</p>
+                  <div style={{ marginTop: 12 }}>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => {
+                        setSearch('');
+                        setStatusFilter('all');
+                      }}
+                    >
+                      Reset semua
+                    </button>
+                  </div>
                 </>
               ) : (
                 <>
@@ -462,7 +578,7 @@ export function VarietiesPage({ searchQuery = '', onNavigate }: VarietiesPagePro
                     </tr>
                   </thead>
                   <tbody>
-                    {items.map((v) => (
+                    {visibleItems.map((v) => (
                       <tr key={v.id}>
                         <td>
                           {v.code ? (
@@ -514,7 +630,7 @@ export function VarietiesPage({ searchQuery = '', onNavigate }: VarietiesPagePro
               </div>
 
               <div className="territory-mobile-list" style={{ marginTop: 16 }}>
-                {items.map((v) => (
+                {visibleItems.map((v) => (
                   <article key={v.id} className="garden-mobile-card">
                     <div className="garden-mobile-head">
                       <div>

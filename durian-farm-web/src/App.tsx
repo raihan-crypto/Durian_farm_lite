@@ -106,9 +106,15 @@ function renderWorkspacePage(
         />
       );
     case 'blocks':
-      return <BlocksPage onNavigate={navigate} />;
+      return <BlocksPage searchQuery={searchQuery} onNavigate={navigate} />;
     case 'blockDetail':
-      return <BlockDetailPage blockId={effectiveRoute.blockId} onNavigate={navigate} />;
+      return (
+        <BlockDetailPage
+          blockId={effectiveRoute.blockId}
+          searchQuery={searchQuery}
+          onNavigate={navigate}
+        />
+      );
     case 'gardens':
       return <GardensPage searchQuery={searchQuery} onNavigate={navigate} />;
     case 'gardenDetail':

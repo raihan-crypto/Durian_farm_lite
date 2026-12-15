@@ -291,13 +291,23 @@ export function QrCodesPage({ onNavigate }: QrCodesPageProps) {
         mode: 'ensure',
         tree_ids: targetTreeIds.slice(0, 60),
         include_svg: true,
-        size: 200,
+        size: 240,
       });
 
-      const printErr = openQrLabelPrintWindow(res.items);
-      if (printErr) {
-        setError(printErr);
+      const outcome = openQrLabelPrintWindow(res.items);
+      if (outcome.error) {
+        setError(outcome.error);
         return;
+      }
+      const totalSkipped = outcome.skippedInactiveOrMissingQr + outcome.skippedMissingCode;
+      if (totalSkipped > 0) {
+        setFeedback(
+          `Lembar cetak dibuka untuk ${outcome.printedCount} label fisik (${totalSkipped} pohon dilewati karena QR nonaktif atau kode singkat belum tersedia).`,
+        );
+      } else {
+        setFeedback(
+          `Lembar cetak dibuka untuk ${outcome.printedCount} label fisik (QR + kode singkat pohon).`,
+        );
       }
       void loadTrees();
     } catch (err) {
@@ -307,9 +317,7 @@ export function QrCodesPage({ onNavigate }: QrCodesPageProps) {
     }
   }
 
-  function resetAllFilters() {
-    setSearch('');
-    setAppliedSearch('');
+  function resetPanelFilters() {
     setVillageId('');
     setBlockId('');
     setGardenId('');
@@ -317,12 +325,19 @@ export function QrCodesPage({ onNavigate }: QrCodesPageProps) {
     setPage(1);
   }
 
-  const activeFiltersCount =
+  function resetAllFilters() {
+    setSearch('');
+    setAppliedSearch('');
+    resetPanelFilters();
+  }
+
+  const activePanelFiltersCount =
     (villageId ? 1 : 0) +
     (blockId ? 1 : 0) +
     (gardenId ? 1 : 0) +
-    (qrStatus ? 1 : 0) +
-    (appliedSearch ? 1 : 0);
+    (qrStatus ? 1 : 0);
+
+  const activeFiltersCount = activePanelFiltersCount + (appliedSearch ? 1 : 0);
 
   return (
     <AdminLayout
@@ -340,50 +355,6 @@ export function QrCodesPage({ onNavigate }: QrCodesPageProps) {
             </p>
           </div>
           <div className="page-header-actions">
-            <form
-              className="search-form"
-              role="search"
-              onSubmit={(e) => {
-                e.preventDefault();
-                setAppliedSearch(search.trim());
-                setPage(1);
-              }}
-            >
-              <label htmlFor="qr-tree-search" className="sr-only">
-                Cari pohon untuk QR
-              </label>
-              <input
-                id="qr-tree-search"
-                type="search"
-                className="field-input search-input"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Cari Kode Pohon atau nama…"
-              />
-              {search && (
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-compact"
-                  onClick={() => {
-                    setSearch('');
-                    setAppliedSearch('');
-                    setPage(1);
-                  }}
-                >
-                  Bersihkan
-                </button>
-              )}
-            </form>
-
-            <button
-              type="button"
-              className="btn btn-secondary"
-              aria-expanded={showFiltersOnMobile}
-              onClick={() => setShowFiltersOnMobile((prev) => !prev)}
-            >
-              Filter{activeFiltersCount > 0 ? ` (${activeFiltersCount})` : ''}
-            </button>
-
             <button
               type="button"
               className="btn btn-secondary"
@@ -412,6 +383,33 @@ export function QrCodesPage({ onNavigate }: QrCodesPageProps) {
             )}
           </div>
         </div>
+
+        <search
+          className="page-header-actions"
+          style={{ justifyContent: 'flex-start', marginTop: 14 }}
+        >
+          <label htmlFor="qr-tree-search" className="sr-only">
+            Cari pohon untuk QR
+          </label>
+          <input
+            id="qr-tree-search"
+            type="search"
+            className="field-input search-input"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Cari nama atau Kode Pohon…"
+          />
+
+          <button
+            type="button"
+            className="btn btn-secondary"
+            aria-expanded={showFiltersOnMobile}
+            aria-controls="qr-filter-panel"
+            onClick={() => setShowFiltersOnMobile((prev) => !prev)}
+          >
+            Filter{activePanelFiltersCount > 0 ? ` (${activePanelFiltersCount})` : ''}
+          </button>
+        </search>
 
         {/* Ringkasan Cakupan Status QR (klik untuk memfilter cepat) */}
         {qrSummary && !isForbidden && (
@@ -477,100 +475,127 @@ export function QrCodesPage({ onNavigate }: QrCodesPageProps) {
 
         {/* Filter Wilayah Desa -> Blok -> Kebun + Status QR (dibuka saat diminta) */}
         {showFiltersOnMobile && (
-        <div className="filter-panel">
-          <div className="field">
-            <label htmlFor="qrf-village" className="field-label">
-              Desa
-            </label>
-            <select
-              id="qrf-village"
-              className="field-input"
-              value={villageId}
-              onChange={(e) => {
-                setVillageId(e.target.value);
-                setBlockId('');
-                setGardenId('');
-                setPage(1);
-              }}
-            >
-              <option value="">Semua Desa</option>
-              {villages.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.name}
-                </option>
-              ))}
-            </select>
-          </div>
+          <div
+            id="qr-filter-panel"
+            className="filter-panel"
+            role="region"
+            aria-label="Filter wilayah dan status QR"
+            style={{ marginTop: 12 }}
+          >
+            <div className="field">
+              <label htmlFor="qrf-village" className="field-label">
+                Desa
+              </label>
+              <select
+                id="qrf-village"
+                className="field-input"
+                value={villageId}
+                onChange={(e) => {
+                  setVillageId(e.target.value);
+                  setBlockId('');
+                  setGardenId('');
+                  setPage(1);
+                }}
+              >
+                <option value="">Semua Desa</option>
+                {villages.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.name}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-          <div className="field">
-            <label htmlFor="qrf-block" className="field-label">
-              Blok
-            </label>
-            <select
-              id="qrf-block"
-              className="field-input"
-              value={blockId}
-              onChange={(e) => {
-                setBlockId(e.target.value);
-                setGardenId('');
-                setPage(1);
-              }}
-            >
-              <option value="">Semua Blok</option>
-              {filteredBlocks.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}
-                </option>
-              ))}
-            </select>
-          </div>
+            <div className="field">
+              <label htmlFor="qrf-block" className="field-label">
+                Blok
+              </label>
+              <select
+                id="qrf-block"
+                className="field-input"
+                value={blockId}
+                onChange={(e) => {
+                  setBlockId(e.target.value);
+                  setGardenId('');
+                  setPage(1);
+                }}
+              >
+                <option value="">Semua Blok</option>
+                {filteredBlocks.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-          <div className="field">
-            <label htmlFor="qrf-garden" className="field-label">
-              Kebun
-            </label>
-            <select
-              id="qrf-garden"
-              className="field-input"
-              value={gardenId}
-              onChange={(e) => {
-                setGardenId(e.target.value);
-                setPage(1);
-              }}
-            >
-              <option value="">Semua Kebun</option>
-              {filteredGardens.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name}
-                </option>
-              ))}
-            </select>
-          </div>
+            <div className="field">
+              <label htmlFor="qrf-garden" className="field-label">
+                Kebun
+              </label>
+              <select
+                id="qrf-garden"
+                className="field-input"
+                value={gardenId}
+                onChange={(e) => {
+                  setGardenId(e.target.value);
+                  setPage(1);
+                }}
+              >
+                <option value="">Semua Kebun</option>
+                {filteredGardens.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-          <div className="field">
-            <label htmlFor="qrf-status" className="field-label">
-              Status QR
-            </label>
-            <select
-              id="qrf-status"
-              className="field-input"
-              value={qrStatus}
-              onChange={(e) => {
-                setQrStatus(e.target.value as QrStatusFilter);
-                setPage(1);
-              }}
+            <div className="field">
+              <label htmlFor="qrf-status" className="field-label">
+                Status QR
+              </label>
+              <select
+                id="qrf-status"
+                className="field-input"
+                value={qrStatus}
+                onChange={(e) => {
+                  setQrStatus(e.target.value as QrStatusFilter);
+                  setPage(1);
+                }}
+              >
+                <option value="">Semua Status</option>
+                <option value="active">QR Aktif</option>
+                <option value="missing">Belum Dibuat</option>
+                <option value="inactive">QR Nonaktif</option>
+              </select>
+            </div>
+
+            <div
+              className="field"
+              style={{ alignSelf: 'end', display: 'flex', flexDirection: 'row', gap: 8 }}
             >
-              <option value="">Semua Status</option>
-              <option value="active">QR Aktif</option>
-              <option value="missing">Belum Dibuat</option>
-              <option value="inactive">QR Nonaktif</option>
-            </select>
+              <button
+                type="button"
+                className="btn btn-outline btn-compact"
+                disabled={activePanelFiltersCount === 0}
+                onClick={resetPanelFilters}
+              >
+                Reset filter
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-compact"
+                onClick={() => setShowFiltersOnMobile(false)}
+              >
+                Tutup
+              </button>
+            </div>
           </div>
-        </div>
         )}
 
-        {(activeFiltersCount > 0 || selectedIds.size > 0) && (
-          <div className="active-chips-row">
+        {(activePanelFiltersCount > 0 || selectedIds.size > 0) && (
+          <div className="active-chips-row" aria-label="Filter dan pilihan aktif">
             {selectedIds.size > 0 && (
               <button
                 type="button"
@@ -578,6 +603,54 @@ export function QrCodesPage({ onNavigate }: QrCodesPageProps) {
                 onClick={() => setSelectedIds(new Set())}
               >
                 <span>{selectedIds.size} pohon dipilih</span>
+                <span aria-hidden="true">×</span>
+              </button>
+            )}
+            {villageId && (
+              <button
+                type="button"
+                className="filter-chip"
+                onClick={() => {
+                  setVillageId('');
+                  setBlockId('');
+                  setGardenId('');
+                  setPage(1);
+                }}
+              >
+                <span>
+                  Desa: {villages.find((v) => v.id === villageId)?.name ?? 'Terpilih'}
+                </span>
+                <span aria-hidden="true">×</span>
+              </button>
+            )}
+            {blockId && (
+              <button
+                type="button"
+                className="filter-chip"
+                onClick={() => {
+                  setBlockId('');
+                  setGardenId('');
+                  setPage(1);
+                }}
+              >
+                <span>
+                  Blok: {blocks.find((b) => b.id === blockId)?.name ?? 'Terpilih'}
+                </span>
+                <span aria-hidden="true">×</span>
+              </button>
+            )}
+            {gardenId && (
+              <button
+                type="button"
+                className="filter-chip"
+                onClick={() => {
+                  setGardenId('');
+                  setPage(1);
+                }}
+              >
+                <span>
+                  Kebun: {gardens.find((g) => g.id === gardenId)?.name ?? 'Terpilih'}
+                </span>
                 <span aria-hidden="true">×</span>
               </button>
             )}
@@ -599,15 +672,6 @@ export function QrCodesPage({ onNavigate }: QrCodesPageProps) {
                       : 'QR Nonaktif'}
                 </span>
                 <span aria-hidden="true">×</span>
-              </button>
-            )}
-            {activeFiltersCount > 0 && (
-              <button
-                type="button"
-                className="text-link-btn"
-                onClick={resetAllFilters}
-              >
-                Reset filter &amp; pencarian
               </button>
             )}
           </div>
@@ -803,14 +867,28 @@ export function QrCodesPage({ onNavigate }: QrCodesPageProps) {
                             {tree.tree_name || tree.tree_code}
                           </button>
                           <div className="text-sm text-secondary">
-                            Kode Pohon:{' '}
+                            Label:{' '}
+                            <span className="inline-code">
+                              {tree.print_label_code || 'Belum tersedia'}
+                            </span>{' '}
+                            • Kode Pohon:{' '}
                             <span className="inline-code">
                               {tree.tree_identity_number || tree.tree_code}
                             </span>
                           </div>
                         </td>
                         <td>
-                          <strong>{tree.garden?.name ?? 'Belum tersedia'}</strong>
+                          {tree.garden ? (
+                            <button
+                              type="button"
+                              className="breadcrumb-link"
+                              onClick={() => onNavigate(ROUTES.gardenDetail(tree.garden_id))}
+                            >
+                              {tree.garden.name}
+                            </button>
+                          ) : (
+                            <strong>Belum tersedia</strong>
+                          )}
                           <div className="text-sm text-secondary">
                             {tree.garden?.block?.village?.name ?? '—'} →{' '}
                             {tree.garden?.block?.name ?? '—'}
@@ -902,7 +980,11 @@ export function QrCodesPage({ onNavigate }: QrCodesPageProps) {
                       )}
                     </div>
                     <p className="text-sm text-secondary">
-                      Kode Pohon:{' '}
+                      Label:{' '}
+                      <span className="inline-code">
+                        {tree.print_label_code || 'Belum tersedia'}
+                      </span>{' '}
+                      • Kode Pohon:{' '}
                       <span className="inline-code">
                         {tree.tree_identity_number || tree.tree_code}
                       </span>

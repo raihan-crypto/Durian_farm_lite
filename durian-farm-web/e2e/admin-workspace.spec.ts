@@ -175,9 +175,54 @@ test.describe('C. Workspace Super Admin (ADM-01..ADM-15 / WEB-ADM-01..WEB-ADM-12
     await expect(qrModal).toBeVisible({ timeout: 15_000 });
     await expect(qrModal).toContainText(fx.trees.treeA2.name);
     await expect(qrModal.getByRole('img', { name: new RegExp(fx.trees.treeA2.name) })).toBeVisible();
+
+    // Physical label preview on screen shows short code (e.g. A002) and single-tree print popup prints ONLY QR + short code
+    const physicalLabelCode = (
+      await qrModal.locator('.qr-physical-label-code').innerText()
+    ).trim();
+    expect(physicalLabelCode).toMatch(/^[A-Z]+\d{3,}$/);
+
+    const singlePopupPromise = page.waitForEvent('popup');
+    await qrModal.getByRole('button', { name: /^Cetak Label$/i }).click();
+    const singlePopup = await singlePopupPromise;
+    await singlePopup.waitForLoadState('domcontentloaded');
+    const singleCard = singlePopup.locator('.label-card');
+    await expect(singleCard).toHaveCount(1);
+    await expect(singleCard.locator('svg')).toHaveCount(1);
+    await expect(singleCard.locator('.label-code')).toHaveText(physicalLabelCode);
+    const singleCardText = (await singleCard.innerText()).trim();
+    expect(singleCardText).toBe(physicalLabelCode);
+    expect(singleCardText).not.toContain(fx.gardens.gardenA.name);
+    expect(singleCardText).not.toContain(fx.trees.treeA2.name);
+    expect(singleCardText).not.toContain(fx.varieties.mk.name);
+    // Switching supported print size preset updates sheet grid cleanly
+    await singlePopup.locator('#label-size-select').selectOption('small');
+    await expect(singlePopup.locator('#label-sheet-grid')).toHaveAttribute('data-size', 'small');
+    await singlePopup.locator('#label-size-select').selectOption('large');
+    await expect(singlePopup.locator('#label-sheet-grid')).toHaveAttribute('data-size', 'large');
+    await singlePopup.close();
+
     await qrModal.getByRole('button', { name: /Buka halaman QR publik/i }).click();
     await expect(page).toHaveURL(/\/t\/[A-Za-z0-9]+/, { timeout: 15_000 });
     await expect(page.getByText(fx.trees.treeA2.name)).toBeVisible();
+
+    // Multi-label print from Super Admin QR Center prints ONLY QR + short code on every card
+    await page.goto('/qr-codes');
+    const multiPopupPromise = page.waitForEvent('popup');
+    await page.getByRole('button', { name: /Cetak Lembar QR/i }).click();
+    const multiPopup = await multiPopupPromise;
+    await multiPopup.waitForLoadState('domcontentloaded');
+    const multiCards = multiPopup.locator('.label-card');
+    const multiCount = await multiCards.count();
+    expect(multiCount).toBeGreaterThanOrEqual(2);
+    for (let i = 0; i < multiCount; i += 1) {
+      const card = multiCards.nth(i);
+      await expect(card.locator('svg')).toHaveCount(1);
+      const codeText = (await card.locator('.label-code').innerText()).trim();
+      expect(codeText).toMatch(/^[A-Z]+\d{3,}$/);
+      expect((await card.innerText()).trim()).toBe(codeText);
+    }
+    await multiPopup.close();
   });
 
   test('WEB-ADM-08..12: pengguna, role, audit log, sync log, monitoring, dan trash restore/purge terisolasi', async ({
@@ -497,5 +542,114 @@ test.describe('C. Workspace Super Admin (ADM-01..ADM-15 / WEB-ADM-01..WEB-ADM-12
     );
     await expect(page.getByRole('heading', { level: 1, name: 'Musim Panen' })).toBeVisible();
     await expectNoSeriousAxeViolations(page, 'Admin Harvest Seasons Tab');
+  });
+
+  test('WEB-ADM-14: taksonomi 4 grup sidebar eksklusif, retensi filter ?return= Blok & Pohon, serta konfirmasi aksi sensitif Admin', async ({
+    page,
+  }) => {
+    const fx = loadFixtures();
+    await loginViaApiToken(page, fx.users.admin.email, fx.password);
+
+    // 1. Sidebar 4 grup eksklusif & semuanya tertutup di Dashboard
+    await page.goto('/dashboard');
+    const sidebar = page.getByRole('navigation', { name: /Menu utama/i });
+    const grpWilayah = sidebar.getByRole('button', { name: /Wilayah & Kebun/i });
+    const grpPohon = sidebar.getByRole('button', { name: /Pohon & Perawatan/i });
+    const grpPanen = sidebar.getByRole('button', { name: /^Panen$/i });
+    const grpAdmin = sidebar.getByRole('button', { name: /^Administrasi$/i });
+
+    await expect(grpWilayah).toHaveAttribute('aria-expanded', 'false');
+    await expect(grpPohon).toHaveAttribute('aria-expanded', 'false');
+    await expect(grpPanen).toHaveAttribute('aria-expanded', 'false');
+    await expect(grpAdmin).toHaveAttribute('aria-expanded', 'false');
+
+    await grpWilayah.click();
+    await expect(grpWilayah).toHaveAttribute('aria-expanded', 'true');
+    await grpPohon.click();
+    await expect(grpPohon).toHaveAttribute('aria-expanded', 'true');
+    await expect(grpWilayah).toHaveAttribute('aria-expanded', 'false');
+
+    // 2. Pilot /blocks <-> /blocks/:id mempertahankan pencarian & filter status melalui ?return=
+    await page.goto('/blocks');
+    await expectNoSeriousAxeViolations(page, 'Admin Blocks Pilot List');
+    const blockSearch = page.getByRole('searchbox', { name: /Cari nama blok/i });
+    await blockSearch.fill(fx.territory.blockA.name);
+    await page.getByRole('button', { name: /^Filter/i }).click();
+    await page.locator('#blocks-status').selectOption('approved');
+    await expect(page.getByRole('button', { name: /Disetujui/i })).toBeVisible();
+
+    const blockRow = page.locator('tbody tr', { hasText: fx.territory.blockA.name }).first();
+    await expect(blockRow).toBeVisible();
+    await blockRow.getByRole('button', { name: /Lihat detail/i }).click();
+    await expect(page).toHaveURL(new RegExp(`/blocks/${fx.territory.blockA.id}\\?return=`));
+    await expectNoSeriousAxeViolations(page, 'Admin Block Detail');
+
+    await page
+      .getByRole('navigation', { name: /Jejak wilayah/i })
+      .getByRole('button', { name: 'Blok', exact: true })
+      .click();
+    await expect(page.getByRole('searchbox', { name: /Cari nama blok/i })).toHaveValue(
+      fx.territory.blockA.name,
+    );
+    await expect(page.getByRole('button', { name: /Status:\s*Disetujui/i })).toBeVisible();
+
+    // 3. /trees <-> /trees/:id mempertahankan pencarian & filter melalui ?return= + aksesibilitas modul operasional
+    await page.goto('/trees');
+    await expectNoSeriousAxeViolations(page, 'Admin Trees List');
+    const treeSearch = page.getByRole('searchbox', { name: /Cari pohon/i });
+    await treeSearch.fill(fx.trees.treeA1.code);
+    const treeRow = page.locator('tbody tr', { hasText: fx.trees.treeA1.code }).first();
+    await expect(treeRow).toBeVisible();
+    await treeRow.getByRole('button', { name: /Detail/i }).first().click();
+    await expect(page).toHaveURL(new RegExp(`/trees/${fx.trees.treeA1.id}\\?return=`));
+    await expectNoSeriousAxeViolations(page, 'Admin Tree Detail');
+
+    // Klik Lihat & Unduh QR pada /trees/:id (pastikan modal QR terbuka normal tanpa crash/blank, unduh & cetak berfungsi)
+    await page.getByRole('button', { name: /Lihat & Unduh QR/i }).click();
+    const treeQrDlg = page.getByRole('dialog');
+    await expect(treeQrDlg).toBeVisible({ timeout: 15_000 });
+    const treeQrLabelCode = (await treeQrDlg.locator('.qr-physical-label-code').innerText()).trim();
+    expect(treeQrLabelCode).toMatch(/^[A-Z]+\d{3,}$/);
+    const svgDownloadPromise = page.waitForEvent('download');
+    await treeQrDlg.getByRole('button', { name: /Unduh SVG/i }).click();
+    const svgDownload = await svgDownloadPromise;
+    expect(svgDownload.suggestedFilename()).toMatch(new RegExp(`^qr-${treeQrLabelCode}\\.svg$`));
+    const pngDownloadPromise = page.waitForEvent('download');
+    await treeQrDlg.getByRole('button', { name: /Unduh PNG/i }).click();
+    const pngDownload = await pngDownloadPromise;
+    expect(pngDownload.suggestedFilename()).toMatch(new RegExp(`^qr-${treeQrLabelCode}\\.png$`));
+    await treeQrDlg.getByRole('button', { name: 'Tutup', exact: true }).click();
+    await expect(treeQrDlg).toBeHidden();
+
+    await page
+      .getByRole('navigation', { name: /Jejak pohon/i })
+      .getByRole('button', { name: 'Pohon Durian', exact: true })
+      .click();
+    await expect(page.getByRole('searchbox', { name: /Cari pohon/i })).toHaveValue(
+      fx.trees.treeA1.code,
+    );
+
+    await page.goto('/activities');
+    await expectNoSeriousAxeViolations(page, 'Admin Activities List');
+    await page.goto('/actors');
+    await expectNoSeriousAxeViolations(page, 'Admin Actors List');
+
+    // 4. Konfirmasi sebelum menonaktifkan akun pengguna & sebelum pemangkasan retensi Trash
+    await page.goto('/admin/roles?section=users');
+    const petaniRow = page.locator('tbody tr', { hasText: fx.users.petaniA.email }).first();
+    await expect(petaniRow).toBeVisible();
+    await petaniRow.getByRole('button', { name: 'Nonaktifkan' }).click();
+    const toggleDlg = page.getByRole('dialog');
+    await expect(toggleDlg).toContainText(fx.users.petaniA.email);
+    await toggleDlg.getByRole('button', { name: 'Batal' }).click();
+    await expect(toggleDlg).toBeHidden();
+    await expect(petaniRow).toContainText('Aktif');
+
+    await page.goto('/admin/trash');
+    await page.getByRole('button', { name: /Bersihkan > 30 Hari/i }).click();
+    const pruneDlg = page.getByRole('dialog');
+    await expect(pruneDlg).toContainText(/retensi/i);
+    await pruneDlg.getByRole('button', { name: 'Batal' }).click();
+    await expect(pruneDlg).toBeHidden();
   });
 });

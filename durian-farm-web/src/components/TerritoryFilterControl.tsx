@@ -72,6 +72,7 @@ export function TerritoryFilterControl({
   extraActions,
 }: TerritoryFilterControlProps) {
   const [open, setOpen] = useState(false);
+  const [optionQuery, setOptionQuery] = useState('');
   const [provinces, setProvinces] = useState<LevelOptionsState>(EMPTY_OPTIONS);
   const [regencies, setRegencies] = useState<LevelOptionsState>(EMPTY_OPTIONS);
   const [districts, setDistricts] = useState<LevelOptionsState>(EMPTY_OPTIONS);
@@ -317,9 +318,24 @@ export function TerritoryFilterControl({
     }
   }
 
+  const normalizedOptQuery = optionQuery.trim().toLowerCase();
+  const filterOpts = (list: OptionItem[], selectedVal: string) =>
+    !normalizedOptQuery
+      ? list
+      : list.filter(
+          (it) => it.value === selectedVal || it.name.toLowerCase().includes(normalizedOptQuery),
+        );
+
+  const totalLoadedOptions =
+    provinces.items.length +
+    regencies.items.length +
+    districts.items.length +
+    villages.items.length +
+    blocks.items.length;
+
   return (
     <>
-      <div className="page-header-actions">
+      <search className="page-header-actions" style={{ justifyContent: 'flex-start' }}>
         <input
           id={`${idPrefix}-search`}
           type="search"
@@ -341,7 +357,7 @@ export function TerritoryFilterControl({
         </button>
 
         {extraActions}
-      </div>
+      </search>
 
       {open && (
         <div
@@ -355,6 +371,22 @@ export function TerritoryFilterControl({
             <p className="text-sm text-secondary" style={{ gridColumn: '1 / -1', margin: 0 }}>
               {loadError}
             </p>
+          )}
+
+          {totalLoadedOptions > 8 && (
+            <div className="field" style={{ gridColumn: '1 / -1' }}>
+              <label htmlFor={`${idPrefix}-option-filter`} className="field-label">
+                Saring cepat daftar opsi wilayah
+              </label>
+              <input
+                id={`${idPrefix}-option-filter`}
+                type="search"
+                className="field-input"
+                value={optionQuery}
+                onChange={(e) => setOptionQuery(e.target.value)}
+                placeholder="Ketik nama provinsi, kabupaten, kecamatan, desa, atau blok…"
+              />
+            </div>
           )}
 
           <div className="field">
@@ -373,7 +405,7 @@ export function TerritoryFilterControl({
                   ? 'Memuat provinsi…'
                   : 'Semua Provinsi'}
               </option>
-              {provinces.items.map((p) => (
+              {filterOpts(provinces.items, territory.provinceName).map((p) => (
                 <option key={p.id} value={p.value}>
                   {p.name}
                 </option>
@@ -406,7 +438,7 @@ export function TerritoryFilterControl({
               <option value="">
                 {regencies.loading ? 'Memuat kabupaten/kota…' : 'Semua Kabupaten/Kota'}
               </option>
-              {regencies.items.map((r) => (
+              {filterOpts(regencies.items, territory.regencyName).map((r) => (
                 <option key={r.id} value={r.value}>
                   {r.name}
                 </option>
@@ -428,7 +460,7 @@ export function TerritoryFilterControl({
               <option value="">
                 {districts.loading ? 'Memuat kecamatan…' : 'Semua Kecamatan'}
               </option>
-              {districts.items.map((d) => (
+              {filterOpts(districts.items, territory.districtName).map((d) => (
                 <option key={d.id} value={d.value}>
                   {d.name}
                 </option>
@@ -449,7 +481,7 @@ export function TerritoryFilterControl({
                 onChange={(e) => handleVillageChange(e.target.value)}
               >
                 <option value="">{villages.loading ? 'Memuat desa…' : 'Semua Desa'}</option>
-                {villages.items.map((v) => (
+                {filterOpts(villages.items, territory.villageId).map((v) => (
                   <option key={v.id} value={v.value}>
                     {v.name}
                   </option>
@@ -493,7 +525,7 @@ export function TerritoryFilterControl({
                 onChange={(e) => handleBlockChange(e.target.value)}
               >
                 <option value="">{blocks.loading ? 'Memuat blok…' : 'Semua Blok'}</option>
-                {blocks.items.map((b) => (
+                {filterOpts(blocks.items, territory.blockId).map((b) => (
                   <option key={b.id} value={b.value}>
                     {b.name}
                   </option>
@@ -546,27 +578,43 @@ export function TerritoryFilterControl({
             </div>
           )}
 
-          {activeFilterCount > 0 && (
-            <div className="field" style={{ alignSelf: 'end' }}>
-              <button
-                type="button"
-                className="btn btn-outline btn-compact"
-                onClick={() => {
-                  setRegencies(EMPTY_OPTIONS);
-                  setDistricts(EMPTY_OPTIONS);
-                  onResetFilters();
-                  if (maxLevel === 'village' || maxLevel === 'block') {
-                    void loadLevel('village', {});
-                  }
-                  if (maxLevel === 'block') {
-                    void loadLevel('block', {});
-                  }
-                }}
-              >
-                Reset filter
-              </button>
-            </div>
-          )}
+          <div
+            className="field"
+            style={{
+              alignSelf: 'end',
+              display: 'flex',
+              flexDirection: 'row',
+              gap: 8,
+              flexWrap: 'wrap',
+            }}
+          >
+            <button
+              type="button"
+              className="btn btn-outline btn-compact"
+              disabled={activeFilterCount === 0 && !optionQuery}
+              onClick={() => {
+                setOptionQuery('');
+                setRegencies(EMPTY_OPTIONS);
+                setDistricts(EMPTY_OPTIONS);
+                onResetFilters();
+                if (maxLevel === 'village' || maxLevel === 'block') {
+                  void loadLevel('village', {});
+                }
+                if (maxLevel === 'block') {
+                  void loadLevel('block', {});
+                }
+              }}
+            >
+              Reset filter
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-compact"
+              onClick={() => setOpen(false)}
+            >
+              Tutup
+            </button>
+          </div>
         </div>
       )}
 

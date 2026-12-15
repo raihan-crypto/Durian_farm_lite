@@ -42,6 +42,10 @@ export function TreeDetailPage({ treeId, searchQuery, onNavigate }: TreeDetailPa
     permissions.includes('trees.measure') ||
     permissions.includes('trees.manage');
 
+  const rawReturn = new URLSearchParams(searchQuery ?? '').get('return');
+  const cleanReturn = rawReturn ? new URLSearchParams(rawReturn).toString() : '';
+  const backToTreesPath = cleanReturn ? `${ROUTES.trees}?${cleanReturn}` : ROUTES.trees;
+
   const [tree, setTree] = useState<TreeItem | null>(null);
   const [measurements, setMeasurements] = useState<TreeMeasurementItem[]>([]);
   const [historyData, setHistoryData] = useState<TreeHistoryPayload | null>(null);
@@ -79,9 +83,11 @@ export function TreeDetailPage({ treeId, searchQuery, onNavigate }: TreeDetailPa
   const [savingEdit, setSavingEdit] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
 
-  // Delete tree modal
+  // Delete tree & photo confirmation modal states
   const [showDelete, setShowDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [confirmDeletePhotoId, setConfirmDeletePhotoId] = useState<string | null>(null);
+  const [deletingPhoto, setDeletingPhoto] = useState(false);
 
   // Photo upload state
   const [selectedPhoto, setSelectedPhoto] = useState<File | null>(null);
@@ -102,6 +108,11 @@ export function TreeDetailPage({ treeId, searchQuery, onNavigate }: TreeDetailPa
           apiClient.treeHistory(treeId, signal).catch(() => null),
         ]);
         if (!signal?.aborted) {
+          if (!detail || !detail.id) {
+            setTree(null);
+            setError('Data pohon tidak ditemukan atau tidak valid.');
+            return;
+          }
           setTree(detail);
           setMeasurements(measRes?.items ?? []);
           setQrCode(qrRes ?? detail.qr_code ?? null);
@@ -110,6 +121,7 @@ export function TreeDetailPage({ treeId, searchQuery, onNavigate }: TreeDetailPa
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return;
         if (!signal?.aborted) {
+          setTree(null);
           setError(err instanceof ApiError ? err.message : 'Gagal memuat detail pohon.');
         }
       } finally {
@@ -120,6 +132,11 @@ export function TreeDetailPage({ treeId, searchQuery, onNavigate }: TreeDetailPa
   );
 
   useEffect(() => {
+    setShowQrModal(false);
+    setTree(null);
+    setMeasurements([]);
+    setHistoryData(null);
+    setQrCode(null);
     const controller = new AbortController();
     void loadAll(controller.signal);
     return () => controller.abort();
@@ -220,7 +237,7 @@ export function TreeDetailPage({ treeId, searchQuery, onNavigate }: TreeDetailPa
     try {
       await apiClient.deleteTree(tree.id);
       setShowDelete(false);
-      onNavigate(ROUTES.trees);
+      onNavigate(backToTreesPath);
     } catch (err) {
       setShowDelete(false);
       setError(
@@ -312,13 +329,20 @@ export function TreeDetailPage({ treeId, searchQuery, onNavigate }: TreeDetailPa
     }
   }
 
-  async function handleDeletePhoto(photoId: string) {
+  async function handleConfirmDeletePhoto() {
+    if (!confirmDeletePhotoId) return;
+    setDeletingPhoto(true);
+    setError(null);
     try {
-      await apiClient.deleteTreePhoto(treeId, photoId);
+      await apiClient.deleteTreePhoto(treeId, confirmDeletePhotoId);
+      setConfirmDeletePhotoId(null);
       setFeedback('Foto pohon berhasil dihapus.');
       void loadAll();
     } catch (err) {
+      setConfirmDeletePhotoId(null);
       setError(err instanceof ApiError ? err.message : 'Gagal menghapus foto pohon.');
+    } finally {
+      setDeletingPhoto(false);
     }
   }
 
@@ -327,9 +351,17 @@ export function TreeDetailPage({ treeId, searchQuery, onNavigate }: TreeDetailPa
     tree !== null &&
     (editGardenId !== tree.garden_id || (editVarietyId || null) !== (tree.variety_id || null));
 
-  const primaryTreeCode = tree ? tree.tree_identity_number || tree.tree_code : '';
-  const hasSeparateLocalCode =
-    tree && tree.tree_identity_number && tree.tree_code && tree.tree_identity_number !== tree.tree_code;
+  const printLabelCode = (qrCode?.print_label_code || tree?.print_label_code || '').trim() || null;
+  const primaryTreeCode = tree ? tree.tree_identity_number || tree.tree_code || null : null;
+  const hasSeparateLocalCode = Boolean(
+    tree && tree.tree_identity_number && tree.tree_code && tree.tree_identity_number !== tree.tree_code,
+  );
+  const treeDisplayTitle = tree
+    ? tree.tree_name ||
+      printLabelCode ||
+      primaryTreeCode ||
+      (tree.variety?.name ? `Pohon ${tree.variety.name}` : 'Pohon Durian')
+    : 'Detail Pohon';
 
   const activeGardenForShell =
     !isSuperAdmin && tree?.garden
@@ -349,8 +381,8 @@ export function TreeDetailPage({ treeId, searchQuery, onNavigate }: TreeDetailPa
       breadcrumbTitle={
         tree
           ? isSuperAdmin
-            ? `Pohon Durian / ${tree.tree_name || tree.tree_code}`
-            : `${tree.garden?.name ?? 'Kebun'} / Pohon / ${tree.tree_name || tree.tree_code}`
+            ? `Pohon Durian / ${treeDisplayTitle}`
+            : `${tree.garden?.name ?? 'Kebun'} / Pohon / ${treeDisplayTitle}`
           : 'Detail Pohon'
       }
       activeGarden={activeGardenForShell}
@@ -363,14 +395,27 @@ export function TreeDetailPage({ treeId, searchQuery, onNavigate }: TreeDetailPa
         </div>
       )}
       {error && (
-        <div className="alert-box alert-box--error" role="alert">
-          <span className="alert-icon" aria-hidden="true">!</span>
-          <span>{error}</span>
+        <div
+          className="alert-box alert-box--error"
+          role="alert"
+          style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}
+        >
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+            <span className="alert-icon" aria-hidden="true">!</span>
+            <span>{error}</span>
+          </div>
+          <button
+            type="button"
+            className="btn btn-secondary btn-compact"
+            onClick={() => void loadAll()}
+          >
+            Coba lagi
+          </button>
         </div>
       )}
 
       {loading ? (
-        <div className="card">
+        <div className="card" role="status" aria-live="polite">
           <p className="text-body text-secondary">Memuat informasi pohon…</p>
         </div>
       ) : tree ? (
@@ -382,7 +427,7 @@ export function TreeDetailPage({ treeId, searchQuery, onNavigate }: TreeDetailPa
                   <button
                     type="button"
                     className="breadcrumb-link"
-                    onClick={() => onNavigate(ROUTES.trees)}
+                    onClick={() => onNavigate(backToTreesPath)}
                   >
                     Pohon Durian
                   </button>
@@ -399,7 +444,7 @@ export function TreeDetailPage({ treeId, searchQuery, onNavigate }: TreeDetailPa
                     </>
                   )}
                   <span aria-hidden="true">/</span>
-                  <span>{tree.tree_name || tree.tree_code}</span>
+                  <span>{treeDisplayTitle}</span>
                 </>
               ) : (
                 <>
@@ -431,7 +476,7 @@ export function TreeDetailPage({ treeId, searchQuery, onNavigate }: TreeDetailPa
                     Pohon
                   </button>
                   <span aria-hidden="true">→</span>
-                  <span>{tree.tree_name || tree.tree_code}</span>
+                  <span>{treeDisplayTitle}</span>
                 </>
               )}
             </nav>
@@ -440,10 +485,16 @@ export function TreeDetailPage({ treeId, searchQuery, onNavigate }: TreeDetailPa
               <div>
                 <TreeStatusBadge status={tree.status} />
                 <h1 className="page-title" style={{ marginTop: 8 }}>
-                  {tree.tree_name || tree.tree_code}
+                  {treeDisplayTitle}
                 </h1>
                 <p className="text-sm text-secondary" style={{ marginTop: 4 }}>
-                  Kode Pohon: <strong className="inline-code">{primaryTreeCode}</strong>
+                  {printLabelCode ? (
+                    <>
+                      Label Fisik: <strong className="inline-code">{printLabelCode}</strong> •{' '}
+                    </>
+                  ) : null}
+                  Kode Pohon:{' '}
+                  <strong className="inline-code">{primaryTreeCode ?? 'Belum tersedia'}</strong>
                   {hasSeparateLocalCode ? ` • Kode lokal: ${tree.tree_code}` : ''}
                 </p>
                 {!isSuperAdmin && tree.garden && (
@@ -502,7 +553,7 @@ export function TreeDetailPage({ treeId, searchQuery, onNavigate }: TreeDetailPa
               </div>
             </div>
 
-            {!isSuperAdmin && !tree.planted_at && tree.planting_age_months == null && (
+            {!tree.planted_at && tree.planting_age_months == null && (
               <div
                 className="alert-box alert-box--warning"
                 role="status"
@@ -590,10 +641,35 @@ export function TreeDetailPage({ treeId, searchQuery, onNavigate }: TreeDetailPa
           {/* Tabs: Pengukuran, Histori Gabungan, Foto Dokumentasi */}
           <section className="card">
             <div
-              className="tab-strip"
+              className="tab-strip tab-strip--scroll"
               role="tablist"
               aria-label="Detail dan histori pohon"
               style={{ marginTop: 0 }}
+              onKeyDown={(e) => {
+                if (
+                  e.key !== 'ArrowRight' &&
+                  e.key !== 'ArrowLeft' &&
+                  e.key !== 'Home' &&
+                  e.key !== 'End'
+                ) {
+                  return;
+                }
+                const tabs = Array.from(
+                  e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'),
+                );
+                const idx = tabs.indexOf(document.activeElement as HTMLButtonElement);
+                if (idx === -1) return;
+                e.preventDefault();
+                const next =
+                  e.key === 'Home'
+                    ? 0
+                    : e.key === 'End'
+                      ? tabs.length - 1
+                      : e.key === 'ArrowRight'
+                        ? (idx + 1) % tabs.length
+                        : (idx - 1 + tabs.length) % tabs.length;
+                tabs[next]?.focus();
+              }}
             >
               <button
                 type="button"
@@ -817,7 +893,8 @@ export function TreeDetailPage({ treeId, searchQuery, onNavigate }: TreeDetailPa
                             <button
                               type="button"
                               className="text-link-btn"
-                              onClick={() => void handleDeletePhoto(p.id)}
+                              aria-label={`Hapus foto ${p.caption || 'dokumentasi pohon'}`}
+                              onClick={() => setConfirmDeletePhotoId(p.id)}
                             >
                               Hapus
                             </button>
@@ -840,8 +917,66 @@ export function TreeDetailPage({ treeId, searchQuery, onNavigate }: TreeDetailPa
             onNavigate={onNavigate}
             onUpdated={(updated) => setQrCode(updated)}
           />
+
+          <ModalDialog
+            open={Boolean(confirmDeletePhotoId)}
+            titleId="tree-photo-delete-title"
+            onClose={() => setConfirmDeletePhotoId(null)}
+            busy={deletingPhoto}
+          >
+            <h2 id="tree-photo-delete-title">Hapus Foto Dokumentasi Pohon?</h2>
+            <p className="text-body text-secondary">
+              Foto terpilih pada pohon <strong>{tree.tree_name || tree.tree_code}</strong> akan
+              dihapus dari galeri dokumentasi pohon.
+            </p>
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                autoFocus
+                disabled={deletingPhoto}
+                onClick={() => setConfirmDeletePhotoId(null)}
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger"
+                disabled={deletingPhoto}
+                onClick={() => void handleConfirmDeletePhoto()}
+              >
+                {deletingPhoto ? 'Menghapus…' : 'Hapus Foto'}
+              </button>
+            </div>
+          </ModalDialog>
         </>
-      ) : null}
+      ) : (
+        <section className="card">
+          <div className="empty-state">
+            <strong>Detail pohon tidak dapat ditampilkan</strong>
+            <p>
+              {error ||
+                'Data pohon tidak ditemukan atau Anda tidak memiliki akses ke kebun pohon ini.'}
+            </p>
+            <div className="row-actions" style={{ marginTop: 12, justifyContent: 'center' }}>
+              <button
+                type="button"
+                className="btn btn-primary btn-compact"
+                onClick={() => void loadAll()}
+              >
+                Coba lagi
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-compact"
+                onClick={() => onNavigate(isSuperAdmin ? backToTreesPath : ROUTES.gardens)}
+              >
+                {isSuperAdmin ? 'Kembali ke Pohon Durian' : 'Kembali ke Kebun Saya'}
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
 
       <ModalDialog
         open={showMeasure}

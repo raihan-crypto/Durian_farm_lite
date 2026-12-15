@@ -121,12 +121,32 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
   const [userRoleFilter, setUserRoleFilter] = useState('');
   const [userStatusFilter, setUserStatusFilter] = useState('');
   const [usersPage, setUsersPage] = useState(1);
-  const [syncStatusFilter, setSyncStatusFilter] = useState('');
+  const [syncStatusFilter, setSyncStatusFilter] = useState(() => {
+    const raw = new URLSearchParams(searchQuery ?? '').get('sync_status') ?? '';
+    return raw === 'synced' || raw === 'failed' || raw === 'conflict' ? raw : '';
+  });
+  const [auditActionFilter, setAuditActionFilter] = useState('');
   const [trashEntityFilter, setTrashEntityFilter] = useState('');
   const [showFilters, setShowFilters] = useState(false);
   const [selectedAudit, setSelectedAudit] = useState<AuditLogItem | null>(null);
+  const [confirmToggleUser, setConfirmToggleUser] = useState<UserListItem | null>(null);
+  const [showConfirmPrune, setShowConfirmPrune] = useState(false);
   const [confirmRestoreItem, setConfirmRestoreItem] = useState<TrashBinItem | null>(null);
   const [confirmPurgeItem, setConfirmPurgeItem] = useState<TrashBinItem | null>(null);
+
+  useEffect(() => {
+    if (moduleMode === 'sync') {
+      const raw = new URLSearchParams(searchQuery ?? '').get('sync_status') ?? '';
+      if (raw === 'synced' || raw === 'failed' || raw === 'conflict') {
+        setSyncStatusFilter(raw);
+      }
+    }
+  }, [moduleMode, searchQuery]);
+
+  useEffect(() => {
+    setSearch('');
+    setShowFilters(false);
+  }, [moduleMode]);
 
   // Create user modal
   const [showUserForm, setShowUserForm] = useState(false);
@@ -148,6 +168,7 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
   const [orgCode, setOrgCode] = useState('');
   const [orgAddress, setOrgAddress] = useState('');
   const [savingOrg, setSavingOrg] = useState(false);
+  const [orgFormError, setOrgFormError] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [busyAction, setBusyAction] = useState<string | null>(null);
@@ -159,6 +180,8 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
     () => rolesList.filter((r) => isActiveProductRole(r.name)),
     [rolesList],
   );
+
+  const serverSearch = moduleMode === 'roles' ? search.trim() : '';
 
   const loadData = useCallback(
     async (signal?: AbortSignal) => {
@@ -182,14 +205,14 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
             }
           } else if (accessSection === 'organizations' && canViewOrgs) {
             const res = await apiClient.organizations(
-              { search: search.trim() || undefined, per_page: 50 },
+              { search: serverSearch || undefined, per_page: 50 },
               signal,
             );
             if (!signal?.aborted) setOrgs(res?.items ?? []);
           } else if (accessSection === 'users' && canViewUsers) {
             const res = await apiClient.users(
               {
-                search: search.trim() || undefined,
+                search: serverSearch || undefined,
                 role: userRoleFilter || undefined,
                 is_active:
                   userStatusFilter === 'active'
@@ -235,7 +258,7 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
     [
       moduleMode,
       accessSection,
-      search,
+      serverSearch,
       userRoleFilter,
       userStatusFilter,
       usersPage,
@@ -315,10 +338,11 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
   async function handleCreateOrganization(e: FormEvent) {
     e.preventDefault();
     if (!orgName.trim()) {
-      setError('Nama organisasi wajib diisi.');
+      setOrgFormError('Nama organisasi wajib diisi.');
       return;
     }
     setSavingOrg(true);
+    setOrgFormError(null);
     setError(null);
     try {
       await apiClient.createOrganization({
@@ -333,7 +357,7 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
       setFeedback('Organisasi baru berhasil ditambahkan.');
       void loadData();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Gagal menambahkan organisasi.');
+      setOrgFormError(err instanceof ApiError ? err.message : 'Gagal menambahkan organisasi.');
     } finally {
       setSavingOrg(false);
     }
@@ -345,6 +369,7 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
     try {
       const nextActive = u.is_active === false;
       await apiClient.updateUser(u.id, { is_active: nextActive });
+      setConfirmToggleUser(null);
       setFeedback(
         nextActive
           ? `Akun ${u.name} diaktifkan kembali.`
@@ -352,6 +377,7 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
       );
       void loadData();
     } catch (err) {
+      setConfirmToggleUser(null);
       setError(err instanceof ApiError ? err.message : 'Gagal memperbarui status pengguna.');
     } finally {
       setBusyAction(null);
@@ -407,14 +433,80 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
     setError(null);
     try {
       const res = await apiClient.pruneTrashBin();
+      setShowConfirmPrune(false);
       setFeedback(res.summary || 'Pemangkasan data melewati masa retensi selesai dijalankan.');
       void loadData();
     } catch (err) {
+      setShowConfirmPrune(false);
       setError(err instanceof ApiError ? err.message : 'Gagal menjalankan pemangkasan retensi.');
     } finally {
       setBusyAction(null);
     }
   }
+
+  const auditActionOptions = useMemo(() => {
+    const set = new Set<string>();
+    audits.forEach((a) => {
+      if (a.action) set.add(a.action);
+    });
+    return Array.from(set).sort();
+  }, [audits]);
+
+  const filteredAudits = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return audits.filter((a) => {
+      if (auditActionFilter && a.action !== auditActionFilter) return false;
+      if (!q) return true;
+      const actor = (a.user?.name ?? 'Sistem').toLowerCase();
+      const action = (a.action ?? '').toLowerCase();
+      const target = (a.table_name || a.auditable_type?.split('\\').pop() || '').toLowerCase();
+      return actor.includes(q) || action.includes(q) || target.includes(q);
+    });
+  }, [audits, auditActionFilter, search]);
+
+  const filteredSyncLogs = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return syncLogs;
+    return syncLogs.filter((log) => {
+      const actor = (log.user?.name ?? 'Petani').toLowerCase();
+      const device = (log.device_identifier ?? '').toLowerCase();
+      const entity = (log.entity_type ?? '').toLowerCase();
+      const message = (log.error_message ?? '').toLowerCase();
+      return actor.includes(q) || device.includes(q) || entity.includes(q) || message.includes(q);
+    });
+  }, [syncLogs, search]);
+
+  const filteredTrashItems = useMemo(() => {
+    const items = trashData?.items ?? [];
+    const q = search.trim().toLowerCase();
+    if (!q) return items;
+    return items.filter((item) => {
+      const name = (item.name ?? '').toLowerCase();
+      const code = (item.code ?? '').toLowerCase();
+      const parent = (item.parent_label ?? '').toLowerCase();
+      const label = (item.entity_label ?? '').toLowerCase();
+      return name.includes(q) || code.includes(q) || parent.includes(q) || label.includes(q);
+    });
+  }, [trashData, search]);
+
+  const trashEntityLabels: Record<string, string> = {
+    villages: 'Desa',
+    blocks: 'Blok',
+    gardens: 'Kebun',
+    trees: 'Pohon Durian',
+    varieties: 'Varietas Durian',
+    products: 'Produk Pertanian',
+    categories: 'Kategori Produk',
+    owners: 'Profil Petani / Pemilik',
+    farmers: 'Penugasan Kebun',
+    users: 'Pengguna',
+  };
+
+  const syncStatusLabels: Record<string, string> = {
+    synced: 'Tersinkron',
+    failed: 'Gagal',
+    conflict: 'Konflik',
+  };
 
   const activeNavKey =
     moduleMode === 'audit'
@@ -440,11 +532,24 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
             ? 'Pengguna'
             : accessSection === 'organizations'
               ? 'Organisasi'
-              : 'Role & Permission';
+              : accessSection === 'usage'
+                ? 'Penggunaan Akses'
+                : 'Role & Permission';
 
   const activeUsersCount = users.filter((u) => u.is_active !== false).length;
   const activeSessionRoles = roles.filter((r) => isActiveProductRole(r));
   const displayedSessionRoles = activeSessionRoles.length > 0 ? activeSessionRoles : roles;
+  const userPanelFilterCount = (userRoleFilter ? 1 : 0) + (userStatusFilter ? 1 : 0);
+
+  function selectAccessSection(nextKey: AccessSectionKey) {
+    setAccessSection(nextKey);
+    setSearch('');
+    setUserRoleFilter('');
+    setUserStatusFilter('');
+    setShowFilters(false);
+    setUsersPage(1);
+    onNavigate(`${ROUTES.adminRoles}?section=${nextKey}`);
+  }
 
   return (
     <AdminLayout
@@ -453,6 +558,53 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
       onNavigate={onNavigate}
     >
       <section className="card">
+        {/* Consolidated internal sections ONLY inside Pengguna & Akses (FR-NAV-08) */}
+        {moduleMode === 'roles' && allowedAccessSections.length > 0 && (
+          <div
+            className="tab-strip"
+            role="tablist"
+            aria-label="Bagian administrasi Pengguna dan Akses"
+            style={{ marginTop: 0, marginBottom: 16 }}
+            onKeyDown={(e) => {
+              if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return;
+              const currentIdx = allowedAccessSections.findIndex((s) => s.key === accessSection);
+              if (currentIdx < 0) return;
+              e.preventDefault();
+              let nextIdx = currentIdx;
+              if (e.key === 'ArrowRight') {
+                nextIdx = (currentIdx + 1) % allowedAccessSections.length;
+              } else if (e.key === 'ArrowLeft') {
+                nextIdx =
+                  (currentIdx - 1 + allowedAccessSections.length) % allowedAccessSections.length;
+              } else if (e.key === 'Home') {
+                nextIdx = 0;
+              } else if (e.key === 'End') {
+                nextIdx = allowedAccessSections.length - 1;
+              }
+              const nextSec = allowedAccessSections[nextIdx];
+              if (nextSec) {
+                selectAccessSection(nextSec.key);
+                const buttons = e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+                buttons[nextIdx]?.focus();
+              }
+            }}
+          >
+            {allowedAccessSections.map((sec) => (
+              <button
+                key={sec.key}
+                type="button"
+                role="tab"
+                tabIndex={accessSection === sec.key ? 0 : -1}
+                aria-selected={accessSection === sec.key}
+                className={accessSection === sec.key ? 'tab-btn is-active' : 'tab-btn'}
+                onClick={() => selectAccessSection(sec.key)}
+              >
+                {sec.label}
+              </button>
+            ))}
+          </div>
+        )}
+
         <div className="page-header-row">
           <div>
             <h1 className="page-title">{pageTitle}</h1>
@@ -468,37 +620,6 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
           </div>
 
           <div className="page-header-actions">
-            {moduleMode === 'roles' &&
-              (accessSection === 'users' || accessSection === 'organizations') && (
-                <input
-                  type="search"
-                  aria-label={
-                    accessSection === 'users' ? 'Cari pengguna' : 'Cari organisasi'
-                  }
-                  className="field-input search-input"
-                  value={search}
-                  onChange={(e) => {
-                    setSearch(e.target.value);
-                    setUsersPage(1);
-                  }}
-                  placeholder="Cari nama atau email…"
-                />
-              )}
-
-            {moduleMode === 'roles' && accessSection === 'users' && canViewUsers && (
-              <button
-                type="button"
-                className="btn btn-secondary"
-                aria-expanded={showFilters}
-                onClick={() => setShowFilters((prev) => !prev)}
-              >
-                Filter
-                {(userRoleFilter ? 1 : 0) + (userStatusFilter ? 1 : 0) > 0
-                  ? ` (${(userRoleFilter ? 1 : 0) + (userStatusFilter ? 1 : 0)})`
-                  : ''}
-              </button>
-            )}
-
             {moduleMode === 'roles' && accessSection === 'users' && canManageUsers && (
               <button
                 type="button"
@@ -516,9 +637,80 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
               <button
                 type="button"
                 className="btn btn-primary"
-                onClick={() => setShowOrgForm(true)}
+                onClick={() => {
+                  setOrgFormError(null);
+                  setShowOrgForm(true);
+                }}
               >
                 Tambah Organisasi
+              </button>
+            )}
+
+            {moduleMode === 'trash' && isSuperAdmin && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={busyAction === 'prune-all'}
+                onClick={() => setShowConfirmPrune(true)}
+              >
+                {busyAction === 'prune-all' ? 'Memangkas…' : 'Bersihkan > 30 Hari'}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {((moduleMode === 'roles' &&
+          ((accessSection === 'users' && canViewUsers) ||
+            (accessSection === 'organizations' && canViewOrgs))) ||
+          (moduleMode === 'sync' && canViewSync) ||
+          (moduleMode === 'audit' && canViewAudit) ||
+          (moduleMode === 'trash' && isSuperAdmin)) && (
+          <search
+            className="page-header-actions"
+            style={{ marginTop: 14, justifyContent: 'flex-start' }}
+          >
+            <input
+              type="search"
+              aria-label={
+                moduleMode === 'audit'
+                  ? 'Cari catatan audit'
+                  : moduleMode === 'sync'
+                    ? 'Cari log sinkronisasi'
+                    : moduleMode === 'trash'
+                      ? 'Cari data terhapus'
+                      : accessSection === 'users'
+                        ? 'Cari pengguna'
+                        : 'Cari organisasi'
+              }
+              className="field-input search-input"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                if (moduleMode === 'roles' && accessSection === 'users') {
+                  setUsersPage(1);
+                }
+              }}
+              placeholder={
+                moduleMode === 'audit'
+                  ? 'Cari pelaku, aksi, atau tabel…'
+                  : moduleMode === 'sync'
+                    ? 'Cari pengguna, perangkat, atau objek…'
+                    : moduleMode === 'trash'
+                      ? 'Cari nama, kode, atau wilayah induk…'
+                      : accessSection === 'users'
+                        ? 'Cari nama atau email…'
+                        : 'Cari nama atau kode organisasi…'
+              }
+            />
+
+            {moduleMode === 'roles' && accessSection === 'users' && canViewUsers && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                aria-expanded={showFilters}
+                onClick={() => setShowFilters((prev) => !prev)}
+              >
+                Filter{userPanelFilterCount > 0 ? ` (${userPanelFilterCount})` : ''}
               </button>
             )}
 
@@ -533,28 +725,29 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
               </button>
             )}
 
-            {moduleMode === 'trash' && isSuperAdmin && (
-              <>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  aria-expanded={showFilters}
-                  onClick={() => setShowFilters((prev) => !prev)}
-                >
-                  Filter{trashEntityFilter ? ' (1)' : ''}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  disabled={busyAction === 'prune-all'}
-                  onClick={() => void handleRunRetentionPrune()}
-                >
-                  {busyAction === 'prune-all' ? 'Memangkas…' : 'Bersihkan > 30 Hari'}
-                </button>
-              </>
+            {moduleMode === 'audit' && canViewAudit && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                aria-expanded={showFilters}
+                onClick={() => setShowFilters((prev) => !prev)}
+              >
+                Filter{auditActionFilter ? ' (1)' : ''}
+              </button>
             )}
-          </div>
-        </div>
+
+            {moduleMode === 'trash' && isSuperAdmin && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                aria-expanded={showFilters}
+                onClick={() => setShowFilters((prev) => !prev)}
+              >
+                Filter{trashEntityFilter ? ' (1)' : ''}
+              </button>
+            )}
+          </search>
+        )}
 
         {showFilters && moduleMode === 'roles' && accessSection === 'users' && canViewUsers && (
           <div className="filter-panel" aria-label="Filter pengguna">
@@ -594,7 +787,10 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
                 <option value="inactive">Nonaktif</option>
               </select>
             </div>
-            <div className="field" style={{ alignSelf: 'end' }}>
+            <div
+              className="field"
+              style={{ alignSelf: 'end', display: 'flex', gap: 8, flexWrap: 'wrap' }}
+            >
               <button
                 type="button"
                 className="btn btn-secondary btn-compact"
@@ -605,11 +801,51 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
                   setUsersPage(1);
                 }}
               >
-                Reset
+                Reset filter
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-compact"
+                onClick={() => setShowFilters(false)}
+              >
+                Tutup
               </button>
             </div>
           </div>
         )}
+
+        {moduleMode === 'roles' &&
+          accessSection === 'users' &&
+          (userRoleFilter || userStatusFilter) && (
+            <div className="active-chips-row" aria-label="Filter pengguna aktif">
+              {userRoleFilter && (
+                <button
+                  type="button"
+                  className="filter-chip"
+                  onClick={() => {
+                    setUserRoleFilter('');
+                    setUsersPage(1);
+                  }}
+                >
+                  <span>Peran: {formatRoleLabel(userRoleFilter)}</span>
+                  <span aria-hidden="true">×</span>
+                </button>
+              )}
+              {userStatusFilter && (
+                <button
+                  type="button"
+                  className="filter-chip"
+                  onClick={() => {
+                    setUserStatusFilter('');
+                    setUsersPage(1);
+                  }}
+                >
+                  <span>Status: {userStatusFilter === 'active' ? 'Aktif' : 'Nonaktif'}</span>
+                  <span aria-hidden="true">×</span>
+                </button>
+              )}
+            </div>
+          )}
 
         {showFilters && moduleMode === 'sync' && canViewSync && (
           <div className="filter-panel" aria-label="Filter status sinkronisasi">
@@ -629,16 +865,95 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
                 <option value="conflict">Konflik</option>
               </select>
             </div>
-            <div className="field" style={{ alignSelf: 'end' }}>
+            <div
+              className="field"
+              style={{ alignSelf: 'end', display: 'flex', gap: 8, flexWrap: 'wrap' }}
+            >
               <button
                 type="button"
                 className="btn btn-secondary btn-compact"
                 disabled={!syncStatusFilter}
                 onClick={() => setSyncStatusFilter('')}
               >
-                Reset
+                Reset filter
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-compact"
+                onClick={() => setShowFilters(false)}
+              >
+                Tutup
               </button>
             </div>
+          </div>
+        )}
+
+        {moduleMode === 'sync' && syncStatusFilter && (
+          <div className="active-chips-row" aria-label="Filter sinkronisasi aktif">
+            <button
+              type="button"
+              className="filter-chip"
+              onClick={() => setSyncStatusFilter('')}
+            >
+              <span>Status: {syncStatusLabels[syncStatusFilter] ?? syncStatusFilter}</span>
+              <span aria-hidden="true">×</span>
+            </button>
+          </div>
+        )}
+
+        {showFilters && moduleMode === 'audit' && canViewAudit && (
+          <div className="filter-panel" aria-label="Filter catatan audit">
+            <div className="field">
+              <label htmlFor="adm-audit-action" className="field-label">
+                Jenis Aksi
+              </label>
+              <select
+                id="adm-audit-action"
+                className="field-input"
+                value={auditActionFilter}
+                onChange={(e) => setAuditActionFilter(e.target.value)}
+              >
+                <option value="">Semua Aksi</option>
+                {auditActionOptions.map((act) => (
+                  <option key={act} value={act}>
+                    {act}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div
+              className="field"
+              style={{ alignSelf: 'end', display: 'flex', gap: 8, flexWrap: 'wrap' }}
+            >
+              <button
+                type="button"
+                className="btn btn-secondary btn-compact"
+                disabled={!auditActionFilter}
+                onClick={() => setAuditActionFilter('')}
+              >
+                Reset filter
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-compact"
+                onClick={() => setShowFilters(false)}
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        )}
+
+        {moduleMode === 'audit' && auditActionFilter && (
+          <div className="active-chips-row" aria-label="Filter audit aktif">
+            <button
+              type="button"
+              className="filter-chip"
+              onClick={() => setAuditActionFilter('')}
+            >
+              <span>Aksi: {auditActionFilter}</span>
+              <span aria-hidden="true">×</span>
+            </button>
           </div>
         )}
 
@@ -667,45 +982,39 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
                 <option value="users">Pengguna</option>
               </select>
             </div>
-            <div className="field" style={{ alignSelf: 'end' }}>
+            <div
+              className="field"
+              style={{ alignSelf: 'end', display: 'flex', gap: 8, flexWrap: 'wrap' }}
+            >
               <button
                 type="button"
                 className="btn btn-secondary btn-compact"
                 disabled={!trashEntityFilter}
                 onClick={() => setTrashEntityFilter('')}
               >
-                Reset
+                Reset filter
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-compact"
+                onClick={() => setShowFilters(false)}
+              >
+                Tutup
               </button>
             </div>
           </div>
         )}
 
-        {/* Consolidated internal sections ONLY inside Role & Permission (FR-NAV-08) */}
-        {moduleMode === 'roles' && allowedAccessSections.length > 0 && (
-          <div
-            className="tab-strip"
-            role="tablist"
-            aria-label="Bagian administrasi Role dan Permission"
-          >
-            {allowedAccessSections.map((sec) => (
-              <button
-                key={sec.key}
-                type="button"
-                role="tab"
-                aria-selected={accessSection === sec.key}
-                className={accessSection === sec.key ? 'tab-btn is-active' : 'tab-btn'}
-                onClick={() => {
-                  setAccessSection(sec.key);
-                  setSearch('');
-                  setUserRoleFilter('');
-                  setUserStatusFilter('');
-                  setUsersPage(1);
-                  onNavigate(`${ROUTES.adminRoles}?section=${sec.key}`);
-                }}
-              >
-                {sec.label}
-              </button>
-            ))}
+        {moduleMode === 'trash' && trashEntityFilter && (
+          <div className="active-chips-row" aria-label="Filter data terhapus aktif">
+            <button
+              type="button"
+              className="filter-chip"
+              onClick={() => setTrashEntityFilter('')}
+            >
+              <span>Objek: {trashEntityLabels[trashEntityFilter] ?? trashEntityFilter}</span>
+              <span aria-hidden="true">×</span>
+            </button>
           </div>
         )}
 
@@ -938,7 +1247,7 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
                                       type="button"
                                       className="btn btn-secondary btn-compact"
                                       disabled={busyAction === `user-${u.id}`}
-                                      onClick={() => void handleToggleUserActive(u)}
+                                      onClick={() => setConfirmToggleUser(u)}
                                     >
                                       {u.is_active !== false ? 'Nonaktifkan' : 'Aktifkan'}
                                     </button>
@@ -1001,7 +1310,7 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
                               type="button"
                               className="btn btn-outline"
                               disabled={busyAction === `user-${u.id}`}
-                              onClick={() => void handleToggleUserActive(u)}
+                              onClick={() => setConfirmToggleUser(u)}
                             >
                               {u.is_active !== false ? 'Nonaktifkan' : 'Aktifkan'}
                             </button>
@@ -1108,10 +1417,32 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
               <strong>Akses ditolak</strong>
               <p>Anda tidak memiliki izin untuk melihat log sinkronisasi mobile.</p>
             </div>
-          ) : syncLogs.length === 0 ? (
+          ) : filteredSyncLogs.length === 0 ? (
             <div className="empty-state" style={{ marginTop: 20 }}>
-              <strong>Belum ada log sinkronisasi mobile</strong>
-              <p>Operasi sinkronisasi dari aplikasi mobile lapangan akan tercatat di sini.</p>
+              <strong>
+                {search || syncStatusFilter
+                  ? 'Tidak ada log sinkronisasi yang cocok'
+                  : 'Belum ada log sinkronisasi mobile'}
+              </strong>
+              <p>
+                {search || syncStatusFilter
+                  ? 'Ubah kata kunci pencarian atau reset filter status sinkronisasi.'
+                  : 'Operasi sinkronisasi dari aplikasi mobile lapangan akan tercatat di sini.'}
+              </p>
+              {(search || syncStatusFilter) && (
+                <div style={{ marginTop: 12 }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-compact"
+                    onClick={() => {
+                      setSearch('');
+                      setSyncStatusFilter('');
+                    }}
+                  >
+                    Reset semua
+                  </button>
+                </div>
+              )}
             </div>
           ) : (
             <div
@@ -1132,7 +1463,7 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
                   </tr>
                 </thead>
                 <tbody>
-                  {syncLogs.map((log) => (
+                  {filteredSyncLogs.map((log) => (
                     <tr key={String(log.id)}>
                       <td>
                         {log.synced_at || log.created_at
@@ -1181,10 +1512,32 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
               <strong>Akses ditolak</strong>
               <p>Anda tidak memiliki izin untuk melihat Audit Log.</p>
             </div>
-          ) : audits.length === 0 ? (
+          ) : filteredAudits.length === 0 ? (
             <div className="empty-state" style={{ marginTop: 20 }}>
-              <strong>Belum ada catatan audit</strong>
-              <p>Perubahan data penting, pemulihan, dan operasi QR massal akan tampil di sini.</p>
+              <strong>
+                {search || auditActionFilter
+                  ? 'Tidak ada catatan audit yang cocok'
+                  : 'Belum ada catatan audit'}
+              </strong>
+              <p>
+                {search || auditActionFilter
+                  ? 'Ubah kata kunci pencarian atau reset filter jenis aksi.'
+                  : 'Perubahan data penting, pemulihan, dan operasi QR massal akan tampil di sini.'}
+              </p>
+              {(search || auditActionFilter) && (
+                <div style={{ marginTop: 12 }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-compact"
+                    onClick={() => {
+                      setSearch('');
+                      setAuditActionFilter('');
+                    }}
+                  >
+                    Reset semua
+                  </button>
+                </div>
+              )}
             </div>
           ) : (
             <div
@@ -1205,7 +1558,7 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
                   </tr>
                 </thead>
                 <tbody>
-                  {audits.map((a) => (
+                  {filteredAudits.map((a) => (
                     <tr key={String(a.id)}>
                       <td>{a.created_at ? formatDateId(a.created_at) : '—'}</td>
                       <td>{a.user?.name ?? 'Sistem'}</td>
@@ -1245,10 +1598,28 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
               </span>
             </div>
 
-            {!trashData || trashData.items.length === 0 ? (
+            {filteredTrashItems.length === 0 ? (
               <div className="empty-state">
-                <strong>Belum ada data untuk ditampilkan.</strong>
+                <strong>
+                  {search || trashEntityFilter
+                    ? 'Tidak ada data terhapus yang cocok'
+                    : 'Belum ada data untuk ditampilkan.'}
+                </strong>
                 <p>Tidak ada data terhapus lunak pada filter saat ini.</p>
+                {(search || trashEntityFilter) && (
+                  <div style={{ marginTop: 12 }}>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-compact"
+                      onClick={() => {
+                        setSearch('');
+                        setTrashEntityFilter('');
+                      }}
+                    >
+                      Reset semua
+                    </button>
+                  </div>
+                )}
               </div>
             ) : (
               <div
@@ -1269,7 +1640,7 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
                     </tr>
                   </thead>
                   <tbody>
-                    {trashData.items.map((item) => (
+                    {filteredTrashItems.map((item) => (
                       <tr key={`${item.entity}-${item.id}`}>
                         <td>
                           <span className="status-badge">
@@ -1355,77 +1726,85 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
           </div>
         )}
         <form onSubmit={handleCreateUser} className="auth-form">
-          <div className="field">
-            <div className="field-label-row">
-              <label htmlFor="nu-name" className="field-label">
-                Nama Lengkap
-              </label>
-              <span className="field-required">Wajib</span>
-            </div>
-            <input
-              id="nu-name"
-              type="text"
-              className="field-input"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              autoComplete="name"
-              required
-            />
-          </div>
-          <div className="field">
-            <div className="field-label-row">
-              <label htmlFor="nu-email" className="field-label">
-                Email
-              </label>
-              <span className="field-required">Wajib</span>
-            </div>
-            <input
-              id="nu-email"
-              type="email"
-              className="field-input"
-              value={newEmail}
-              onChange={(e) => setNewEmail(e.target.value)}
-              autoComplete="email"
-              required
-            />
-          </div>
-          <div className="form-grid-2">
+          <fieldset className="form-section-fieldset">
+            <legend className="form-section-legend">1. Identitas Akun</legend>
             <div className="field">
               <div className="field-label-row">
-                <label htmlFor="nu-pass" className="field-label">
-                  Kata Sandi Awal
+                <label htmlFor="nu-name" className="field-label">
+                  Nama Lengkap
                 </label>
                 <span className="field-required">Wajib</span>
               </div>
               <input
-                id="nu-pass"
-                type="password"
+                id="nu-name"
+                type="text"
                 className="field-input"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                autoComplete="new-password"
-                minLength={8}
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                autoComplete="name"
                 required
               />
             </div>
             <div className="field">
               <div className="field-label-row">
-                <label htmlFor="nu-role" className="field-label">
-                  Peran Aplikasi
+                <label htmlFor="nu-email" className="field-label">
+                  Email
                 </label>
                 <span className="field-required">Wajib</span>
               </div>
-              <select
-                id="nu-role"
+              <input
+                id="nu-email"
+                type="email"
                 className="field-input"
-                value={newRoleName}
-                onChange={(e) => setNewRoleName(e.target.value as 'petani' | 'super_admin')}
-              >
-                <option value="petani">Petani</option>
-                {isSuperAdmin && <option value="super_admin">Super Admin</option>}
-              </select>
+                value={newEmail}
+                onChange={(e) => setNewEmail(e.target.value)}
+                autoComplete="email"
+                required
+              />
             </div>
-          </div>
+          </fieldset>
+
+          <fieldset className="form-section-fieldset">
+            <legend className="form-section-legend">2. Kredensial &amp; Peran Aplikasi</legend>
+            <div className="form-grid-2">
+              <div className="field">
+                <div className="field-label-row">
+                  <label htmlFor="nu-pass" className="field-label">
+                    Kata Sandi Awal
+                  </label>
+                  <span className="field-required">Wajib</span>
+                </div>
+                <input
+                  id="nu-pass"
+                  type="password"
+                  className="field-input"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  autoComplete="new-password"
+                  minLength={8}
+                  required
+                />
+              </div>
+              <div className="field">
+                <div className="field-label-row">
+                  <label htmlFor="nu-role" className="field-label">
+                    Peran Aplikasi
+                  </label>
+                  <span className="field-required">Wajib</span>
+                </div>
+                <select
+                  id="nu-role"
+                  className="field-input"
+                  value={newRoleName}
+                  onChange={(e) => setNewRoleName(e.target.value as 'petani' | 'super_admin')}
+                >
+                  <option value="petani">Petani</option>
+                  {isSuperAdmin && <option value="super_admin">Super Admin</option>}
+                </select>
+              </div>
+            </div>
+          </fieldset>
+
           <div className="modal-actions">
             <button
               type="button"
@@ -1491,6 +1870,62 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
       </ModalDialog>
 
       <ModalDialog
+        open={Boolean(confirmToggleUser)}
+        titleId="usr-toggle-confirm-title"
+        onClose={() => setConfirmToggleUser(null)}
+        busy={busyAction !== null}
+      >
+        <h2 id="usr-toggle-confirm-title">
+          {confirmToggleUser?.is_active !== false
+            ? 'Nonaktifkan Akun Pengguna?'
+            : 'Aktifkan Kembali Akun Pengguna?'}
+        </h2>
+        <p className="text-body text-secondary">
+          {confirmToggleUser?.is_active !== false ? (
+            <>
+              Anda akan menonaktifkan akun <strong>{confirmToggleUser?.name}</strong> (
+              {confirmToggleUser?.email}). Seluruh sesi masuk dan token API/mobile akun ini akan
+              langsung dicabut hingga diaktifkan kembali.
+            </>
+          ) : (
+            <>
+              Anda akan mengaktifkan kembali akun <strong>{confirmToggleUser?.name}</strong> (
+              {confirmToggleUser?.email}) sehingga pengguna dapat masuk sesuai peran yang terdaftar.
+            </>
+          )}
+        </p>
+        <div className="modal-actions">
+          <button
+            type="button"
+            className="btn btn-secondary"
+            autoFocus
+            disabled={busyAction !== null}
+            onClick={() => setConfirmToggleUser(null)}
+          >
+            Batal
+          </button>
+          <button
+            type="button"
+            className={
+              confirmToggleUser?.is_active !== false ? 'btn btn-danger' : 'btn btn-primary'
+            }
+            disabled={busyAction !== null}
+            onClick={() => {
+              if (confirmToggleUser) {
+                void handleToggleUserActive(confirmToggleUser);
+              }
+            }}
+          >
+            {busyAction
+              ? 'Memproses…'
+              : confirmToggleUser?.is_active !== false
+                ? 'Ya, Nonaktifkan'
+                : 'Ya, Aktifkan'}
+          </button>
+        </div>
+      </ModalDialog>
+
+      <ModalDialog
         open={showOrgForm}
         titleId="org-add-title"
         onClose={() => setShowOrgForm(false)}
@@ -1498,6 +1933,11 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
         wide
       >
         <h2 id="org-add-title">Tambah Organisasi</h2>
+        {orgFormError && (
+          <div className="alert-box alert-box--error" role="alert">
+            <span>{orgFormError}</span>
+          </div>
+        )}
         <form onSubmit={handleCreateOrganization} className="auth-form">
           <div className="field">
             <div className="field-label-row">
@@ -1592,6 +2032,39 @@ export function AdminPage({ fixedMode, searchQuery, onNavigate }: AdminPageProps
             onClick={() => setSelectedAudit(null)}
           >
             Tutup
+          </button>
+        </div>
+      </ModalDialog>
+
+      <ModalDialog
+        open={showConfirmPrune}
+        titleId="prune-confirm-title"
+        onClose={() => setShowConfirmPrune(false)}
+        busy={busyAction === 'prune-all'}
+      >
+        <h2 id="prune-confirm-title">Bersihkan Data Melewati Masa Retensi?</h2>
+        <p className="text-body text-secondary">
+          Anda akan menghapus permanen seluruh data terhapus lunak yang telah melewati masa retensi{' '}
+          <strong>{trashData?.retention_days ?? 30} hari</strong> dan tidak lagi memiliki
+          ketergantungan turunan. Tindakan ini tidak dapat dibatalkan.
+        </p>
+        <div className="modal-actions">
+          <button
+            type="button"
+            className="btn btn-secondary"
+            autoFocus
+            disabled={busyAction === 'prune-all'}
+            onClick={() => setShowConfirmPrune(false)}
+          >
+            Batal
+          </button>
+          <button
+            type="button"
+            className="btn btn-danger"
+            disabled={busyAction === 'prune-all'}
+            onClick={() => void handleRunRetentionPrune()}
+          >
+            {busyAction === 'prune-all' ? 'Memangkas…' : 'Ya, Bersihkan Permanen'}
           </button>
         </div>
       </ModalDialog>

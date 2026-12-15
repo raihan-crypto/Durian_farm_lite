@@ -23,7 +23,11 @@ import {
   formatNumberId,
   resolveAreaM2,
 } from '../utils/format';
-import { openQrLabelPrintWindow } from '../utils/qrPrintSheet';
+import {
+  LABEL_SIZE_PRESETS,
+  openQrLabelPrintWindow,
+  type LabelSizePreset,
+} from '../utils/qrPrintSheet';
 import { AdminLayout, type AdminNavKey } from './AdminLayout';
 import { CompleteGardenModal } from './CompleteGardenModal';
 import { CloudSunIcon, RefreshIcon } from './Icons';
@@ -337,6 +341,7 @@ export function PetaniGardenDashboard({
   const [showQrPrintModal, setShowQrPrintModal] = useState(false);
   const [printingQrSheet, setPrintingQrSheet] = useState(false);
   const [qrPrintError, setQrPrintError] = useState<string | null>(null);
+  const [qrPrintSize, setQrPrintSize] = useState<LabelSizePreset>('medium');
   const [recSessionId, setRecSessionId] = useState('');
   const [recTreeId, setRecTreeId] = useState('');
   const [recFruitCount, setRecFruitCount] = useState('');
@@ -732,12 +737,18 @@ export function PetaniGardenDashboard({
         mode: 'ensure',
         garden_id: garden.id,
         include_svg: true,
-        size: 200,
+        size: 240,
       });
-      const errMsg = openQrLabelPrintWindow(res.items);
-      if (errMsg) {
-        setQrPrintError(errMsg);
+      const outcome = openQrLabelPrintWindow(res.items, { size: qrPrintSize });
+      if (outcome.error) {
+        setQrPrintError(outcome.error);
         return;
+      }
+      const totalSkipped = outcome.skippedInactiveOrMissingQr + outcome.skippedMissingCode;
+      if (totalSkipped > 0) {
+        setFeedback(
+          `Lembar cetak dibuka untuk ${outcome.printedCount} label fisik (${totalSkipped} pohon dilewati karena QR nonaktif atau kode singkat belum tersedia).`,
+        );
       }
       setShowQrPrintModal(false);
     } catch (err) {
@@ -3723,46 +3734,91 @@ export function PetaniGardenDashboard({
             </div>
           </>
         ) : (
-          <>
-            <p className="text-body text-secondary" style={{ marginTop: 6 }}>
-              Lembar cetak akan memuat{' '}
-              <strong>{formatNumberId(Math.min(trees.length, 200))} label QR</strong> untuk pohon
-              dalam kebun <strong>{garden?.name}</strong> dengan tata letak dan kontras cetak
-              standar.
-            </p>
-            {trees.length > 200 && (
-              <p className="text-sm text-secondary" style={{ marginTop: 6 }}>
-                Maksimal 200 label per lembar cetak.
-              </p>
-            )}
-            {qrPrintError && (
-              <div className="alert-box alert-box--error" role="alert" style={{ marginTop: 12 }}>
-                <span>{qrPrintError}</span>
-              </div>
-            )}
-            <div className="modal-actions">
-              <button
-                type="button"
-                className="btn btn-secondary"
-                disabled={printingQrSheet}
-                onClick={() => setShowQrPrintModal(false)}
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={printingQrSheet}
-                onClick={() => void handlePrintGardenQrSheet()}
-              >
-                {printingQrSheet
-                  ? 'Menyiapkan lembar…'
-                  : qrPrintError
-                    ? 'Coba lagi'
-                    : 'Buka Lembar Cetak'}
-              </button>
-            </div>
-          </>
+          (() => {
+            const printableCount = Math.min(trees.length, 200);
+            const firstLabelCode =
+              trees.find((t) => typeof t.print_label_code === 'string' && t.print_label_code.trim())
+                ?.print_label_code?.trim() ?? null;
+            const missingCodeCount = trees.filter(
+              (t) => !t.print_label_code || !t.print_label_code.trim(),
+            ).length;
+
+            return (
+              <>
+                <p className="text-body text-secondary" style={{ marginTop: 6 }}>
+                  Lembar cetak akan memuat{' '}
+                  <strong>{formatNumberId(printableCount)} label QR</strong> untuk pohon dalam kebun{' '}
+                  <strong>{garden?.name}</strong>. Setiap label fisik hanya mencetak{' '}
+                  <strong>QR code</strong> dan <strong>kode singkat pohon</strong>
+                  {firstLabelCode ? (
+                    <>
+                      {' '}
+                      (contoh: <span className="inline-code">{firstLabelCode}</span>)
+                    </>
+                  ) : null}{' '}
+                  tanpa nama varietas, umur pohon, atau metadata lain.
+                </p>
+                {missingCodeCount > 0 && (
+                  <div className="alert-box alert-box--warning" role="status" style={{ marginTop: 10 }}>
+                    <span>
+                      {formatNumberId(missingCodeCount)} pohon belum memiliki kode label singkat dan
+                      akan dilewati saat mencetak.
+                    </span>
+                  </div>
+                )}
+                {trees.length > 200 && (
+                  <p className="text-sm text-secondary" style={{ marginTop: 6 }}>
+                    Maksimal 200 label per lembar cetak.
+                  </p>
+                )}
+                <div className="field" style={{ marginTop: 12 }}>
+                  <label htmlFor="pgd-qr-print-size" className="field-label">
+                    Ukuran label cetak
+                  </label>
+                  <select
+                    id="pgd-qr-print-size"
+                    className="field-input"
+                    value={qrPrintSize}
+                    disabled={printingQrSheet}
+                    onChange={(e) => setQrPrintSize(e.target.value as LabelSizePreset)}
+                  >
+                    {Object.values(LABEL_SIZE_PRESETS).map((preset) => (
+                      <option key={preset.id} value={preset.id}>
+                        {preset.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {qrPrintError && (
+                  <div className="alert-box alert-box--error" role="alert" style={{ marginTop: 12 }}>
+                    <span>{qrPrintError}</span>
+                  </div>
+                )}
+                <div className="modal-actions">
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={printingQrSheet}
+                    onClick={() => setShowQrPrintModal(false)}
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={printingQrSheet}
+                    onClick={() => void handlePrintGardenQrSheet()}
+                  >
+                    {printingQrSheet
+                      ? 'Menyiapkan lembar…'
+                      : qrPrintError
+                        ? 'Coba lagi'
+                        : 'Buka Lembar Cetak'}
+                  </button>
+                </div>
+              </>
+            );
+          })()
         )}
       </ModalDialog>
     </AdminLayout>

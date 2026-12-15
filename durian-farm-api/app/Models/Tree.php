@@ -50,6 +50,7 @@ class Tree extends Model
         'tree_code',
         'tree_identity_number',
         'tree_number',
+        'garden_tree_sequence',
         'tree_name',
         'planted_at',
         'planting_age_months',
@@ -83,12 +84,19 @@ class Tree extends Model
     protected static function booted(): void
     {
         static::saving(function (Tree $tree) {
+            $service = app(TreeIdentityNumberService::class);
             $wasSystemCode = blank($tree->tree_code)
                 || ($tree->exists && $tree->tree_code === $tree->getOriginal('tree_identity_number'));
 
+            // Per-garden monotonic tree sequence for physical printed labels (TREE_PRINTED_LABEL_SPEC).
+            // Re-allocated in destination garden when a tree is moved so codes stay unambiguous per garden
+            // without reusing old numbers in the origin garden or changing trees.id / QR public_token.
+            if (! empty($tree->garden_id) && (empty($tree->garden_tree_sequence) || ($tree->exists && $tree->isDirty('garden_id')))) {
+                $tree->garden_tree_sequence = $service->nextGardenTreeSequence((string) $tree->garden_id);
+            }
+
             // Auto generate or recalculate code if missing, tree_number missing, or garden/variety changed
             if (empty($tree->tree_number) || empty($tree->tree_identity_number) || $tree->isDirty(['garden_id', 'variety_id'])) {
-                $service = app(TreeIdentityNumberService::class);
                 $generated = $service->generateForTree($tree);
                 $tree->tree_identity_number = $generated;
 
@@ -103,6 +111,7 @@ class Tree extends Model
     {
         return [
             'tree_number' => 'integer',
+            'garden_tree_sequence' => 'integer',
             'planted_at' => 'date',
             'planting_age_months' => 'integer',
             'initial_diameter_cm' => 'decimal:2',
@@ -111,6 +120,24 @@ class Tree extends Model
             'latitude' => 'decimal:7',
             'longitude' => 'decimal:7',
         ];
+    }
+
+    /**
+     * Short physical label code ([KODE_KEBUN][NOMOR_URUT_POHON], e.g. A001).
+     * Returns null if garden label code or per-garden sequence is missing.
+     */
+    public function printLabelCode(?string $gardenLabelCode = null): ?string
+    {
+        $prefix = $gardenLabelCode;
+        if ($prefix === null) {
+            if ($this->relationLoaded('garden')) {
+                $prefix = $this->garden?->label_code;
+            } elseif (! empty($this->garden_id)) {
+                $prefix = Garden::withTrashed()->whereKey($this->garden_id)->value('label_code');
+            }
+        }
+
+        return TreeIdentityNumberService::formatPrintLabelCode($prefix, $this->garden_tree_sequence);
     }
 
     public function garden(): BelongsTo

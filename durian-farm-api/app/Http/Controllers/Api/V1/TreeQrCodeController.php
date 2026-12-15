@@ -29,7 +29,7 @@ class TreeQrCodeController extends Controller
      */
     public function show(Request $request, string $id): JsonResponse
     {
-        $tree = Tree::find($id);
+        $tree = Tree::with('garden')->find($id);
 
         if (! $tree) {
             return $this->errorResponse('Pohon tidak ditemukan', 404);
@@ -40,6 +40,7 @@ class TreeQrCodeController extends Controller
         }
 
         $qrCode = $this->qrCodeService->ensureForTree($tree);
+        $qrCode->setRelation('tree', $tree);
 
         return $this->successResponse(
             new TreeQrCodeResource($qrCode),
@@ -52,7 +53,7 @@ class TreeQrCodeController extends Controller
      */
     public function update(TreeQrCodeRequest $request, string $id): JsonResponse
     {
-        $tree = Tree::find($id);
+        $tree = Tree::with('garden')->find($id);
 
         if (! $tree) {
             return $this->errorResponse('Pohon tidak ditemukan', 404);
@@ -69,6 +70,7 @@ class TreeQrCodeController extends Controller
         ];
         $qrCode->update($request->validated());
         $qrCode->refresh();
+        $qrCode->setRelation('tree', $tree);
 
         AuditLog::create([
             'user_id' => $request->user()?->id,
@@ -95,7 +97,7 @@ class TreeQrCodeController extends Controller
      */
     public function regenerate(Request $request, string $id): JsonResponse
     {
-        $tree = Tree::find($id);
+        $tree = Tree::with('garden')->find($id);
 
         if (! $tree) {
             return $this->errorResponse('Pohon tidak ditemukan', 404);
@@ -108,6 +110,7 @@ class TreeQrCodeController extends Controller
         $qrCode = $this->qrCodeService->ensureForTree($tree);
         $previousGeneratedAt = $qrCode->generated_at?->toISOString();
         $qrCode = $this->qrCodeService->regenerate($qrCode);
+        $qrCode->setRelation('tree', $tree);
 
         AuditLog::create([
             'user_id' => $request->user()?->id,
@@ -169,7 +172,8 @@ class TreeQrCodeController extends Controller
         ];
 
         if ($request->boolean('download')) {
-            $safeCode = preg_replace('/[^A-Za-z0-9_-]/', '_', (string) ($tree->tree_identity_number ?: $tree->tree_code ?: $tree->id));
+            $tree->loadMissing('garden');
+            $safeCode = preg_replace('/[^A-Za-z0-9_-]/', '_', (string) ($tree->printLabelCode() ?: $tree->tree_identity_number ?: $tree->tree_code ?: $tree->id));
             $headers['Content-Disposition'] = "attachment; filename=\"qr-{$safeCode}.{$format}\"";
         }
 
@@ -233,7 +237,12 @@ class TreeQrCodeController extends Controller
             $query->whereIn('trees.id', $validated['tree_ids']);
         }
 
-        $trees = $query->orderBy('trees.tree_code')->limit(200)->get();
+        $trees = $query
+            ->orderBy('trees.garden_id')
+            ->orderBy('trees.garden_tree_sequence')
+            ->orderBy('trees.tree_code')
+            ->limit(200)
+            ->get();
         $includeSvg = (bool) ($validated['include_svg'] ?? false);
         $size = (int) ($validated['size'] ?? 240);
 
@@ -311,6 +320,9 @@ class TreeQrCodeController extends Controller
                     'tree_id' => $tree->id,
                     'tree_code' => $tree->tree_code,
                     'tree_identity_number' => $tree->tree_identity_number,
+                    'garden_label_code' => $tree->garden?->label_code,
+                    'garden_tree_sequence' => $tree->garden_tree_sequence,
+                    'print_label_code' => $tree->printLabelCode(),
                     'tree_name' => $tree->tree_name,
                     'variety_name' => $tree->variety?->name,
                     'garden_name' => $tree->garden?->name,
@@ -328,6 +340,9 @@ class TreeQrCodeController extends Controller
                     'tree_id' => $tree->id,
                     'tree_code' => $tree->tree_code,
                     'tree_identity_number' => $tree->tree_identity_number,
+                    'garden_label_code' => $tree->garden?->label_code,
+                    'garden_tree_sequence' => $tree->garden_tree_sequence,
+                    'print_label_code' => $tree->printLabelCode(),
                     'tree_name' => $tree->tree_name,
                     'variety_name' => $tree->variety?->name,
                     'garden_name' => $tree->garden?->name,

@@ -404,22 +404,38 @@ export function WorkspaceShell({
       return groups;
     }
 
-    // SUPER ADMIN — Task-oriented consolidated workspace navigation (matching Petani pattern):
-    // 1. Operasional Kebun: Wilayah (Desa & Blok), Kebun, Pohon (& Pengukuran), Aktivitas, Panen
-    const opsItems: SidebarLeafItem[] = [];
+    // SUPER ADMIN — Four task-oriented groups per PRD_ADMIN_WORKSPACE_UX_REDESIGN (FR-AUX-12)
+    // & ADMIN_WORKSPACE_UX_DESIGN_SPEC §2.1:
+    // 1. Wilayah & Kebun: Wilayah (tab Desa & Blok), Kebun
+    const territoryItems: SidebarLeafItem[] = [];
     if (hasPermission('territory.view')) {
-      opsItems.push(
+      territoryItems.push(
         {
           key: 'villages',
           matchKeys: ['blocks'],
           label: 'Wilayah',
           path: ROUTES.villages,
         },
-        { key: 'gardens', label: 'Kebun', path: ROUTES.gardens },
+        {
+          key: 'gardens',
+          matchKeys: ['garden-overview'],
+          label: 'Kebun',
+          path: ROUTES.gardens,
+        },
       );
     }
+    if (territoryItems.length > 0) {
+      groups.push({
+        id: 'territory',
+        title: 'Wilayah & Kebun',
+        items: territoryItems,
+      });
+    }
+
+    // 2. Pohon & Perawatan: Pohon (Daftar & Pengukuran), Aktivitas, Varietas, Produk Pertanian, Pusat QR
+    const treeCareItems: SidebarLeafItem[] = [];
     if (hasPermission('trees.view') || hasPermission('trees.measure')) {
-      opsItems.push({
+      treeCareItems.push({
         key: 'trees',
         matchKeys: ['tree-measurements'],
         label: 'Pohon',
@@ -427,57 +443,57 @@ export function WorkspaceShell({
       });
     }
     if (hasPermission('activities.view')) {
-      opsItems.push({
+      treeCareItems.push({
         key: 'activities',
         matchKeys: ['act-fertilization', 'act-spraying', 'act-flowering-fruit'],
         label: 'Aktivitas',
         path: ROUTES.activities,
       });
     }
-    if (hasPermission('harvest.view') || hasPermission('reports.view') || hasPermission('sales.view')) {
-      opsItems.push({
-        key: 'harvest',
-        matchKeys: ['harvest-seasons', 'harvest-sessions', 'harvest-sales', 'harvest-reports'],
-        label: 'Panen',
-        path: ROUTES.harvest,
-      });
-    }
-    if (opsItems.length > 0) {
-      groups.push({
-        id: 'territory',
-        title: 'Operasional Kebun',
-        items: opsItems,
-      });
-    }
-
-    // 2. Master & QR: Varietas, Produk Pertanian, Pusat QR
-    const masterItems: SidebarLeafItem[] = [];
     if (hasPermission('varieties.view') || hasPermission('varieties.manage') || hasPermission('trees.view')) {
-      masterItems.push({ key: 'varieties', label: 'Varietas', path: ROUTES.varieties });
+      treeCareItems.push({ key: 'varieties', label: 'Varietas', path: ROUTES.varieties });
     }
     if (hasPermission('products.view') || hasPermission('activities.view')) {
-      masterItems.push({
+      treeCareItems.push({
         key: 'products',
         label: 'Produk Pertanian',
         path: ROUTES.products,
       });
     }
     if (hasPermission('trees.view')) {
-      masterItems.push({
+      treeCareItems.push({
         key: 'qrCodes',
         label: 'Pusat QR',
         path: ROUTES.qrCodes,
       });
     }
-    if (masterItems.length > 0) {
+    if (treeCareItems.length > 0) {
       groups.push({
         id: 'trees',
-        title: 'Master & QR',
-        items: masterItems,
+        title: 'Pohon & Perawatan',
+        items: treeCareItems,
       });
     }
 
-    // 3. Administrasi & Sistem: Petani, Pengguna & Akses, Audit Log, Log Sinkronisasi, Pusat Data Terhapus
+    // 3. Panen: Panen (tab Sesi & Hasil, Penjualan & Revenue, Laporan & Ekspor, Musim Panen)
+    const harvestItems: SidebarLeafItem[] = [];
+    if (hasPermission('harvest.view') || hasPermission('reports.view') || hasPermission('sales.view')) {
+      harvestItems.push({
+        key: 'harvest',
+        matchKeys: ['harvest-seasons', 'harvest-sessions', 'harvest-sales', 'harvest-reports'],
+        label: 'Panen',
+        path: ROUTES.harvest,
+      });
+    }
+    if (harvestItems.length > 0) {
+      groups.push({
+        id: 'harvest',
+        title: 'Panen',
+        items: harvestItems,
+      });
+    }
+
+    // 4. Administrasi: Petani, Pengguna & Akses, Audit Log, Log Sinkronisasi, Pusat Data Terhapus
     const adminItems: SidebarLeafItem[] = [];
     if (hasPermission('ownership.view')) {
       adminItems.push({
@@ -524,7 +540,7 @@ export function WorkspaceShell({
     if (adminItems.length > 0) {
       groups.push({
         id: 'system',
-        title: 'Administrasi & Sistem',
+        title: 'Administrasi',
         items: adminItems,
       });
     }

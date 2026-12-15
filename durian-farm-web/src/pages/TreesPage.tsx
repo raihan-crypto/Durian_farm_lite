@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { apiClient, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { AdminLayout } from '../components/AdminLayout';
@@ -39,11 +39,18 @@ export function TreesPage({ mode, searchQuery, onNavigate }: TreesPageProps) {
   return <AdminTreesPage mode={mode} searchQuery={searchQuery} onNavigate={onNavigate} />;
 }
 
-function AdminTreesPage({ mode, searchQuery, onNavigate }: TreesPageProps) {
+function parsePositivePage(raw: string | null): number {
+  const parsed = Number.parseInt(raw ?? '1', 10);
+  return Number.isFinite(parsed) && parsed > 1 ? parsed : 1;
+}
+
+function AdminTreesPage({ mode, searchQuery = '', onNavigate }: TreesPageProps) {
   const { roles, permissions } = useAuth();
   const isSuperAdmin = roles.includes('super_admin');
   const canManage = isSuperAdmin || permissions.includes('trees.manage');
   const canMeasure = isSuperAdmin || permissions.includes('trees.measure') || canManage;
+
+  const initialParams = useMemo(() => new URLSearchParams(searchQuery), []);
 
   const [measurementMode, setMeasurementMode] = useState<boolean>(() =>
     isMeasurementsView(mode, searchQuery),
@@ -64,13 +71,15 @@ function AdminTreesPage({ mode, searchQuery, onNavigate }: TreesPageProps) {
     total: 0,
   });
 
-  const [search, setSearch] = useState('');
-  const [appliedSearch, setAppliedSearch] = useState('');
-  const [filterGardenId, setFilterGardenId] = useState('');
-  const [filterVarietyId, setFilterVarietyId] = useState('');
-  const [filterStatus, setFilterStatus] = useState('');
+  const [search, setSearch] = useState(() => initialParams.get('q') ?? '');
+  const [appliedSearch, setAppliedSearch] = useState(() => (initialParams.get('q') ?? '').trim());
+  const [filterGardenId, setFilterGardenId] = useState(() => initialParams.get('garden_id') ?? '');
+  const [filterVarietyId, setFilterVarietyId] = useState(
+    () => initialParams.get('variety_id') ?? '',
+  );
+  const [filterStatus, setFilterStatus] = useState(() => initialParams.get('status') ?? '');
   const [showFilters, setShowFilters] = useState(false);
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(() => parsePositivePage(initialParams.get('page')));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -100,12 +109,75 @@ function AdminTreesPage({ mode, searchQuery, onNavigate }: TreesPageProps) {
   const [savingMeasure, setSavingMeasure] = useState(false);
 
   useEffect(() => {
+    if (measurementMode) return;
+    const params = new URLSearchParams(searchQuery);
+    const nextQ = params.get('q') ?? '';
+    setSearch(nextQ);
+    setAppliedSearch(nextQ.trim());
+    setFilterGardenId(params.get('garden_id') ?? '');
+    setFilterVarietyId(params.get('variety_id') ?? '');
+    setFilterStatus(params.get('status') ?? '');
+    setPage(parsePositivePage(params.get('page')));
+  }, [searchQuery, measurementMode]);
+
+  useEffect(() => {
     const t = setTimeout(() => {
-      setAppliedSearch(search.trim());
-      setPage(1);
+      const next = search.trim();
+      setAppliedSearch((prev) => {
+        if (prev !== next) setPage(1);
+        return next;
+      });
     }, 250);
     return () => clearTimeout(t);
   }, [search]);
+
+  const buildListQuery = useCallback(
+    (searchText: string) => {
+      const params = new URLSearchParams();
+      if (searchText) params.set('q', searchText);
+      if (filterGardenId) params.set('garden_id', filterGardenId);
+      if (filterVarietyId) params.set('variety_id', filterVarietyId);
+      if (filterStatus) params.set('status', filterStatus);
+      if (page > 1) params.set('page', String(page));
+      return params.toString();
+    },
+    [filterGardenId, filterVarietyId, filterStatus, page],
+  );
+
+  const listStateQuery = useMemo(
+    () => buildListQuery(appliedSearch),
+    [buildListQuery, appliedSearch],
+  );
+
+  useEffect(() => {
+    if (
+      measurementMode ||
+      typeof window === 'undefined' ||
+      window.location.pathname !== ROUTES.trees
+    ) {
+      return;
+    }
+    const desiredSearch = listStateQuery ? `?${listStateQuery}` : '';
+    if (window.location.search !== desiredSearch) {
+      window.history.replaceState(null, '', `${ROUTES.trees}${desiredSearch}`);
+    }
+  }, [measurementMode, listStateQuery]);
+
+  function openTreeDetail(targetTreeId: string) {
+    const currentQuery = buildListQuery(search.trim());
+    if (
+      !measurementMode &&
+      typeof window !== 'undefined' &&
+      window.location.pathname === ROUTES.trees
+    ) {
+      const desiredSearch = currentQuery ? `?${currentQuery}` : '';
+      if (window.location.search !== desiredSearch) {
+        window.history.replaceState(null, '', `${ROUTES.trees}${desiredSearch}`);
+      }
+    }
+    const base = ROUTES.treeDetail(targetTreeId);
+    onNavigate(currentQuery ? `${base}?return=${encodeURIComponent(currentQuery)}` : base);
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -275,38 +347,39 @@ function AdminTreesPage({ mode, searchQuery, onNavigate }: TreesPageProps) {
       breadcrumbTitle={measurementMode ? 'Pengukuran Pohon' : 'Pohon Durian'}
       onNavigate={onNavigate}
     >
-      {isSuperAdmin && (
-        <div className="card" style={{ paddingBottom: 12, marginBottom: 14 }}>
-          <nav className="tab-strip" aria-label="Bagian Pohon">
-            <a
-              href={ROUTES.trees}
-              className={!measurementMode ? 'tab-btn is-active' : 'tab-btn'}
-              aria-current={!measurementMode ? 'page' : undefined}
-              onClick={(e) => {
-                e.preventDefault();
-                setMeasurementMode(false);
-                onNavigate(ROUTES.trees);
-              }}
-            >
-              Daftar Pohon
-            </a>
-            <a
-              href={ROUTES.treeMeasurements}
-              className={measurementMode ? 'tab-btn is-active' : 'tab-btn'}
-              aria-current={measurementMode ? 'page' : undefined}
-              onClick={(e) => {
-                e.preventDefault();
-                setMeasurementMode(true);
-                onNavigate(ROUTES.treeMeasurements);
-              }}
-            >
-              Pengukuran Pohon
-            </a>
-          </nav>
-        </div>
-      )}
       {measurementMode ? (
         <section className="card">
+          {isSuperAdmin && (
+            <nav
+              className="tab-strip"
+              aria-label="Bagian Pohon"
+              style={{ marginTop: 0, marginBottom: 14 }}
+            >
+              <a
+                href={ROUTES.trees}
+                className="tab-btn"
+                onClick={(e) => {
+                  e.preventDefault();
+                  setMeasurementMode(false);
+                  onNavigate(ROUTES.trees);
+                }}
+              >
+                Daftar Pohon
+              </a>
+              <a
+                href={ROUTES.treeMeasurements}
+                className="tab-btn is-active"
+                aria-current="page"
+                onClick={(e) => {
+                  e.preventDefault();
+                  setMeasurementMode(true);
+                  onNavigate(ROUTES.treeMeasurements);
+                }}
+              >
+                Pengukuran Pohon
+              </a>
+            </nav>
+          )}
           <div className="page-header-row">
             <div>
               <h1 className="page-title">Pengukuran Pohon</h1>
@@ -315,65 +388,73 @@ function AdminTreesPage({ mode, searchQuery, onNavigate }: TreesPageProps) {
                 pengukuran disimpan sebagai catatan baru tanpa menimpa histori lama.
               </p>
             </div>
-            <div className="page-header-actions">
-              <select
-                aria-label="Filter kebun pengukuran"
-                className="field-input filter-select"
-                value={filterGardenId}
-                onChange={(e) => {
-                  const nextGarden = e.target.value;
-                  setFilterGardenId(nextGarden);
-                  const filtered = nextGarden
-                    ? allScopedTrees.filter((t) => t.garden_id === nextGarden)
-                    : allScopedTrees;
-                  setMeasureTreeId(filtered[0]?.id ?? '');
+            {canMeasure && measureTreeId && (
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => {
+                  setFormError(null);
+                  setShowMeasureModal(true);
                 }}
               >
-                <option value="">Semua Kebun</option>
-                {gardens.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.name}
-                  </option>
-                ))}
-              </select>
+                Tambah Pengukuran
+              </button>
+            )}
+          </div>
 
-              <select
-                aria-label="Pilih pohon untuk melihat pengukuran"
-                className="field-input filter-select"
-                value={measureTreeId}
-                onChange={(e) => setMeasureTreeId(e.target.value)}
-              >
-                <option value="">Pilih pohon…</option>
-                {visibleMeasureTrees.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.tree_name || t.tree_code}
-                    {t.garden?.name ? ` — ${t.garden.name}` : ''}
-                  </option>
-                ))}
-              </select>
+          <div
+            className="page-header-actions"
+            style={{ justifyContent: 'flex-start', marginTop: 14 }}
+          >
+            <select
+              aria-label="Filter kebun pengukuran"
+              className="field-input filter-select"
+              value={filterGardenId}
+              onChange={(e) => {
+                const nextGarden = e.target.value;
+                setFilterGardenId(nextGarden);
+                const filtered = nextGarden
+                  ? allScopedTrees.filter((t) => t.garden_id === nextGarden)
+                  : allScopedTrees;
+                setMeasureTreeId(filtered[0]?.id ?? '');
+              }}
+            >
+              <option value="">Semua Kebun</option>
+              {gardens.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
 
-              {canMeasure && measureTreeId && (
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={() => {
-                    setFormError(null);
-                    setShowMeasureModal(true);
-                  }}
-                >
-                  Tambah Pengukuran
-                </button>
-              )}
-            </div>
+            <select
+              aria-label="Pilih pohon untuk melihat pengukuran"
+              className="field-input filter-select"
+              value={measureTreeId}
+              onChange={(e) => setMeasureTreeId(e.target.value)}
+            >
+              <option value="">Pilih pohon…</option>
+              {visibleMeasureTrees.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.tree_name || t.tree_code}
+                  {t.garden?.name ? ` — ${t.garden.name}` : ''}
+                </option>
+              ))}
+            </select>
           </div>
 
           {selectedMeasureTreeObj && (
             <div className="meta-grid" style={{ marginTop: 18 }}>
               <div className="meta-tile">
                 <span className="meta-tile-label">Pohon Terpilih</span>
-                <span className="meta-tile-value">
+                <button
+                  type="button"
+                  className="table-primary-link"
+                  style={{ textAlign: 'left', justifySelf: 'start' }}
+                  onClick={() => onNavigate(ROUTES.treeDetail(selectedMeasureTreeObj.id))}
+                >
                   {selectedMeasureTreeObj.tree_name || selectedMeasureTreeObj.tree_code}
-                </span>
+                </button>
                 <span className="meta-tile-sub">
                   Kode Pohon:{' '}
                   {selectedMeasureTreeObj.tree_identity_number || selectedMeasureTreeObj.tree_code}
@@ -381,9 +462,20 @@ function AdminTreesPage({ mode, searchQuery, onNavigate }: TreesPageProps) {
               </div>
               <div className="meta-tile">
                 <span className="meta-tile-label">Kebun &amp; Varietas</span>
-                <span className="meta-tile-value">
-                  {selectedMeasureTreeObj.garden?.name ?? 'Belum tersedia'}
-                </span>
+                {selectedMeasureTreeObj.garden ? (
+                  <button
+                    type="button"
+                    className="table-primary-link"
+                    style={{ textAlign: 'left', justifySelf: 'start' }}
+                    onClick={() =>
+                      onNavigate(ROUTES.gardenDetail(selectedMeasureTreeObj.garden_id))
+                    }
+                  >
+                    {selectedMeasureTreeObj.garden.name}
+                  </button>
+                ) : (
+                  <span className="meta-tile-value">Belum tersedia</span>
+                )}
                 <span className="meta-tile-sub">
                   {selectedMeasureTreeObj.variety
                     ? `${selectedMeasureTreeObj.variety.name}${
@@ -475,6 +567,38 @@ function AdminTreesPage({ mode, searchQuery, onNavigate }: TreesPageProps) {
         </section>
       ) : (
         <section className="card">
+          {isSuperAdmin && (
+            <nav
+              className="tab-strip"
+              aria-label="Bagian Pohon"
+              style={{ marginTop: 0, marginBottom: 14 }}
+            >
+              <a
+                href={ROUTES.trees}
+                className="tab-btn is-active"
+                aria-current="page"
+                onClick={(e) => {
+                  e.preventDefault();
+                  setMeasurementMode(false);
+                  onNavigate(ROUTES.trees);
+                }}
+              >
+                Daftar Pohon
+              </a>
+              <a
+                href={ROUTES.treeMeasurements}
+                className="tab-btn"
+                onClick={(e) => {
+                  e.preventDefault();
+                  setMeasurementMode(true);
+                  onNavigate(ROUTES.treeMeasurements);
+                }}
+              >
+                Pengukuran Pohon
+              </a>
+            </nav>
+          )}
+
           <div className="page-header-row">
             <div>
               <h1 className="page-title">Pohon Durian</h1>
@@ -482,68 +606,56 @@ function AdminTreesPage({ mode, searchQuery, onNavigate }: TreesPageProps) {
                 Total {formatNumberId(pagination.total)} pohon dalam cakupan wilayah Anda.
               </p>
             </div>
-            <div className="page-header-actions">
-              <form
-                className="search-form"
-                role="search"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  setAppliedSearch(search.trim());
-                  setPage(1);
-                }}
-              >
-                <label htmlFor="trees-search" className="sr-only">
-                  Cari pohon
-                </label>
-                <input
-                  id="trees-search"
-                  type="search"
-                  className="field-input search-input"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Kode Pohon atau nama pohon"
-                />
-                {search && (
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-compact"
-                    onClick={() => {
-                      setSearch('');
-                      setAppliedSearch('');
-                      setPage(1);
-                    }}
-                  >
-                    Bersihkan
-                  </button>
-                )}
-              </form>
+            {canManage && (
               <button
                 type="button"
-                className="btn btn-secondary"
-                aria-expanded={showFilters}
-                onClick={() => setShowFilters((p) => !p)}
+                className="btn btn-primary"
+                onClick={() => {
+                  setGardenId(filterGardenId || (gardens.length === 1 ? gardens[0].id : ''));
+                  setVarietyId(filterVarietyId || '');
+                  setFormError(null);
+                  setShowCreate(true);
+                }}
               >
-                Filter{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
+                Tambah Pohon
               </button>
-              {canManage && (
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={() => {
-                    setGardenId(filterGardenId || (gardens.length === 1 ? gardens[0].id : ''));
-                    setVarietyId(filterVarietyId || '');
-                    setFormError(null);
-                    setShowCreate(true);
-                  }}
-                >
-                  Tambah Pohon
-                </button>
-              )}
-            </div>
+            )}
           </div>
 
+          <search
+            className="page-header-actions"
+            style={{ justifyContent: 'flex-start', marginTop: 14 }}
+          >
+            <label htmlFor="trees-search" className="sr-only">
+              Cari pohon
+            </label>
+            <input
+              id="trees-search"
+              type="search"
+              className="field-input search-input"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Cari nama atau Kode Pohon…"
+            />
+            <button
+              type="button"
+              className="btn btn-secondary"
+              aria-expanded={showFilters}
+              aria-controls="trees-filter-panel"
+              onClick={() => setShowFilters((p) => !p)}
+            >
+              Filter{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
+            </button>
+          </search>
+
           {showFilters && (
-            <div className="filter-panel">
+            <div
+              id="trees-filter-panel"
+              className="filter-panel"
+              role="region"
+              aria-label="Filter daftar pohon"
+              style={{ marginTop: 12 }}
+            >
               <div className="field">
                 <label htmlFor="tf-garden" className="field-label">
                   Kebun
@@ -608,6 +720,83 @@ function AdminTreesPage({ mode, searchQuery, onNavigate }: TreesPageProps) {
                   ))}
                 </select>
               </div>
+              <div
+                className="field"
+                style={{ alignSelf: 'end', display: 'flex', flexDirection: 'row', gap: 8 }}
+              >
+                <button
+                  type="button"
+                  className="btn btn-outline btn-compact"
+                  disabled={activeFilterCount === 0}
+                  onClick={() => {
+                    setFilterGardenId('');
+                    setFilterVarietyId('');
+                    setFilterStatus('');
+                    setPage(1);
+                  }}
+                >
+                  Reset filter
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-compact"
+                  onClick={() => setShowFilters(false)}
+                >
+                  Tutup
+                </button>
+              </div>
+            </div>
+          )}
+
+          {activeFilterCount > 0 && (
+            <div className="active-chips-row" aria-label="Filter aktif">
+              {filterGardenId && (
+                <button
+                  type="button"
+                  className="filter-chip"
+                  onClick={() => {
+                    setFilterGardenId('');
+                    setPage(1);
+                  }}
+                >
+                  <span>
+                    Kebun: {gardens.find((g) => g.id === filterGardenId)?.name ?? 'Terpilih'}
+                  </span>
+                  <span aria-hidden="true">×</span>
+                </button>
+              )}
+              {filterVarietyId && (
+                <button
+                  type="button"
+                  className="filter-chip"
+                  onClick={() => {
+                    setFilterVarietyId('');
+                    setPage(1);
+                  }}
+                >
+                  <span>
+                    Varietas: {varieties.find((v) => v.id === filterVarietyId)?.name ?? 'Terpilih'}
+                  </span>
+                  <span aria-hidden="true">×</span>
+                </button>
+              )}
+              {filterStatus && (
+                <button
+                  type="button"
+                  className="filter-chip"
+                  onClick={() => {
+                    setFilterStatus('');
+                    setPage(1);
+                  }}
+                >
+                  <span>
+                    Status:{' '}
+                    {TREE_STATUS_OPTIONS.find((s) => s.value === filterStatus)?.label ??
+                      filterStatus}
+                  </span>
+                  <span aria-hidden="true">×</span>
+                </button>
+              )}
             </div>
           )}
 
@@ -617,8 +806,24 @@ function AdminTreesPage({ mode, searchQuery, onNavigate }: TreesPageProps) {
             </div>
           )}
           {error && (
-            <div className="alert-box alert-box--error" role="alert" style={{ marginTop: 16 }}>
+            <div
+              className="alert-box alert-box--error"
+              role="alert"
+              style={{
+                marginTop: 16,
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+              }}
+            >
               <span>{error}</span>
+              <button
+                type="button"
+                className="btn btn-secondary btn-compact"
+                onClick={() => void loadTrees()}
+              >
+                Coba lagi
+              </button>
             </div>
           )}
 
@@ -638,6 +843,24 @@ function AdminTreesPage({ mode, searchQuery, onNavigate }: TreesPageProps) {
                   ? 'Ubah kata kunci pencarian atau filter untuk melihat pohon lain.'
                   : 'Tambahkan pohon pada kebun Anda untuk mulai mencatat pengukuran dan QR.'}
               </p>
+              {(appliedSearch || activeFilterCount > 0) && (
+                <div style={{ marginTop: 12 }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => {
+                      setSearch('');
+                      setAppliedSearch('');
+                      setFilterGardenId('');
+                      setFilterVarietyId('');
+                      setFilterStatus('');
+                      setPage(1);
+                    }}
+                  >
+                    Reset semua
+                  </button>
+                </div>
+              )}
             </div>
           ) : (
             <>
@@ -666,7 +889,7 @@ function AdminTreesPage({ mode, searchQuery, onNavigate }: TreesPageProps) {
                           <button
                             type="button"
                             className="table-primary-link"
-                            onClick={() => onNavigate(ROUTES.treeDetail(tree.id))}
+                            onClick={() => openTreeDetail(tree.id)}
                           >
                             {tree.tree_name || tree.tree_code}
                           </button>
@@ -674,7 +897,19 @@ function AdminTreesPage({ mode, searchQuery, onNavigate }: TreesPageProps) {
                             Kode Pohon: {tree.tree_identity_number || tree.tree_code}
                           </div>
                         </td>
-                        <td>{tree.garden?.name ?? 'Belum tersedia'}</td>
+                        <td>
+                          {tree.garden ? (
+                            <button
+                              type="button"
+                              className="breadcrumb-link"
+                              onClick={() => onNavigate(ROUTES.gardenDetail(tree.garden_id))}
+                            >
+                              {tree.garden.name}
+                            </button>
+                          ) : (
+                            'Belum tersedia'
+                          )}
+                        </td>
                         <td>
                           {tree.variety ? (
                             <>
@@ -701,13 +936,15 @@ function AdminTreesPage({ mode, searchQuery, onNavigate }: TreesPageProps) {
                             <button
                               type="button"
                               className="btn btn-secondary btn-compact"
-                              onClick={() => onNavigate(ROUTES.treeDetail(tree.id))}
+                              aria-label={`Lihat detail Pohon ${tree.tree_name || tree.tree_code}`}
+                              onClick={() => openTreeDetail(tree.id)}
                             >
                               Lihat detail
                             </button>
                             <button
                               type="button"
                               className="btn btn-outline btn-compact"
+                              aria-label={`QR Pohon ${tree.tree_name || tree.tree_code}`}
                               onClick={() => setQrModalTree(tree)}
                             >
                               QR
@@ -742,7 +979,7 @@ function AdminTreesPage({ mode, searchQuery, onNavigate }: TreesPageProps) {
                       <button
                         type="button"
                         className="btn btn-primary"
-                        onClick={() => onNavigate(ROUTES.treeDetail(tree.id))}
+                        onClick={() => openTreeDetail(tree.id)}
                       >
                         Lihat detail
                       </button>

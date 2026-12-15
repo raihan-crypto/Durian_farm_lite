@@ -72,6 +72,66 @@ class TreeIdentityNumberService
     }
 
     /**
+     * Convert a positive integer to bijective uppercase letters (1 => A, 26 => Z, 27 => AA).
+     */
+    public static function encodeGardenLabelCode(int $number): string
+    {
+        $code = '';
+        $n = max(1, $number);
+        while ($n > 0) {
+            $rem = ($n - 1) % 26;
+            $code = chr(65 + $rem).$code;
+            $n = intdiv($n - 1, 26);
+        }
+
+        return $code;
+    }
+
+    /**
+     * Allocate the next system-wide unique short alphabetic code for a garden (A, B, ..., Z, AA, ...).
+     * Codes are monotonic and never reused even after soft-delete or hard-delete.
+     */
+    public function nextGardenLabelCode(): string
+    {
+        $existingCount = (int) DB::table('gardens')->whereNotNull('label_code')->count();
+
+        do {
+            $nextNumber = $this->nextSequence('garden_label_code', $existingCount);
+            $candidate = self::encodeGardenLabelCode($nextNumber);
+            $exists = DB::table('gardens')->where('label_code', $candidate)->exists();
+        } while ($exists);
+
+        return $candidate;
+    }
+
+    /**
+     * Allocate the next monotonic per-garden tree sequence (1, 2, 3, ...).
+     * Never reused inside the same garden even after a tree is deleted or moved away.
+     */
+    public function nextGardenTreeSequence(string $gardenId): int
+    {
+        $currentMax = (int) DB::table('trees')
+            ->where('garden_id', $gardenId)
+            ->max('garden_tree_sequence');
+
+        return $this->nextSequence('tree_in_garden:'.$gardenId, $currentMax);
+    }
+
+    /**
+     * Format the physical tree label short code: [KODE_KEBUN][NOMOR_URUT_POHON] (e.g. A001).
+     * Returns null when either part is unavailable — never fabricates a fallback.
+     */
+    public static function formatPrintLabelCode(?string $gardenLabelCode, ?int $gardenTreeSequence): ?string
+    {
+        $prefix = strtoupper(trim((string) ($gardenLabelCode ?? '')));
+        if ($prefix === '' || $gardenTreeSequence === null || $gardenTreeSequence < 1) {
+            return null;
+        }
+
+        return sprintf('%s%03d', $prefix, $gardenTreeSequence);
+    }
+
+    /**
      * Generate or recalculate the tree identification code:
      * [KODE_DESA]-[NO_KEBUN_DI_DESA]-[NO_POHON]-[KODE_VARIETAS]
      * e.g. D02-07-012-BW

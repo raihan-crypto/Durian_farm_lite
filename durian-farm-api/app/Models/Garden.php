@@ -33,6 +33,7 @@ class Garden extends Model
         'ownership_type',
         'garden_code',
         'village_garden_number',
+        'label_code',
         'area_m2',
         'area_hectares',
         'address',
@@ -57,6 +58,13 @@ class Garden extends Model
     {
         static::saving(function (Garden $garden) {
             $codeService = app(TerritoryCodeService::class);
+            $identityService = app(TreeIdentityNumberService::class);
+
+            if (blank($garden->label_code)) {
+                $garden->label_code = $identityService->nextGardenLabelCode();
+            } else {
+                $garden->label_code = strtoupper(trim((string) $garden->label_code));
+            }
 
             if ($garden->block_id === null) {
                 $garden->garden_code = null;
@@ -74,7 +82,7 @@ class Garden extends Model
                     : null;
 
                 if ($newVillageId && (empty($garden->village_garden_number) || ($garden->isDirty('block_id') && $oldVillageId !== $newVillageId))) {
-                    $garden->village_garden_number = app(TreeIdentityNumberService::class)
+                    $garden->village_garden_number = $identityService
                         ->nextGardenNumberInVillage((string) $newVillageId);
                 }
             }

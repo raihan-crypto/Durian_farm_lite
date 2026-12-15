@@ -230,7 +230,7 @@ function SuperAdminGardenDetailView({
   const [newTreePlanted, setNewTreePlanted] = useState('');
   const [savingTree, setSavingTree] = useState(false);
 
-  // Assign owner / farmer modals
+  // Assign owner / farmer modals & unlink confirmation
   const [showAssignFarmer, setShowAssignFarmer] = useState(false);
   const [availableFarmers, setAvailableFarmers] = useState<FarmerItem[]>([]);
   const [selectedFarmerId, setSelectedFarmerId] = useState('');
@@ -238,6 +238,12 @@ function SuperAdminGardenDetailView({
   const [availableOwners, setAvailableOwners] = useState<OwnerItem[]>([]);
   const [selectedOwnerId, setSelectedOwnerId] = useState('');
   const [ownerPct, setOwnerPct] = useState('');
+  const [confirmingUnlink, setConfirmingUnlink] = useState<{
+    kind: 'owner' | 'farmer';
+    id: string;
+    name: string;
+  } | null>(null);
+  const [unlinking, setUnlinking] = useState(false);
 
   const loadDetail = useCallback(
     async (signal?: AbortSignal) => {
@@ -885,7 +891,37 @@ function SuperAdminGardenDetailView({
 
           {/* 2. Bagian Terstruktur dengan Tab Editorial (Tanpa Overload Satu Layar) */}
           <section className="card" aria-label="Rincian operasional kebun">
-            <div className="tab-strip" role="tablist" aria-label="Bagian detail kebun" style={{ marginTop: 0 }}>
+            <div
+              className="tab-strip tab-strip--scroll"
+              role="tablist"
+              aria-label="Bagian detail kebun"
+              style={{ marginTop: 0 }}
+              onKeyDown={(e) => {
+                if (
+                  e.key !== 'ArrowRight' &&
+                  e.key !== 'ArrowLeft' &&
+                  e.key !== 'Home' &&
+                  e.key !== 'End'
+                ) {
+                  return;
+                }
+                const tabs = Array.from(
+                  e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'),
+                );
+                const idx = tabs.indexOf(document.activeElement as HTMLButtonElement);
+                if (idx === -1) return;
+                e.preventDefault();
+                const next =
+                  e.key === 'Home'
+                    ? 0
+                    : e.key === 'End'
+                      ? tabs.length - 1
+                      : e.key === 'ArrowRight'
+                        ? (idx + 1) % tabs.length
+                        : (idx - 1 + tabs.length) % tabs.length;
+                tabs[next]?.focus();
+              }}
+            >
               <button
                 type="button"
                 role="tab"
@@ -986,11 +1022,11 @@ function SuperAdminGardenDetailView({
                       <table className="data-table">
                         <thead>
                           <tr>
-                            <th>Pohon</th>
-                            <th>Varietas</th>
-                            <th>Usia / Tanam</th>
-                            <th>Status</th>
-                            <th>Aksi</th>
+                            <th scope="col">Pohon</th>
+                            <th scope="col">Varietas</th>
+                            <th scope="col">Usia / Tanam</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Aksi</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -1137,11 +1173,11 @@ function SuperAdminGardenDetailView({
                     <table className="data-table">
                       <thead>
                         <tr>
-                          <th>Tanggal</th>
-                          <th>Jenis Aktivitas</th>
-                          <th>Pohon</th>
-                          <th>Ringkasan Catatan</th>
-                          <th>Pencatat</th>
+                          <th scope="col">Tanggal</th>
+                          <th scope="col">Jenis Aktivitas</th>
+                          <th scope="col">Pohon</th>
+                          <th scope="col">Ringkasan Catatan</th>
+                          <th scope="col">Pencatat</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1300,11 +1336,11 @@ function SuperAdminGardenDetailView({
                         <table className="data-table">
                           <thead>
                             <tr>
-                              <th>Tanggal / Sesi</th>
-                              <th>Pohon</th>
-                              <th>Jumlah Buah</th>
-                              <th>Total Berat</th>
-                              <th>Keterangan</th>
+                              <th scope="col">Tanggal / Sesi</th>
+                              <th scope="col">Pohon</th>
+                              <th scope="col">Jumlah Buah</th>
+                              <th scope="col">Total Berat</th>
+                              <th scope="col">Keterangan</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -1409,19 +1445,14 @@ function SuperAdminGardenDetailView({
                               <button
                                 type="button"
                                 className="text-link-btn"
-                                onClick={async () => {
-                                  try {
-                                    await apiClient.removeGardenOwner(garden.id, ow.id);
-                                    setFeedback('Hubungan kepemilikan dihapus.');
-                                    void loadDetail();
-                                  } catch (err) {
-                                    setError(
-                                      err instanceof ApiError
-                                        ? err.message
-                                        : 'Gagal menghapus kepemilikan.',
-                                    );
-                                  }
-                                }}
+                                aria-label={`Lepas pemilik ${ow.owner?.name ?? 'Pemilik'}`}
+                                onClick={() =>
+                                  setConfirmingUnlink({
+                                    kind: 'owner',
+                                    id: ow.id,
+                                    name: ow.owner?.name ?? 'Pemilik',
+                                  })
+                                }
                               >
                                 Lepas
                               </button>
@@ -1454,19 +1485,14 @@ function SuperAdminGardenDetailView({
                               <button
                                 type="button"
                                 className="text-link-btn"
-                                onClick={async () => {
-                                  try {
-                                    await apiClient.removeGardenFarmer(garden.id, fa.id);
-                                    setFeedback('Penugasan petani dilepas.');
-                                    void loadDetail();
-                                  } catch (err) {
-                                    setError(
-                                      err instanceof ApiError
-                                        ? err.message
-                                        : 'Gagal melepas penugasan.',
-                                    );
-                                  }
-                                }}
+                                aria-label={`Lepas penugasan ${fa.farmer?.name ?? 'Petani'}`}
+                                onClick={() =>
+                                  setConfirmingUnlink({
+                                    kind: 'farmer',
+                                    id: fa.id,
+                                    name: fa.farmer?.name ?? 'Petani',
+                                  })
+                                }
                               >
                                 Lepas
                               </button>
@@ -1724,8 +1750,9 @@ function SuperAdminGardenDetailView({
       >
         <h2 id="detail-delete-title">Pindahkan Kebun ke Data Terhapus?</h2>
         <p className="text-body text-secondary">
-          Kebun <strong>{garden?.name}</strong> akan dipindahkan ke Data Terhapus. Data dapat
-          dipulihkan oleh Super Admin sesuai kebijakan sistem.
+          Kebun <strong>{garden?.name}</strong> akan dipindahkan ke Pusat Data Terhapus. Kebun yang
+          masih memiliki pohon aktif tidak dapat dihapus sampai pohon dipindahkan atau dihapus lebih
+          dahulu.
         </p>
         <div className="modal-actions">
           <button
@@ -1744,6 +1771,75 @@ function SuperAdminGardenDetailView({
             onClick={() => void handleDelete()}
           >
             {deleting ? 'Memindahkan…' : 'Hapus'}
+          </button>
+        </div>
+      </ModalDialog>
+
+      <ModalDialog
+        open={Boolean(confirmingUnlink) && Boolean(garden)}
+        titleId="garden-unlink-confirm-title"
+        onClose={() => setConfirmingUnlink(null)}
+        busy={unlinking}
+      >
+        <h2 id="garden-unlink-confirm-title">
+          {confirmingUnlink?.kind === 'owner'
+            ? 'Lepas Hubungan Kepemilikan Kebun?'
+            : 'Lepas Penugasan Petani dari Kebun?'}
+        </h2>
+        <p className="text-body text-secondary">
+          {confirmingUnlink?.kind === 'owner' ? (
+            <>
+              Hubungan kepemilikan <strong>{confirmingUnlink.name}</strong> pada kebun{' '}
+              <strong>{garden?.name}</strong> akan diakhiri dan cakupan akses akun terkait akan
+              mengikuti perubahan ini.
+            </>
+          ) : (
+            <>
+              Penugasan <strong>{confirmingUnlink?.name}</strong> pada kebun{' '}
+              <strong>{garden?.name}</strong> akan dilepas.
+            </>
+          )}
+        </p>
+        <div className="modal-actions">
+          <button
+            type="button"
+            className="btn btn-secondary"
+            autoFocus
+            disabled={unlinking}
+            onClick={() => setConfirmingUnlink(null)}
+          >
+            Batal
+          </button>
+          <button
+            type="button"
+            className="btn btn-danger"
+            disabled={unlinking}
+            onClick={async () => {
+              if (!garden || !confirmingUnlink) return;
+              setUnlinking(true);
+              try {
+                if (confirmingUnlink.kind === 'owner') {
+                  await apiClient.removeGardenOwner(garden.id, confirmingUnlink.id);
+                  setFeedback(`Hubungan kepemilikan ${confirmingUnlink.name} telah dilepas.`);
+                } else {
+                  await apiClient.removeGardenFarmer(garden.id, confirmingUnlink.id);
+                  setFeedback(`Penugasan ${confirmingUnlink.name} telah dilepas.`);
+                }
+                setConfirmingUnlink(null);
+                void loadDetail();
+              } catch (err) {
+                setConfirmingUnlink(null);
+                setError(
+                  err instanceof ApiError
+                    ? err.message
+                    : 'Gagal melepas hubungan pada kebun.',
+                );
+              } finally {
+                setUnlinking(false);
+              }
+            }}
+          >
+            {unlinking ? 'Memproses…' : 'Ya, Lepas'}
           </button>
         </div>
       </ModalDialog>

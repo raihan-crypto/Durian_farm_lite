@@ -272,6 +272,8 @@ export interface GardenTreeItem {
   id: string;
   tree_code: string;
   tree_identity_number?: string | null;
+  garden_tree_sequence?: number | null;
+  print_label_code?: string | null;
   tree_name?: string | null;
   status: string;
   status_label?: string | null;
@@ -289,6 +291,7 @@ export interface GardenItem {
   block_id: string | null;
   name: string;
   garden_code?: string | null;
+  label_code?: string | null;
   status: string;
   is_location_complete?: boolean;
   area_m2?: number | null;
@@ -609,6 +612,8 @@ export interface TreeItem {
   variety_id?: string | null;
   tree_code: string;
   tree_identity_number?: string | null;
+  garden_tree_sequence?: number | null;
+  print_label_code?: string | null;
   tree_name?: string | null;
   photo_url?: string | null;
   status: string;
@@ -621,6 +626,7 @@ export interface TreeItem {
     id: string;
     name: string;
     garden_code?: string | null;
+    label_code?: string | null;
     block?: {
       id: string;
       name: string;
@@ -660,6 +666,7 @@ export interface TreePaginatedResponse extends PaginatedResponse<TreeItem> {
 export interface TreeQrCodeItem {
   id: string;
   tree_id: string;
+  print_label_code?: string | null;
   public_token: string;
   /** Optional backward-compat alias if provided */
   token?: string;
@@ -686,6 +693,9 @@ export interface BatchQrItemResult {
   tree_id: string;
   tree_code: string;
   tree_identity_number?: string | null;
+  garden_label_code?: string | null;
+  garden_tree_sequence?: number | null;
+  print_label_code?: string | null;
   tree_name?: string | null;
   variety_name?: string | null;
   garden_name?: string | null;

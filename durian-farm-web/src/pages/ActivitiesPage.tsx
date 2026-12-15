@@ -619,19 +619,7 @@ export function ActivitiesPage({
             <p className="text-body text-secondary">{pageSubtitle}</p>
           </div>
           <div className="page-header-actions">
-            {!isPetaniCareDashboard ? (
-              <button
-                type="button"
-                className="btn btn-secondary"
-                aria-expanded={showAdminFilters}
-                onClick={() => setShowAdminFilters((prev) => !prev)}
-              >
-                Filter
-                {(filterGardenId ? 1 : 0) + (fromDate ? 1 : 0) + (toDate ? 1 : 0) > 0
-                  ? ` (${(filterGardenId ? 1 : 0) + (fromDate ? 1 : 0) + (toDate ? 1 : 0)})`
-                  : ''}
-              </button>
-            ) : (
+            {isPetaniCareDashboard && (
               <button
                 type="button"
                 className="btn btn-secondary"
@@ -673,8 +661,53 @@ export function ActivitiesPage({
           </div>
         </div>
 
+        {!isPetaniCareDashboard && (
+          <search
+            className="page-header-actions"
+            style={{ justifyContent: 'flex-start', marginTop: 14 }}
+          >
+            {usesCareApi && (
+              <input
+                type="search"
+                aria-label="Cari kebun atau pohon pada riwayat aktivitas"
+                className="field-input search-input"
+                value={activitySearch}
+                onChange={(e) => setActivitySearch(e.target.value)}
+                placeholder="Cari nama kebun atau pohon…"
+              />
+            )}
+            <button
+              type="button"
+              className="btn btn-secondary"
+              aria-expanded={showAdminFilters}
+              aria-controls="admin-activity-filter-panel"
+              onClick={() => setShowAdminFilters((prev) => !prev)}
+            >
+              Filter
+              {(filterGardenId ? 1 : 0) +
+                (usesCareApi && filterTargetType ? 1 : 0) +
+                (fromDate ? 1 : 0) +
+                (toDate ? 1 : 0) >
+              0
+                ? ` (${
+                    (filterGardenId ? 1 : 0) +
+                    (usesCareApi && filterTargetType ? 1 : 0) +
+                    (fromDate ? 1 : 0) +
+                    (toDate ? 1 : 0)
+                  })`
+                : ''}
+            </button>
+          </search>
+        )}
+
         {!isPetaniCareDashboard && showAdminFilters && (
-          <div className="filter-panel" aria-label="Filter aktivitas">
+          <div
+            id="admin-activity-filter-panel"
+            className="filter-panel"
+            role="region"
+            aria-label="Filter aktivitas"
+            style={{ marginTop: 12 }}
+          >
             <div className="field">
               <label htmlFor="act-filter-garden" className="field-label">
                 Kebun
@@ -693,6 +726,23 @@ export function ActivitiesPage({
                 ))}
               </select>
             </div>
+            {usesCareApi && (
+              <div className="field">
+                <label htmlFor="act-filter-target" className="field-label">
+                  Dicatat Untuk
+                </label>
+                <select
+                  id="act-filter-target"
+                  className="field-input"
+                  value={filterTargetType}
+                  onChange={(e) => setFilterTargetType(e.target.value)}
+                >
+                  <option value="">Pohon dan Kebun</option>
+                  <option value="tree">Per Pohon</option>
+                  <option value="garden">Per Kebun</option>
+                </select>
+              </div>
+            )}
             <div className="field">
               <label htmlFor="act-filter-from" className="field-label">
                 Dari Tanggal
@@ -717,51 +767,80 @@ export function ActivitiesPage({
                 onChange={(e) => setToDate(e.target.value)}
               />
             </div>
-            <div className="field" style={{ alignSelf: 'end' }}>
+            <div
+              className="field"
+              style={{ alignSelf: 'end', display: 'flex', flexDirection: 'row', gap: 8 }}
+            >
               <button
                 type="button"
-                className="btn btn-secondary btn-compact"
-                disabled={!filterGardenId && !fromDate && !toDate}
+                className="btn btn-outline btn-compact"
+                disabled={
+                  !filterGardenId &&
+                  !(usesCareApi && filterTargetType) &&
+                  !fromDate &&
+                  !toDate
+                }
                 onClick={() => {
                   setFilterGardenId('');
+                  setFilterTargetType('');
                   setFromDate('');
                   setToDate('');
                 }}
               >
-                Reset
+                Reset filter
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-compact"
+                onClick={() => setShowAdminFilters(false)}
+              >
+                Tutup
               </button>
             </div>
           </div>
         )}
 
-        {!isPetaniCareDashboard && (filterGardenId || fromDate || toDate) && (
-          <div className="active-chips-row">
-            {filterGardenId && (
-              <button
-                type="button"
-                className="filter-chip"
-                onClick={() => setFilterGardenId('')}
-              >
-                <span>
-                  Kebun: {gardens.find((g) => g.id === filterGardenId)?.name ?? filterGardenId}
-                </span>
-                <span aria-hidden="true">×</span>
-              </button>
-            )}
-            {fromDate && (
-              <button type="button" className="filter-chip" onClick={() => setFromDate('')}>
-                <span>Dari: {fromDate}</span>
-                <span aria-hidden="true">×</span>
-              </button>
-            )}
-            {toDate && (
-              <button type="button" className="filter-chip" onClick={() => setToDate('')}>
-                <span>Sampai: {toDate}</span>
-                <span aria-hidden="true">×</span>
-              </button>
-            )}
-          </div>
-        )}
+        {!isPetaniCareDashboard &&
+          (filterGardenId || (usesCareApi && filterTargetType) || fromDate || toDate) && (
+            <div className="active-chips-row" aria-label="Filter aktif">
+              {filterGardenId && (
+                <button
+                  type="button"
+                  className="filter-chip"
+                  onClick={() => setFilterGardenId('')}
+                >
+                  <span>
+                    Kebun: {gardens.find((g) => g.id === filterGardenId)?.name ?? filterGardenId}
+                  </span>
+                  <span aria-hidden="true">×</span>
+                </button>
+              )}
+              {usesCareApi && filterTargetType && (
+                <button
+                  type="button"
+                  className="filter-chip"
+                  onClick={() => setFilterTargetType('')}
+                >
+                  <span>
+                    Sasaran: {filterTargetType === 'garden' ? 'Per Kebun' : 'Per Pohon'}
+                  </span>
+                  <span aria-hidden="true">×</span>
+                </button>
+              )}
+              {fromDate && (
+                <button type="button" className="filter-chip" onClick={() => setFromDate('')}>
+                  <span>Dari: {formatDateId(fromDate)}</span>
+                  <span aria-hidden="true">×</span>
+                </button>
+              )}
+              {toDate && (
+                <button type="button" className="filter-chip" onClick={() => setToDate('')}>
+                  <span>Sampai: {formatDateId(toDate)}</span>
+                  <span aria-hidden="true">×</span>
+                </button>
+              )}
+            </div>
+          )}
 
         {isPetaniCareDashboard && showPetaniFilters && (
           <section
@@ -917,22 +996,6 @@ export function ActivitiesPage({
                 setToDate('');
                 setActivitySearch('');
                 setAppliedActivitySearch('');
-              }}
-            >
-              Reset filter
-            </button>
-          </div>
-        )}
-
-        {!isPetaniCareDashboard && (filterGardenId || fromDate || toDate) && (
-          <div className="active-chips-row">
-            <button
-              type="button"
-              className="text-link-btn"
-              onClick={() => {
-                setFilterGardenId('');
-                setFromDate('');
-                setToDate('');
               }}
             >
               Reset filter
@@ -1180,12 +1243,32 @@ export function ActivitiesPage({
                       <td>
                         {rec.target_type === 'garden' ? (
                           <>
-                            <strong>{gardenName || 'Kebun'}</strong>
+                            {rec.garden_id ? (
+                              <button
+                                type="button"
+                                className="table-primary-link"
+                                onClick={() => onNavigate(ROUTES.gardenDetail(rec.garden_id!))}
+                              >
+                                {gardenName || 'Kebun'}
+                              </button>
+                            ) : (
+                              <strong>{gardenName || 'Kebun'}</strong>
+                            )}
                             <div className="text-sm text-secondary">Per kebun</div>
                           </>
                         ) : (
                           <>
-                            <strong>{rec.tree?.tree_name || rec.tree?.tree_code || '-'}</strong>
+                            {rec.tree_id ? (
+                              <button
+                                type="button"
+                                className="table-primary-link"
+                                onClick={() => onNavigate(ROUTES.treeDetail(rec.tree_id!))}
+                              >
+                                {rec.tree?.tree_name || rec.tree?.tree_code || '-'}
+                              </button>
+                            ) : (
+                              <strong>{rec.tree?.tree_name || rec.tree?.tree_code || '-'}</strong>
+                            )}
                             <div className="text-sm text-secondary">
                               {gardenName ? `${gardenName} · Per pohon` : 'Per pohon'}
                             </div>

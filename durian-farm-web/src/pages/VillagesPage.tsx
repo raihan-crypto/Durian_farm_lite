@@ -78,6 +78,7 @@ export function VillagesPage({ searchQuery = '', onNavigate }: VillagesPageProps
 
   // Hierarchical catalog modal state (create only; edit/delete moved to detail page)
   const [showCatalogModal, setShowCatalogModal] = useState(false);
+  const [showCatalogFilters, setShowCatalogFilters] = useState(false);
 
   useEffect(() => {
     const params = new URLSearchParams(searchQuery);
@@ -315,23 +316,10 @@ export function VillagesPage({ searchQuery = '', onNavigate }: VillagesPageProps
                 Katalog Referensi
               </button>
             </div>
-            {viewMode === 'catalog' && (
-              <>
-                <label className="sr-only" htmlFor="village-search">
-                  Cari referensi wilayah
-                </label>
-                <input
-                  id="village-search"
-                  type="search"
-                  className="field-input search-input"
-                  value={search}
-                  onChange={(e) => {
-                    setSearch(e.target.value);
-                    setCatalogPage(1);
-                  }}
-                  placeholder="Cari nama atau kode referensi wilayah…"
-                />
-              </>
+            {viewMode === 'operational' && canManage && (
+              <button type="button" className="btn btn-primary" onClick={openCreate}>
+                Tambah Desa
+              </button>
             )}
           </div>
         </div>
@@ -354,35 +342,113 @@ export function VillagesPage({ searchQuery = '', onNavigate }: VillagesPageProps
                 setTerritoryFilter(EMPTY_TERRITORY_FILTER);
                 setPage(1);
               }}
-              extraActions={
-                canManage ? (
-                  <button type="button" className="btn btn-primary" onClick={openCreate}>
-                    Tambah Desa
-                  </button>
-                ) : undefined
-              }
             />
           </div>
         ) : (
-          <div style={{ marginTop: 14, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-            <label htmlFor="catalog-level-select" className="field-label" style={{ margin: 0 }}>
-              Tingkat wilayah:
-            </label>
-            <select
-              id="catalog-level-select"
-              className="field-input"
-              style={{ maxWidth: 220 }}
-              value={catalogLevel}
-              onChange={(e) => {
-                setCatalogLevel(e.target.value as 'province' | 'regency' | 'district' | 'village');
-                setCatalogPage(1);
-              }}
-            >
-              <option value="province">Provinsi</option>
-              <option value="regency">Kabupaten/Kota</option>
-              <option value="district">Kecamatan</option>
-              <option value="village">Desa / Kelurahan</option>
-            </select>
+          <div style={{ marginTop: 14 }}>
+            <search className="page-header-actions" style={{ justifyContent: 'flex-start' }}>
+              <label className="sr-only" htmlFor="village-search">
+                Cari referensi wilayah
+              </label>
+              <input
+                id="village-search"
+                type="search"
+                className="field-input search-input"
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setCatalogPage(1);
+                }}
+                placeholder="Cari nama atau kode referensi wilayah…"
+              />
+              <button
+                type="button"
+                className="btn btn-secondary"
+                aria-expanded={showCatalogFilters}
+                aria-controls="catalog-filter-panel"
+                onClick={() => setShowCatalogFilters((prev) => !prev)}
+              >
+                Filter{catalogLevel !== 'village' ? ' (1)' : ''}
+              </button>
+            </search>
+
+            {showCatalogFilters && (
+              <div
+                id="catalog-filter-panel"
+                className="filter-panel"
+                role="region"
+                aria-label="Filter tingkat katalog referensi"
+                style={{ marginTop: 12 }}
+              >
+                <div className="field">
+                  <label htmlFor="catalog-level-select" className="field-label">
+                    Tingkat Wilayah
+                  </label>
+                  <select
+                    id="catalog-level-select"
+                    className="field-input"
+                    value={catalogLevel}
+                    onChange={(e) => {
+                      setCatalogLevel(
+                        e.target.value as 'province' | 'regency' | 'district' | 'village',
+                      );
+                      setCatalogPage(1);
+                    }}
+                  >
+                    <option value="province">Provinsi</option>
+                    <option value="regency">Kabupaten/Kota</option>
+                    <option value="district">Kecamatan</option>
+                    <option value="village">Desa / Kelurahan</option>
+                  </select>
+                </div>
+                <div
+                  className="field"
+                  style={{ alignSelf: 'end', display: 'flex', flexDirection: 'row', gap: 8 }}
+                >
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-compact"
+                    disabled={catalogLevel === 'village'}
+                    onClick={() => {
+                      setCatalogLevel('village');
+                      setCatalogPage(1);
+                    }}
+                  >
+                    Reset filter
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-compact"
+                    onClick={() => setShowCatalogFilters(false)}
+                  >
+                    Tutup
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {catalogLevel !== 'village' && (
+              <div className="active-chips-row" aria-label="Filter aktif">
+                <button
+                  type="button"
+                  className="filter-chip"
+                  onClick={() => {
+                    setCatalogLevel('village');
+                    setCatalogPage(1);
+                  }}
+                >
+                  <span>
+                    Tingkat:{' '}
+                    {catalogLevel === 'province'
+                      ? 'Provinsi'
+                      : catalogLevel === 'regency'
+                        ? 'Kabupaten/Kota'
+                        : 'Kecamatan'}
+                  </span>
+                  <span aria-hidden="true">×</span>
+                </button>
+              </div>
+            )}
           </div>
         )}
 

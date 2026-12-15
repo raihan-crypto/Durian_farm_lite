@@ -5,10 +5,11 @@ Dokumen rancangan UX/UI Durian Farm. Semua berstatus `DRAFT` kecuali dinyatakan 
 - [`PRODUCT_DESIGN_SPEC.md`](./PRODUCT_DESIGN_SPEC.md) — Rancangan UX/UI menyeluruh per role dan modul, termasuk web, mobile offline-first, dark mode, aksesibilitas, dan state antarmuka.
 - [`GOOGLE_STITCH_HANDOFF.md`](./GOOGLE_STITCH_HANDOFF.md) — Ringkasan produk siap dibagikan ke Google Stitch, termasuk fitur per halaman web/mobile dan Design Spec inti.
 - [`WEB_SIDEBAR_DASHBOARD_DESIGN_SPEC.md`](./WEB_SIDEBAR_DASHBOARD_DESIGN_SPEC.md) — Rancangan accordion sidebar, dashboard cuaca, metrik scope-aware, state, dan aksesibilitas web.
-- [`ADMIN_WORKSPACE_UX_DESIGN_SPEC.md`](./ADMIN_WORKSPACE_UX_DESIGN_SPEC.md) — Rancangan DRAFT UX/UI workspace Admin, termasuk Dashboard langsung, empat grup menu tugas, satu grup terbuka, serta pola daftar, filter, detail, dan form.
+- [`ADMIN_WORKSPACE_UX_DESIGN_SPEC.md`](./ADMIN_WORKSPACE_UX_DESIGN_SPEC.md) — Rancangan DRAFT UX/UI workspace Admin, termasuk empat grup menu tugas yang konsisten dengan PRD, Dashboard berorientasi tindak lanjut, konteks relasi, serta pola daftar, filter, detail, form, dan walkthrough tugas.
 - [`TERRITORY_GARDEN_DARKMODE_DESIGN_SPEC.md`](./TERRITORY_GARDEN_DARKMODE_DESIGN_SPEC.md) — Rancangan detail Desa/Blok/Kebun, peta, alur pilihan wilayah, soft delete/restore, dan palet dark mode yang diperbarui.
 - [`LANDING_PAGE_DESIGN_SPEC.md`](./LANDING_PAGE_DESIGN_SPEC.md) — Rancangan landing page publik Durian Farm.
 - [`ID_AND_TERRITORY_CODE_SPEC.md`](./ID_AND_TERRITORY_CODE_SPEC.md) — Rancangan target ID hash, kode wilayah dan kode identifikasi pohon ringkas, pengelompokan wilayah, alur pelengkapan lokasi, dan dampak migrasi.
+- [`TREE_PRINTED_LABEL_SPEC.md`](./TREE_PRINTED_LABEL_SPEC.md) — Rancangan isi label fisik pohon: QR dan kode singkat kebun+nomor urut pohon, tanpa varietas atau umur.
 - [`HARVEST_SESSION_AND_REVENUE_SPEC.md`](./HARVEST_SESSION_AND_REVENUE_SPEC.md) — Spesifikasi alur sesi panen, penjualan aktual, Revenue bruto, navigasi tab tunggal, dan daftar penjualan lintas kebun pada ruang kerja Panen.
 - [`NATIONAL_TERRITORY_CATALOG_SPEC.md`](./NATIONAL_TERRITORY_CATALOG_SPEC.md) — Katalog referensi wilayah nasional, aturan minimal 30 Blok lazy per Desa yang mulai dipakai, dan daftar operasional Desa/Blok Admin.
 - [`TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md`](./TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md) — Filter ringkas dengan satu tombol **Filter**, opsi wilayah operasional terpakai saja, pemilih Desa tanpa kode, serta tampilan referensi Admin.

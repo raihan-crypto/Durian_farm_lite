@@ -27,6 +27,7 @@ class GardenResource extends JsonResource
             'block_id' => $this->block_id,
             'name' => $this->name,
             'garden_code' => $this->garden_code,
+            'label_code' => $this->label_code,
             'status' => $this->status ?? 'active',
             'is_location_complete' => $this->block_id !== null && $areaM2 !== null && $areaM2 > 0,
             'area_m2' => $areaM2,
@@ -47,6 +48,11 @@ class GardenResource extends JsonResource
                 return $this->trees->map(fn ($tree) => [
                     'id' => $tree->id,
                     'tree_code' => $tree->tree_code,
+                    'tree_identity_number' => $tree->tree_identity_number,
+                    'garden_tree_sequence' => $tree->garden_tree_sequence,
+                    'print_label_code' => method_exists($tree, 'printLabelCode')
+                        ? $tree->printLabelCode($this->label_code)
+                        : null,
                     'tree_name' => $tree->tree_name,
                     'status' => $tree->status,
                     'status_label' => method_exists($tree, 'statusLabel') ? $tree->statusLabel() : $tree->status,

@@ -1,13 +1,15 @@
 # Design Spec — Workspace Admin Durian Farm
 
 - **Status**: `DRAFT` — target UX/UI, belum diterapkan atau diverifikasi terhadap seluruh runtime
-- **Versi**: 1.2
-- **Tanggal**: 2026-12-14
+- **Versi**: 1.3
+- **Tanggal**: 2026-12-15
 - **Platform**: Web desktop, tablet, dan mobile web
 - **PRD**: [`PRD_ADMIN_WORKSPACE_UX_REDESIGN.md`](../business/PRD_ADMIN_WORKSPACE_UX_REDESIGN.md)
 - **Rujukan**: [`PRODUCT_DESIGN_SPEC.md`](./PRODUCT_DESIGN_SPEC.md), [`WEB_SIDEBAR_DASHBOARD_DESIGN_SPEC.md`](./WEB_SIDEBAR_DASHBOARD_DESIGN_SPEC.md), [`TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md`](./TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md), [`DESIGN_SPEC.md`](./DESIGN_SPEC.md)
 
 > Dokumen ini mengatur presentasi dan interaksi workspace Admin. Verifikasi dahulu bahwa role yang disebut `super_admin`, route, izin, data, serta komponen memang tersedia di runtime. Status DRAFT tidak menyatakan implementasi telah berubah.
+
+> **Revisi UX Admin 15 Desember 2026:** workspace menggunakan empat grup tugas yang konsisten dengan PRD. Dashboard memprioritaskan tindak lanjut terverifikasi; halaman detail mempertahankan konteks relasi dan tindakan yang diizinkan.
 
 ## 1. Sasaran Pengalaman
 
@@ -31,11 +33,12 @@ Dashboard menjadi tautan langsung yang selalu terlihat. Menu lain ditempatkan pa
 
 | Urutan | Grup | Tujuan gabungan & cakupan |
 |---|---|---|
-| 1 | **Operasional Kebun** | **Wilayah** (tab Desa & Blok), **Kebun**, **Pohon** (tab Daftar Pohon & Pengukuran Pohon), **Aktivitas** (tab Pemupukan, Penyiraman, Pemangkasan, Penyemprotan, Pembungaan, Perkembangan Buah), **Panen** (tab Sesi & Hasil, Laporan & Ekspor, Musim Panen) |
-| 2 | **Master & QR** | **Varietas**, **Produk Pertanian**, **Pusat QR** |
-| 3 | **Administrasi & Sistem** | **Petani**, **Pengguna & Akses** (tab Penggunaan, Organisasi, Pengguna, Role & Permission), **Audit Log**, **Log Sinkronisasi**, **Pusat Data Terhapus** |
+| 1 | **Wilayah & Kebun** | **Wilayah** (tab Desa & Blok), **Kebun** |
+| 2 | **Pohon & Perawatan** | **Pohon** (tab Daftar Pohon & Pengukuran Pohon), **Aktivitas** (tab Pemupukan, Penyiraman, Pemangkasan, Penyemprotan, Pembungaan, Perkembangan Buah), **Varietas**, **Produk Pertanian**, **Pusat QR** |
+| 3 | **Panen** | **Panen** (tab Sesi & Hasil, Laporan & Ekspor, Musim Panen) |
+| 4 | **Administrasi** | **Petani**, **Pengguna & Akses** (tab Penggunaan, Organisasi, Pengguna, Role & Permission), **Audit Log**, **Log Sinkronisasi**, **Pusat Data Terhapus** |
 
-- Nama grup memakai istilah yang menjelaskan pekerjaan pengguna, bukan istilah teknis struktur aplikasi.
+- Nama grup memakai istilah yang menjelaskan pekerjaan pengguna, bukan istilah teknis struktur aplikasi. Gunakan empat grup sesuai PRD dan jangan menambah grup kelima hanya untuk memisahkan master data.
 - **Petani** ditempatkan di **Administrasi** sebagai pengelolaan profil/aktor. Tampilkan hanya jika route dan permission terkait tersedia.
 - Susunan di atas mengelompokkan route yang sudah ada; bukan instruksi membuat route, fitur, atau permission baru.
 - Cocokkan setiap tujuan dengan route dan permission aktual. Item yang tidak tersedia atau tidak diizinkan disembunyikan; grup tanpa item yang dapat diakses juga disembunyikan.
@@ -64,7 +67,15 @@ Dashboard menjadi tautan langsung yang selalu terlihat. Menu lain ditempatkan pa
 3. **Ringkasan operasional:** tampilkan beberapa metrik inti yang membantu Admin memahami keadaan sistem. Target awal maksimal empat kartu ringkasan; gunakan jumlah lebih sedikit bila itu lebih jelas.
 4. **Aktivitas terbaru:** tampilkan hanya jika datanya tersedia, bermanfaat untuk tindak lanjut, dan dibatasi scope/permission. Batasi jumlah dan berikan tautan ke daftar terkait.
 
-### 3.2 Aturan dashboard
+### 3.2 Prioritas dan tindakan
+
+- Urutan baca: **konteks workspace → Perlu perhatian → ringkasan operasional → aktivitas terbaru**. Jika tidak ada item yang perlu perhatian, jangan sisakan panel kosong yang tampak seperti error; lanjutkan ke ringkasan dan shortcut tugas.
+- Setiap item **Perlu perhatian** menyebut entitas dan alasan, menampilkan jumlah bila tersedia, serta membuka halaman/detail yang dapat menyelesaikannya. Antrean hanya boleh tampil bila workflow, status, sumber data, permission, dan aksi lanjut telah diverifikasi.
+- Pilih maksimal empat metrik ringkasan berdasarkan tugas Admin dan data runtime yang tepercaya. Metrik tidak berfungsi sebagai dekorasi atau notifikasi.
+- Shortcut dashboard hanya menuju route yang tersedia dan diizinkan. Jangan menambah tombol generik yang mengulang navigasi sidebar.
+- Panel yang gagal dimuat menampilkan pesan dan opsi coba lagi pada panel itu; data valid di panel lain tetap terlihat.
+
+### 3.3 Aturan dashboard
 
 - Jangan menampilkan banyak kartu yang mengulang angka atau tidak membantu menentukan langkah berikutnya.
 - Jangan menaruh seluruh chart, laporan, aktivitas, dan status sistem di dashboard utama. Arahkan ke halaman modul untuk analisis rinci.
@@ -124,6 +135,10 @@ Jangan menampilkan banyak select, filter status, filter wilayah, dan tombol rese
 - Pada detail Desa, Kebun, Produk, dan Varietas, tempatkan tindakan **Edit** dan **Hapus** yang memang didukung di halaman detail. Tampilkan hanya tindakan yang diizinkan oleh permission dan aturan dependency.
 - Hapus menggunakan dialog konfirmasi dan perilaku penghapusan yang berlaku (termasuk soft delete/dependency guard); memindahkan tombol tidak mengubah permission atau aturan bisnis.
 - Gunakan label status dan konteks teks; jangan hanya mengandalkan warna.
+- Tampilkan konteks parent dan relasi utama secara konsisten, misalnya Desa pada detail Blok, Blok/Desa pada detail Kebun, serta Kebun/Varietas pada detail Pohon. Tautan relasi hanya aktif bila pengguna berhak membukanya.
+- Jika Admin membuka detail dari daftar yang difilter, sediakan jalan kembali ke daftar dan pertahankan query/filter/paginasi ketika router mendukungnya.
+- Kelompokkan informasi detail menjadi **Ringkasan**, **Relasi**, **Riwayat**, dan **Tindakan** hanya bila data tersedia; hindari membuat panel kosong untuk memenuhi template.
+- Aksi berisiko menjelaskan nama entitas, konsekuensi yang diketahui, dan pilihan batal/lanjut. Aksi destruktif tidak ditempatkan bersebelahan tanpa jarak dan pembeda visual yang cukup.
 
 ### Pola ruang kerja Panen
 
@@ -137,6 +152,9 @@ Jangan menampilkan banyak select, filter status, filter wilayah, dan tombol rese
 - Tampilkan field yang dibutuhkan untuk menyelesaikan tugas saat ini. Field opsional/lanjutan tidak mengambil fokus utama.
 - Label selalu terlihat; error ditempatkan dekat field, dan isian dipertahankan jika validasi/server gagal.
 - Beri konfirmasi untuk aksi yang berakibat penting sesuai kebijakan, bukan untuk setiap penyimpanan biasa.
+- Bagi form panjang menjadi beberapa kelompok menurut urutan keputusan Admin. Field lanjutan/opsional ditempatkan pada bagian sekunder dan tidak menghalangi penyimpanan data wajib.
+- Pilihan parent-child mengikuti urutan relasi yang tersedia; saat parent berubah, pilihan child yang tidak lagi valid dibersihkan dan alasannya dijelaskan.
+- Untuk operasi massal yang sudah tersedia, tampilkan jumlah dan cakupan record sebelum konfirmasi, lalu laporkan ringkasan berhasil/gagal. Jangan menambahkan operasi massal baru sebagai bagian redesign visual.
 
 ## 6. Arah Visual
 
@@ -166,6 +184,18 @@ Jangan menampilkan banyak select, filter status, filter wilayah, dan tombol rese
 5. Implementasikan bertahap setelah target UX diterima; pertahankan fungsi dan scope akses.
 6. Verifikasi layout, keyboard, pembaca layar, state data, dan responsivitas. Laporkan hanya pemeriksaan yang benar-benar dilakukan.
 
+### Prioritas review tugas Admin
+
+Gunakan walkthrough tugas nyata sebagai dasar review, dengan urutan:
+
+1. **Cari dan tinjau record wilayah:** buka Desa, temukan Blok terkait, lanjut ke Kebun, lalu kembali ke daftar tanpa kehilangan konteks pencarian/filter.
+2. **Kelola entitas master:** cari Produk/Varietas, buka Selengkapnya, periksa relasi/status, lalu jalankan Edit atau Hapus hanya jika tersedia dan diizinkan.
+3. **Telusuri pohon sampai histori:** buka Pohon, kenali kebun asal, lihat pengukuran/aktivitas, dan pastikan QR dapat dibuka dari tempat yang sesuai.
+4. **Catat dan tinjau panen:** buka sesi/hasil, kenali kebun dan pohon yang terkait, lalu tinjau laporan sesuai filter dan izin.
+5. **Lakukan tugas administrasi sensitif:** periksa pengguna/akses, audit, sinkronisasi, atau data terhapus tanpa melewati konfirmasi dan permission.
+
+Catat titik kebingungan, kontrol yang berulang, konteks yang hilang, dan error yang tidak memberi langkah lanjut. Jangan menentukan desain final hanya dari screenshot satu halaman; verifikasi pola di beberapa modul.
+
 ### Wajib: Modern Web dan penggunaan Ponytail
 
 - Sebelum implementasi UI Admin, baca instruksi dan gunakan `modern-web-guidance-plugin` untuk audit UX kondisi berjalan, evaluasi hirarki/informasi dan pola interaksi, meninjau arah visual/responsif/aksesibilitas, serta mengevaluasi hasil implementasi.
@@ -192,3 +222,7 @@ Jangan menampilkan banyak select, filter status, filter wilayah, dan tombol rese
 - [ ] Target dan kondisi runtime dibedakan; tidak ada klaim implementasi tanpa verifikasi.
 - [ ] `modern-web-guidance-plugin` digunakan untuk audit, review rancangan, dan evaluasi hasil; bila tidak tersedia, implementasi UI belum dimulai.
 - [ ] Ponytail digunakan pada tahap UI yang didukung; ketersediaan, bagian yang dibantu, dan keterbatasannya dilaporkan.
+- [ ] Sidebar menampilkan empat grup tugas yang sama dengan PRD: Wilayah & Kebun, Pohon & Perawatan, Panen, dan Administrasi.
+- [ ] Dashboard membedakan antrean tindakan terverifikasi dari metrik ringkasan dan tidak menampilkan panel kosong/generik.
+- [ ] Detail record mempertahankan konteks relasi dan memberi jalan kembali ke daftar yang sesuai.
+- [ ] Operasi massal yang sudah tersedia memperlihatkan cakupan dan ringkasan hasil; redesign tidak menambah operasi baru.

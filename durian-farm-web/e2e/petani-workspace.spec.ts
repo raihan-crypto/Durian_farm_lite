@@ -179,6 +179,7 @@ test.describe('B. Workspace Petani (PET-01..PET-14 / WEB-PET-01..WEB-PET-24)', (
     }
 
     // QR print preview modal scopes only to this garden's trees (3 trees on Kebun A)
+    // and opens the unified physical label sheet with ONLY QR + short code (e.g. A001)
     const qrPrintBtn = page.getByRole('button', { name: /Cetak label QR/i });
     if ((await qrPrintBtn.count()) > 0) {
       await qrPrintBtn.click();
@@ -186,7 +187,22 @@ test.describe('B. Workspace Petani (PET-01..PET-14 / WEB-PET-01..WEB-PET-24)', (
       await expect(qrDialog).toBeVisible();
       await expect(qrDialog).toContainText(fx.gardens.gardenA.name);
       await expect(qrDialog).toContainText(/3 label QR/i);
-      await qrDialog.getByRole('button', { name: /Batal|Tutup/i }).first().click();
+      await qrDialog.locator('#pgd-qr-print-size').selectOption('medium');
+
+      const petaniPopupPromise = page.waitForEvent('popup');
+      await qrDialog.getByRole('button', { name: /Buka Lembar Cetak/i }).click();
+      const petaniPopup = await petaniPopupPromise;
+      await petaniPopup.waitForLoadState('domcontentloaded');
+      const petaniCards = petaniPopup.locator('.label-card');
+      await expect(petaniCards).toHaveCount(3);
+      for (let i = 0; i < 3; i += 1) {
+        const card = petaniCards.nth(i);
+        await expect(card.locator('svg')).toHaveCount(1);
+        const codeText = (await card.locator('.label-code').innerText()).trim();
+        expect(codeText).toMatch(/^[A-Z]+\d{3,}$/);
+        expect((await card.innerText()).trim()).toBe(codeText);
+      }
+      await petaniPopup.close();
       await expect(qrDialog).toBeHidden();
     }
 
@@ -252,11 +268,24 @@ test.describe('B. Workspace Petani (PET-01..PET-14 / WEB-PET-01..WEB-PET-24)', (
     await page.goto(`/trees/${fx.trees.treeSecretB1.id}`);
     await expect(page.getByText(fx.trees.treeSecretB1.name)).toHaveCount(0);
     await expect(page.getByRole('alert').first()).toBeVisible();
+    await expect(page.getByText(/Detail pohon tidak dapat ditampilkan/i)).toBeVisible();
 
-    // 3. Tree detail + historical measurement (appends without overwriting existing measurement)
+    // 3. Tree detail + QR modal (Lihat & Unduh QR) + historical measurement
     await page.goto(`/trees/${fx.trees.treeA1.id}`);
     await expect(page.getByRole('heading', { level: 1, name: new RegExp(fx.trees.treeA1.name) })).toBeVisible();
     await expectNoSeriousAxeViolations(page, 'Petani Tree Detail');
+
+    await page.getByRole('button', { name: /Lihat & Unduh QR/i }).click();
+    const petaniQrDlg = page.getByRole('dialog');
+    await expect(petaniQrDlg).toBeVisible({ timeout: 15_000 });
+    const petaniLabelCode = (await petaniQrDlg.locator('.qr-physical-label-code').innerText()).trim();
+    expect(petaniLabelCode).toMatch(/^[A-Z]+\d{3,}$/);
+    const petaniPngPromise = page.waitForEvent('download');
+    await petaniQrDlg.getByRole('button', { name: /Unduh PNG/i }).click();
+    const petaniPng = await petaniPngPromise;
+    expect(petaniPng.suggestedFilename()).toMatch(new RegExp(`^qr-${petaniLabelCode}\\.png$`));
+    await petaniQrDlg.getByRole('button', { name: 'Tutup', exact: true }).click();
+    await expect(petaniQrDlg).toBeHidden();
 
     await page.getByRole('button', { name: /Tambah Pengukuran/i }).click();
     const measDialog = page.getByRole('dialog');

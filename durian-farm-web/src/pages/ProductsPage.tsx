@@ -86,6 +86,9 @@ export function ProductsPage({ searchQuery = '', onNavigate }: ProductsPageProps
     const raw = queryParams.get('active');
     return raw === 'true' || raw === 'false' ? raw : '';
   });
+  const [filterCategoryId, setFilterCategoryId] = useState(
+    () => queryParams.get('cat') ?? '',
+  );
   const [showFilters, setShowFilters] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -133,8 +136,18 @@ export function ProductsPage({ searchQuery = '', onNavigate }: ProductsPageProps
     if (tab === 'categories') params.set('tab', 'categories');
     if (search.trim()) params.set('q', search.trim());
     if (tab === 'products' && filterActive) params.set('active', filterActive);
+    if (tab === 'products' && filterCategoryId) params.set('cat', filterCategoryId);
     return params.toString();
-  }, [tab, search, filterActive]);
+  }, [tab, search, filterActive, filterCategoryId]);
+
+  const visibleProducts = useMemo(
+    () =>
+      filterCategoryId
+        ? products.filter((p) => (p.category_id ?? p.category?.id ?? '') === filterCategoryId)
+        : products,
+    [products, filterCategoryId],
+  );
+  const productFilterCount = (filterActive ? 1 : 0) + (filterCategoryId ? 1 : 0);
 
   const backToListPath = listStateQuery ? `${ROUTES.products}?${listStateQuery}` : ROUTES.products;
 
@@ -665,6 +678,57 @@ export function ProductsPage({ searchQuery = '', onNavigate }: ProductsPageProps
         </>
       ) : (
         <section className="card">
+          <div
+            className="tab-strip tab-strip--scroll"
+            role="tablist"
+            aria-label="Katalog produk dan kategori"
+            style={{ marginTop: 0, marginBottom: 14 }}
+            onKeyDown={(e) => {
+              if (
+                e.key !== 'ArrowRight' &&
+                e.key !== 'ArrowLeft' &&
+                e.key !== 'Home' &&
+                e.key !== 'End'
+              ) {
+                return;
+              }
+              const tabs = Array.from(
+                e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'),
+              );
+              const idx = tabs.indexOf(document.activeElement as HTMLButtonElement);
+              if (idx === -1) return;
+              e.preventDefault();
+              const next =
+                e.key === 'Home'
+                  ? 0
+                  : e.key === 'End'
+                    ? tabs.length - 1
+                    : e.key === 'ArrowRight'
+                      ? (idx + 1) % tabs.length
+                      : (idx - 1 + tabs.length) % tabs.length;
+              tabs[next]?.focus();
+            }}
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'products'}
+              className={tab === 'products' ? 'tab-btn is-active' : 'tab-btn'}
+              onClick={() => setTab('products')}
+            >
+              Produk Pertanian ({formatNumberId(visibleProducts.length)})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'categories'}
+              className={tab === 'categories' ? 'tab-btn is-active' : 'tab-btn'}
+              onClick={() => setTab('categories')}
+            >
+              Kategori Produk ({formatNumberId(categories.length)})
+            </button>
+          </div>
+
           <div className="page-header-row">
             <div>
               <h1 className="page-title">Produk Pertanian</h1>
@@ -673,41 +737,70 @@ export function ProductsPage({ searchQuery = '', onNavigate }: ProductsPageProps
                 kebun.
               </p>
             </div>
-            <div className="page-header-actions">
-              <input
-                type="search"
-                aria-label="Cari produk atau kategori"
-                className="field-input search-input"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={
-                  tab === 'products' ? 'Cari nama, merek, bahan aktif…' : 'Cari kategori…'
-                }
-              />
-              {tab === 'products' && (
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  aria-expanded={showFilters}
-                  onClick={() => setShowFilters((prev) => !prev)}
-                >
-                  Filter{filterActive ? ' (1)' : ''}
-                </button>
-              )}
-              {canManage && (
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={tab === 'products' ? openCreateProduct : openCreateCategory}
-                >
-                  {tab === 'products' ? 'Tambah Produk' : 'Tambah Kategori'}
-                </button>
-              )}
-            </div>
+            {canManage && (
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={tab === 'products' ? openCreateProduct : openCreateCategory}
+              >
+                {tab === 'products' ? 'Tambah Produk' : 'Tambah Kategori'}
+              </button>
+            )}
           </div>
 
+          <search
+            className="page-header-actions"
+            style={{ justifyContent: 'flex-start', marginTop: 14 }}
+          >
+            <input
+              type="search"
+              aria-label="Cari produk atau kategori"
+              className="field-input search-input"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={
+                tab === 'products' ? 'Cari nama, merek, bahan aktif…' : 'Cari kategori…'
+              }
+            />
+            {tab === 'products' && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                aria-expanded={showFilters}
+                aria-controls="products-filter-panel"
+                onClick={() => setShowFilters((prev) => !prev)}
+              >
+                Filter{productFilterCount > 0 ? ` (${productFilterCount})` : ''}
+              </button>
+            )}
+          </search>
+
           {tab === 'products' && showFilters && (
-            <div className="filter-panel" aria-label="Filter produk pertanian">
+            <div
+              id="products-filter-panel"
+              className="filter-panel"
+              role="region"
+              aria-label="Filter produk pertanian"
+              style={{ marginTop: 12 }}
+            >
+              <div className="field">
+                <label htmlFor="prod-category-filter" className="field-label">
+                  Kategori Produk
+                </label>
+                <select
+                  id="prod-category-filter"
+                  className="field-input"
+                  value={filterCategoryId}
+                  onChange={(e) => setFilterCategoryId(e.target.value)}
+                >
+                  <option value="">Semua Kategori</option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
               <div className="field">
                 <label htmlFor="prod-status-filter" className="field-label">
                   Status Produk
@@ -723,52 +816,59 @@ export function ProductsPage({ searchQuery = '', onNavigate }: ProductsPageProps
                   <option value="false">Nonaktif</option>
                 </select>
               </div>
-              <div className="field" style={{ alignSelf: 'end' }}>
+              <div
+                className="field"
+                style={{ alignSelf: 'end', display: 'flex', flexDirection: 'row', gap: 8 }}
+              >
+                <button
+                  type="button"
+                  className="btn btn-outline btn-compact"
+                  disabled={!filterActive && !filterCategoryId}
+                  onClick={() => {
+                    setFilterActive('');
+                    setFilterCategoryId('');
+                  }}
+                >
+                  Reset filter
+                </button>
                 <button
                   type="button"
                   className="btn btn-secondary btn-compact"
-                  disabled={!filterActive}
-                  onClick={() => setFilterActive('')}
+                  onClick={() => setShowFilters(false)}
                 >
-                  Reset
+                  Tutup
                 </button>
               </div>
             </div>
           )}
 
-          {tab === 'products' && filterActive && (
-            <div className="active-chips-row">
-              <button
-                type="button"
-                className="filter-chip"
-                onClick={() => setFilterActive('')}
-              >
-                <span>Status: {filterActive === 'true' ? 'Aktif' : 'Nonaktif'}</span>
-                <span aria-hidden="true">×</span>
-              </button>
+          {tab === 'products' && productFilterCount > 0 && (
+            <div className="active-chips-row" aria-label="Filter aktif">
+              {filterCategoryId && (
+                <button
+                  type="button"
+                  className="filter-chip"
+                  onClick={() => setFilterCategoryId('')}
+                >
+                  <span>
+                    Kategori:{' '}
+                    {categories.find((c) => c.id === filterCategoryId)?.name ?? 'Terpilih'}
+                  </span>
+                  <span aria-hidden="true">×</span>
+                </button>
+              )}
+              {filterActive && (
+                <button
+                  type="button"
+                  className="filter-chip"
+                  onClick={() => setFilterActive('')}
+                >
+                  <span>Status: {filterActive === 'true' ? 'Aktif' : 'Nonaktif'}</span>
+                  <span aria-hidden="true">×</span>
+                </button>
+              )}
             </div>
           )}
-
-          <div className="tab-strip" role="tablist" aria-label="Katalog produk dan kategori">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === 'products'}
-              className={tab === 'products' ? 'tab-btn is-active' : 'tab-btn'}
-              onClick={() => setTab('products')}
-            >
-              Produk Pertanian ({formatNumberId(products.length)})
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === 'categories'}
-              className={tab === 'categories' ? 'tab-btn is-active' : 'tab-btn'}
-              onClick={() => setTab('categories')}
-            >
-              Kategori Produk ({formatNumberId(categories.length)})
-            </button>
-          </div>
 
           {feedback && (
             <div className="alert-box alert-box--info" role="status" style={{ marginTop: 16 }}>
@@ -779,11 +879,29 @@ export function ProductsPage({ searchQuery = '', onNavigate }: ProductsPageProps
             </div>
           )}
           {error && (
-            <div className="alert-box alert-box--error" role="alert" style={{ marginTop: 16 }}>
-              <span className="alert-icon" aria-hidden="true">
-                !
-              </span>
-              <span>{error}</span>
+            <div
+              className="alert-box alert-box--error"
+              role="alert"
+              style={{
+                marginTop: 16,
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span className="alert-icon" aria-hidden="true">
+                  !
+                </span>
+                <span>{error}</span>
+              </div>
+              <button
+                type="button"
+                className="btn btn-secondary btn-compact"
+                onClick={() => void loadData()}
+              >
+                Coba lagi
+              </button>
             </div>
           )}
 
@@ -792,12 +910,25 @@ export function ProductsPage({ searchQuery = '', onNavigate }: ProductsPageProps
               Memuat katalog…
             </p>
           ) : tab === 'products' ? (
-            products.length === 0 ? (
+            visibleProducts.length === 0 ? (
               <div className="empty-state" style={{ marginTop: 20 }}>
-                {search.trim() || filterActive ? (
+                {search.trim() || productFilterCount > 0 ? (
                   <>
                     <strong>Tidak ada produk yang cocok</strong>
-                    <p>Ubah kata kunci pencarian atau hapus filter status produk.</p>
+                    <p>Ubah kata kunci pencarian atau hapus filter kategori/status produk.</p>
+                    <div style={{ marginTop: 12 }}>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={() => {
+                          setSearch('');
+                          setFilterActive('');
+                          setFilterCategoryId('');
+                        }}
+                      >
+                        Reset semua
+                      </button>
+                    </div>
                   </>
                 ) : (
                   <>
@@ -829,7 +960,7 @@ export function ProductsPage({ searchQuery = '', onNavigate }: ProductsPageProps
                       </tr>
                     </thead>
                     <tbody>
-                      {products.map((p) => (
+                      {visibleProducts.map((p) => (
                         <tr key={p.id}>
                           <td>
                             <button
@@ -882,7 +1013,7 @@ export function ProductsPage({ searchQuery = '', onNavigate }: ProductsPageProps
                 </div>
 
                 <div className="territory-mobile-list" style={{ marginTop: 16 }}>
-                  {products.map((p) => (
+                  {visibleProducts.map((p) => (
                     <article key={p.id} className="garden-mobile-card">
                       <div className="garden-mobile-head">
                         <div>

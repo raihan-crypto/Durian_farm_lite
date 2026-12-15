@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { apiClient, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { AdminLayout } from '../components/AdminLayout';
@@ -13,7 +13,17 @@ import type { BlockItem, PaginationMeta, VillageItem } from '../types/api';
 import { formatDecimalId, formatNumberId } from '../utils/format';
 
 interface BlocksPageProps {
+  searchQuery?: string;
   onNavigate: (path: string) => void;
+}
+
+function parsePositivePage(raw: string | null): number {
+  const parsed = Number.parseInt(raw ?? '1', 10);
+  return Number.isFinite(parsed) && parsed > 1 ? parsed : 1;
+}
+
+function parseApprovalStatus(raw: string | null): string {
+  return raw === 'approved' || raw === 'pending_addition' || raw === 'pending_deletion' ? raw : '';
 }
 
 function renderApprovalBadge(status: string) {
@@ -51,10 +61,12 @@ function renderApprovalBadge(status: string) {
   );
 }
 
-export function BlocksPage({ onNavigate }: BlocksPageProps) {
+export function BlocksPage({ searchQuery = '', onNavigate }: BlocksPageProps) {
   const { roles, permissions } = useAuth();
   const canManage = roles.includes('super_admin') || permissions.includes('territory.manage');
   const canRequest = false;
+
+  const initialParams = useMemo(() => new URLSearchParams(searchQuery), []);
 
   const [items, setItems] = useState<BlockItem[]>([]);
   const [villages, setVillages] = useState<VillageItem[]>([]);
@@ -65,11 +77,22 @@ export function BlocksPage({ onNavigate }: BlocksPageProps) {
     per_page: 15,
     total: 0,
   });
-  const [search, setSearch] = useState('');
-  const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [territoryFilter, setTerritoryFilter] = useState<TerritoryFilterValue>(EMPTY_TERRITORY_FILTER);
-  const [filterApprovalStatus, setFilterApprovalStatus] = useState('');
-  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState(() => initialParams.get('q') ?? '');
+  const [debouncedSearch, setDebouncedSearch] = useState(() =>
+    (initialParams.get('q') ?? '').trim(),
+  );
+  const [territoryFilter, setTerritoryFilter] = useState<TerritoryFilterValue>(() => ({
+    ...EMPTY_TERRITORY_FILTER,
+    provinceName: initialParams.get('prov') ?? '',
+    regencyName: initialParams.get('reg') ?? '',
+    districtName: initialParams.get('dist') ?? '',
+    villageId: initialParams.get('vid') ?? '',
+    villageName: initialParams.get('vname') ?? '',
+  }));
+  const [filterApprovalStatus, setFilterApprovalStatus] = useState(() =>
+    parseApprovalStatus(initialParams.get('status')),
+  );
+  const [page, setPage] = useState(() => parsePositivePage(initialParams.get('page')));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isForbidden, setIsForbidden] = useState(false);
@@ -85,21 +108,100 @@ export function BlocksPage({ onNavigate }: BlocksPageProps) {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
+  // Sensitive action confirmation modals (Approve/Reject & Delete)
+  const [confirmingApproval, setConfirmingApproval] = useState<{
+    item: BlockItem;
+    action: 'approve' | 'reject';
+  } | null>(null);
+  const [processingApproval, setProcessingApproval] = useState(false);
   const [deletingItem, setDeletingItem] = useState<BlockItem | null>(null);
   const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
+    const params = new URLSearchParams(searchQuery);
+    const nextSearch = params.get('q') ?? '';
+    setSearch(nextSearch);
+    setDebouncedSearch(nextSearch.trim());
+    setTerritoryFilter({
+      ...EMPTY_TERRITORY_FILTER,
+      provinceName: params.get('prov') ?? '',
+      regencyName: params.get('reg') ?? '',
+      districtName: params.get('dist') ?? '',
+      villageId: params.get('vid') ?? '',
+      villageName: params.get('vname') ?? '',
+    });
+    setFilterApprovalStatus(parseApprovalStatus(params.get('status')));
+    setPage(parsePositivePage(params.get('page')));
+  }, [searchQuery]);
+
+  useEffect(() => {
     const timer = setTimeout(() => {
-      setDebouncedSearch(search.trim());
-      setPage(1);
+      const next = search.trim();
+      setDebouncedSearch((prev) => {
+        if (prev !== next) {
+          setPage(1);
+        }
+        return next;
+      });
     }, 250);
     return () => clearTimeout(timer);
   }, [search]);
 
+  const buildListQuery = useCallback(
+    (searchText: string) => {
+      const params = new URLSearchParams();
+      if (searchText) params.set('q', searchText);
+      if (territoryFilter.provinceName) params.set('prov', territoryFilter.provinceName);
+      if (territoryFilter.regencyName) params.set('reg', territoryFilter.regencyName);
+      if (territoryFilter.districtName) params.set('dist', territoryFilter.districtName);
+      if (territoryFilter.villageId) params.set('vid', territoryFilter.villageId);
+      if (territoryFilter.villageName) params.set('vname', territoryFilter.villageName);
+      if (filterApprovalStatus) params.set('status', filterApprovalStatus);
+      if (page > 1) params.set('page', String(page));
+      return params.toString();
+    },
+    [
+      territoryFilter.provinceName,
+      territoryFilter.regencyName,
+      territoryFilter.districtName,
+      territoryFilter.villageId,
+      territoryFilter.villageName,
+      filterApprovalStatus,
+      page,
+    ],
+  );
+
+  const listStateQuery = useMemo(
+    () => buildListQuery(debouncedSearch),
+    [buildListQuery, debouncedSearch],
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || window.location.pathname !== ROUTES.blocks) {
+      return;
+    }
+    const desiredSearch = listStateQuery ? `?${listStateQuery}` : '';
+    if (window.location.search !== desiredSearch) {
+      window.history.replaceState(null, '', `${ROUTES.blocks}${desiredSearch}`);
+    }
+  }, [listStateQuery]);
+
+  function openBlockDetail(targetBlockId: string) {
+    const currentQuery = buildListQuery(search.trim());
+    if (typeof window !== 'undefined' && window.location.pathname === ROUTES.blocks) {
+      const desiredSearch = currentQuery ? `?${currentQuery}` : '';
+      if (window.location.search !== desiredSearch) {
+        window.history.replaceState(null, '', `${ROUTES.blocks}${desiredSearch}`);
+      }
+    }
+    const base = ROUTES.blockDetail(targetBlockId);
+    onNavigate(currentQuery ? `${base}?return=${encodeURIComponent(currentQuery)}` : base);
+  }
+
   const loadVillageOptions = useCallback(async (signal?: AbortSignal) => {
     setVillagesError(null);
     try {
-      const res = await apiClient.villages({ per_page: 50 }, signal);
+      const res = await apiClient.villages({ per_page: 100 }, signal);
       if (!signal?.aborted) {
         setVillages(res?.items ?? []);
       }
@@ -241,7 +343,10 @@ export function BlocksPage({ onNavigate }: BlocksPageProps) {
     }
   }
 
-  async function handleApproval(item: BlockItem, action: 'approve' | 'reject') {
+  async function handleConfirmApproval() {
+    if (!confirmingApproval) return;
+    const { item, action } = confirmingApproval;
+    setProcessingApproval(true);
     setError(null);
     try {
       if (action === 'approve') {
@@ -251,9 +356,13 @@ export function BlocksPage({ onNavigate }: BlocksPageProps) {
         await apiClient.rejectBlock(item.id);
         setFeedback(`Pengajuan blok "${item.name}" telah ditolak.`);
       }
+      setConfirmingApproval(null);
       void loadBlocks();
     } catch (err) {
+      setConfirmingApproval(null);
       setError(err instanceof ApiError ? err.message : 'Gagal memproses persetujuan blok.');
+    } finally {
+      setProcessingApproval(false);
     }
   }
 
@@ -266,7 +375,7 @@ export function BlocksPage({ onNavigate }: BlocksPageProps) {
       setFeedback(
         canRequest
           ? `Permohonan penghapusan blok "${deletingItem.name}" berhasil diajukan.`
-          : 'Data dipindahkan ke Data Terhapus.',
+          : `Blok "${deletingItem.name}" dipindahkan ke Data Terhapus.`,
       );
       setDeletingItem(null);
       void loadBlocks();
@@ -334,7 +443,7 @@ export function BlocksPage({ onNavigate }: BlocksPageProps) {
           <div>
             <h1 className="page-title">Daftar Blok Perkebunan</h1>
             <p className="text-body text-secondary">
-              Total {formatNumberId(pagination.total)} blok pada cakupan wilayah Anda.
+              Total {formatNumberId(pagination.total)} blok operasional pada cakupan wilayah Anda.
             </p>
           </div>
           {(canManage || canRequest) && (
@@ -415,21 +524,21 @@ export function BlocksPage({ onNavigate }: BlocksPageProps) {
             {hasSearchOrFilter ? (
               <>
                 <strong>Tidak ada blok yang cocok</strong>
-                <p>Ubah filter desa atau kata kunci pencarian untuk melihat blok lainnya.</p>
+                <p>Ubah filter desa, status, atau kata kunci pencarian untuk melihat blok lainnya.</p>
                 <div style={{ marginTop: 12 }}>
                   <button
                     type="button"
                     className="btn btn-secondary"
                     onClick={resetAllFilters}
                   >
-                    Reset pencarian &amp; filter
+                    Reset semua
                   </button>
                 </div>
               </>
             ) : (
               <>
-                <strong>Belum ada data untuk ditampilkan.</strong>
-                <p>Tambahkan blok baru untuk mulai mengelompokkan kebun pada desa.</p>
+                <strong>Belum ada data blok operasional untuk ditampilkan.</strong>
+                <p>Blok operasional muncul setelah memiliki kebun aktif atau pengajuan baru.</p>
               </>
             )}
           </div>
@@ -445,12 +554,12 @@ export function BlocksPage({ onNavigate }: BlocksPageProps) {
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>Nama Blok</th>
-                    <th>Desa Induk</th>
-                    <th>Luas (Ha)</th>
-                    <th>Kebun &amp; Pohon</th>
-                    <th>Status</th>
-                    <th>Aksi</th>
+                    <th scope="col">Nama Blok</th>
+                    <th scope="col">Desa Induk</th>
+                    <th scope="col">Luas (Ha)</th>
+                    <th scope="col">Kebun &amp; Pohon</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Aksi</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -464,7 +573,7 @@ export function BlocksPage({ onNavigate }: BlocksPageProps) {
                           <button
                             type="button"
                             className="table-primary-link"
-                            onClick={() => onNavigate(ROUTES.blockDetail(item.id))}
+                            onClick={() => openBlockDetail(item.id)}
                           >
                             {item.name}
                           </button>
@@ -500,7 +609,8 @@ export function BlocksPage({ onNavigate }: BlocksPageProps) {
                             <button
                               type="button"
                               className="btn btn-secondary btn-compact"
-                              onClick={() => onNavigate(ROUTES.blockDetail(item.id))}
+                              aria-label={`Lihat detail Blok ${item.name}`}
+                              onClick={() => openBlockDetail(item.id)}
                             >
                               Lihat detail
                             </button>
@@ -510,14 +620,20 @@ export function BlocksPage({ onNavigate }: BlocksPageProps) {
                                   <button
                                     type="button"
                                     className="btn btn-primary btn-compact"
-                                    onClick={() => void handleApproval(item, 'approve')}
+                                    aria-label={`Setujui Blok ${item.name}`}
+                                    onClick={() =>
+                                      setConfirmingApproval({ item, action: 'approve' })
+                                    }
                                   >
                                     Setujui
                                   </button>
                                   <button
                                     type="button"
                                     className="btn btn-danger-outline btn-compact"
-                                    onClick={() => void handleApproval(item, 'reject')}
+                                    aria-label={`Tolak Blok ${item.name}`}
+                                    onClick={() =>
+                                      setConfirmingApproval({ item, action: 'reject' })
+                                    }
                                   >
                                     Tolak
                                   </button>
@@ -582,7 +698,7 @@ export function BlocksPage({ onNavigate }: BlocksPageProps) {
                       <button
                         type="button"
                         className="btn btn-primary"
-                        onClick={() => onNavigate(ROUTES.blockDetail(item.id))}
+                        onClick={() => openBlockDetail(item.id)}
                       >
                         Lihat detail
                       </button>
@@ -591,14 +707,14 @@ export function BlocksPage({ onNavigate }: BlocksPageProps) {
                           <button
                             type="button"
                             className="btn btn-secondary"
-                            onClick={() => void handleApproval(item, 'approve')}
+                            onClick={() => setConfirmingApproval({ item, action: 'approve' })}
                           >
                             Setujui
                           </button>
                           <button
                             type="button"
                             className="btn btn-danger-outline"
-                            onClick={() => void handleApproval(item, 'reject')}
+                            onClick={() => setConfirmingApproval({ item, action: 'reject' })}
                           >
                             Tolak
                           </button>
@@ -692,83 +808,91 @@ export function BlocksPage({ onNavigate }: BlocksPageProps) {
           </div>
         )}
         <form onSubmit={handleSave} className="auth-form" noValidate>
-          <div className="field">
-            <div className="field-label-row">
-              <label htmlFor="bf-village" className="field-label">
-                Desa
-              </label>
-              <span className="field-required">Wajib</span>
-            </div>
-            <select
-              id="bf-village"
-              className="field-input"
-              value={villageId}
-              disabled={saving || Boolean(villagesError)}
-              onChange={(e) => setVillageId(e.target.value)}
-            >
-              <option value="">-- Pilih desa --</option>
-              {villages.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.name}
-                  {v.district ? ` — Kec. ${v.district}` : ''}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="form-grid-2">
+          <fieldset className="form-section-fieldset">
+            <legend className="form-section-legend">1. Wilayah Induk</legend>
             <div className="field">
               <div className="field-label-row">
-                <label htmlFor="bf-name" className="field-label">
-                  Nama Blok
+                <label htmlFor="bf-village" className="field-label">
+                  Desa
                 </label>
                 <span className="field-required">Wajib</span>
               </div>
-              <input
-                id="bf-name"
-                type="text"
+              <select
+                id="bf-village"
                 className="field-input"
-                value={name}
-                disabled={!villageId || saving}
-                onChange={(e) => setName(e.target.value)}
-                placeholder={!villageId ? 'Pilih desa terlebih dahulu' : 'Contoh: Blok Utara'}
-              />
+                value={villageId}
+                disabled={saving || Boolean(villagesError)}
+                onChange={(e) => setVillageId(e.target.value)}
+              >
+                <option value="">-- Pilih desa --</option>
+                {villages.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.name}
+                    {v.district ? ` — Kec. ${v.district}` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </fieldset>
+
+          <fieldset className="form-section-fieldset">
+            <legend className="form-section-legend">2. Identitas &amp; Ukuran Blok</legend>
+            <div className="form-grid-2">
+              <div className="field">
+                <div className="field-label-row">
+                  <label htmlFor="bf-name" className="field-label">
+                    Nama Blok
+                  </label>
+                  <span className="field-required">Wajib</span>
+                </div>
+                <input
+                  id="bf-name"
+                  type="text"
+                  className="field-input"
+                  value={name}
+                  disabled={!villageId || saving}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder={!villageId ? 'Pilih desa terlebih dahulu' : 'Contoh: Blok Utara'}
+                />
+              </div>
+              <div className="field">
+                <div className="field-label-row">
+                  <label htmlFor="bf-area" className="field-label">
+                    Luas (Ha)
+                  </label>
+                  <span className="field-required">Opsional</span>
+                </div>
+                <input
+                  id="bf-area"
+                  type="number"
+                  inputMode="decimal"
+                  step="0.01"
+                  min="0"
+                  className="field-input"
+                  value={areaHectares}
+                  disabled={!villageId || saving}
+                  onChange={(e) => setAreaHectares(e.target.value)}
+                />
+              </div>
             </div>
             <div className="field">
               <div className="field-label-row">
-                <label htmlFor="bf-area" className="field-label">
-                  Luas (Ha)
+                <label htmlFor="bf-desc" className="field-label">
+                  Keterangan Tambahan
                 </label>
                 <span className="field-required">Opsional</span>
               </div>
               <input
-                id="bf-area"
-                type="number"
-                inputMode="decimal"
-                step="0.01"
-                min="0"
+                id="bf-desc"
+                type="text"
                 className="field-input"
-                value={areaHectares}
+                value={description}
                 disabled={!villageId || saving}
-                onChange={(e) => setAreaHectares(e.target.value)}
+                onChange={(e) => setDescription(e.target.value)}
               />
             </div>
-          </div>
-          <div className="field">
-            <div className="field-label-row">
-              <label htmlFor="bf-desc" className="field-label">
-                Keterangan
-              </label>
-              <span className="field-required">Opsional</span>
-            </div>
-            <input
-              id="bf-desc"
-              type="text"
-              className="field-input"
-              value={description}
-              disabled={!villageId || saving}
-              onChange={(e) => setDescription(e.target.value)}
-            />
-          </div>
+          </fieldset>
+
           <div className="modal-actions">
             <button
               type="button"
@@ -783,6 +907,74 @@ export function BlocksPage({ onNavigate }: BlocksPageProps) {
             </button>
           </div>
         </form>
+      </ModalDialog>
+
+      <ModalDialog
+        open={Boolean(confirmingApproval)}
+        titleId="block-approval-confirm-title"
+        onClose={() => setConfirmingApproval(null)}
+        busy={processingApproval}
+      >
+        <h2 id="block-approval-confirm-title">
+          {confirmingApproval?.action === 'approve'
+            ? 'Setujui Pengajuan Blok?'
+            : 'Tolak Pengajuan Blok?'}
+        </h2>
+        <p className="text-body text-secondary">
+          {confirmingApproval?.action === 'approve' ? (
+            confirmingApproval.item.approval_status === 'pending_deletion' ? (
+              <>
+                Menyetujui pengajuan hapus untuk blok{' '}
+                <strong>{confirmingApproval.item.name}</strong>
+                {confirmingApproval.item.village?.name
+                  ? ` (Desa ${confirmingApproval.item.village.name})`
+                  : ''}{' '}
+                akan memindahkan blok ke Pusat Data Terhapus sesuai aturan ketergantungan kebun.
+              </>
+            ) : (
+              <>
+                Blok <strong>{confirmingApproval?.item.name}</strong>
+                {confirmingApproval?.item.village?.name
+                  ? ` pada Desa ${confirmingApproval.item.village.name}`
+                  : ''}{' '}
+                akan diaktifkan sehingga dapat digunakan untuk pendaftaran kebun.
+              </>
+            )
+          ) : (
+            <>
+              Pengajuan pada blok <strong>{confirmingApproval?.item.name}</strong>
+              {confirmingApproval?.item.village?.name
+                ? ` (Desa ${confirmingApproval.item.village.name})`
+                : ''}{' '}
+              akan ditolak dan status pengajuannya dibatalkan.
+            </>
+          )}
+        </p>
+        <div className="modal-actions">
+          <button
+            type="button"
+            className="btn btn-secondary"
+            autoFocus
+            disabled={processingApproval}
+            onClick={() => setConfirmingApproval(null)}
+          >
+            Batal
+          </button>
+          <button
+            type="button"
+            className={
+              confirmingApproval?.action === 'approve' ? 'btn btn-primary' : 'btn btn-danger'
+            }
+            disabled={processingApproval}
+            onClick={() => void handleConfirmApproval()}
+          >
+            {processingApproval
+              ? 'Memproses…'
+              : confirmingApproval?.action === 'approve'
+                ? 'Setujui'
+                : 'Tolak Pengajuan'}
+          </button>
+        </div>
       </ModalDialog>
 
       <ModalDialog
@@ -802,8 +994,10 @@ export function BlocksPage({ onNavigate }: BlocksPageProps) {
             </>
           ) : (
             <>
-              Blok <strong>{deletingItem?.name}</strong> akan dipindahkan ke Data Terhapus. Data
-              dapat dipulihkan oleh Super Admin sesuai kebijakan sistem.
+              Blok <strong>{deletingItem?.name}</strong>
+              {deletingItem?.village?.name ? ` (Desa ${deletingItem.village.name})` : ''} akan
+              dipindahkan ke Pusat Data Terhapus. Blok yang masih memiliki kebun aktif tidak dapat
+              dihapus.
             </>
           )}
         </p>

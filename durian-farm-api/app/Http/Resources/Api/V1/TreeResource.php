@@ -21,6 +21,8 @@ class TreeResource extends JsonResource
             'variety_id' => $this->variety_id,
             'tree_code' => $this->tree_code,
             'tree_identity_number' => $this->tree_identity_number,
+            'garden_tree_sequence' => $this->garden_tree_sequence,
+            'print_label_code' => $this->printLabelCode(),
             'tree_name' => $this->tree_name,
             'photo_path' => $this->photo_path,
             'photo_url' => $this->photo_path

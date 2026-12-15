@@ -1,15 +1,20 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiClient, ApiError } from '../api/client';
 import { ROUTES } from '../router';
 import type { QrPublicFieldsMeta, TreeItem, TreeQrCodeItem } from '../types/api';
 import { formatDateId } from '../utils/format';
+import {
+  LABEL_SIZE_PRESETS,
+  openQrLabelPrintWindow,
+  type LabelSizePreset,
+} from '../utils/qrPrintSheet';
 import { ModalDialog } from './ModalDialog';
 
 interface QrCodeModalProps {
   open: boolean;
   tree: Pick<
     TreeItem,
-    'id' | 'tree_code' | 'tree_identity_number' | 'tree_name' | 'garden' | 'variety'
+    'id' | 'tree_code' | 'tree_identity_number' | 'print_label_code' | 'tree_name' | 'garden' | 'variety'
   >;
   initialQrCode?: TreeQrCodeItem | null;
   canManage: boolean;
@@ -38,15 +43,6 @@ function sanitizeFileSegment(value: string): string {
   return value.replace(/[^A-Za-z0-9_-]/g, '_');
 }
 
-function escapeHtml(raw: string): string {
-  return raw
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
 function svgToDataUri(svgMarkup: string): string {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgMarkup)}`;
 }
@@ -71,6 +67,7 @@ export function QrCodeModal({
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [confirmRegen, setConfirmRegen] = useState(false);
+  const [labelSize, setLabelSize] = useState<LabelSizePreset>('medium');
 
   // Progressive disclosure for whitelist configuration
   const [showFieldConfig, setShowFieldConfig] = useState(false);
@@ -79,11 +76,21 @@ export function QrCodeModal({
   const [selectedFields, setSelectedFields] = useState<string[]>(initialQrCode?.public_fields ?? []);
 
   const activeToken = qrCode?.public_token || qrCode?.token || '';
+  const initialQrRef = useRef(initialQrCode);
+  initialQrRef.current = initialQrCode;
+  const onUpdatedRef = useRef(onUpdated);
+  onUpdatedRef.current = onUpdated;
 
   const svgDataUri = useMemo(
     () => (svgMarkup ? svgToDataUri(svgMarkup) : ''),
     [svgMarkup],
   );
+
+  const printLabelCode = useMemo(() => {
+    const raw = qrCode?.print_label_code ?? tree.print_label_code ?? '';
+    const trimmed = typeof raw === 'string' ? raw.trim() : '';
+    return trimmed || null;
+  }, [qrCode?.print_label_code, tree.print_label_code]);
 
   const loadQrPreview = useCallback(
     async (signal?: AbortSignal) => {
@@ -118,8 +125,8 @@ export function QrCodeModal({
         setQrCode(meta);
         setSelectedFields(meta.public_fields ?? []);
         setSvgMarkup(resolvedSvg);
-        if (!initialQrCode) {
-          onUpdated?.(meta);
+        if (!initialQrRef.current) {
+          onUpdatedRef.current?.(meta);
         }
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return;
@@ -130,23 +137,25 @@ export function QrCodeModal({
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [tree.id, initialQrCode, onUpdated],
+    [tree.id],
   );
 
   useEffect(() => {
     if (!open) return;
+    const seedQr = initialQrRef.current;
     setFeedback(null);
     setConfirmRegen(false);
     setShowFieldConfig(false);
-    setQrCode(initialQrCode);
-    const cachedTok = initialQrCode?.public_token || initialQrCode?.token || '';
-    setSvgMarkup(initialQrCode?.svg || (cachedTok ? qrSvgPreviewCache.get(cachedTok) ?? '' : ''));
+    setQrCode(seedQr);
+    setSelectedFields(seedQr?.public_fields ?? []);
+    const cachedTok = seedQr?.public_token || seedQr?.token || '';
+    setSvgMarkup(seedQr?.svg || (cachedTok ? qrSvgPreviewCache.get(cachedTok) ?? '' : ''));
     const controller = new AbortController();
     void loadQrPreview(controller.signal);
     return () => {
       controller.abort();
     };
-  }, [open, tree.id, loadQrPreview, initialQrCode]);
+  }, [open, tree.id, loadQrPreview]);
 
   useEffect(() => {
     if (!open || !showFieldConfig || fieldsMeta) return;
@@ -178,6 +187,9 @@ export function QrCodeModal({
     qrCode?.public_url ||
     '';
 
+  const treeDisplayLabel =
+    tree.tree_name || printLabelCode || tree.tree_identity_number || tree.tree_code || 'Pohon Durian';
+
   async function handleDownload(format: 'svg' | 'png') {
     setBusyAction(`download-${format}`);
     setError(null);
@@ -194,7 +206,9 @@ export function QrCodeModal({
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = url;
-      anchor.download = `qr-${sanitizeFileSegment(tree.tree_identity_number || tree.tree_code)}.${format}`;
+      anchor.download = `qr-${sanitizeFileSegment(
+        printLabelCode || tree.tree_identity_number || tree.tree_code || tree.id,
+      )}.${format}`;
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
@@ -218,46 +232,21 @@ export function QrCodeModal({
   }
 
   function handlePrintLabel() {
-    if (!svgMarkup) return;
-    const win = window.open('', '_blank', 'width=560,height=680');
-    if (!win) {
-      setError('Jendela cetak diblokir peramban. Izinkan pop-up untuk mencetak label QR.');
-      return;
+    setError(null);
+    const outcome = openQrLabelPrintWindow(
+      [
+        {
+          tree_id: tree.id,
+          is_active: qrCode?.is_active !== false,
+          print_label_code: printLabelCode,
+          svg: svgMarkup,
+        },
+      ],
+      { size: labelSize },
+    );
+    if (outcome.error) {
+      setError(outcome.error);
     }
-    const titleText = escapeHtml(tree.tree_name || tree.tree_code);
-    const codeText = escapeHtml(tree.tree_identity_number || tree.tree_code);
-    const gardenText = escapeHtml(tree.garden?.name || 'Durian Farm');
-    const varietyText = escapeHtml(tree.variety?.name || '');
-
-    win.document.write(`<!doctype html>
-<html lang="id">
-<head>
-  <meta charset="utf-8" />
-  <title>Label QR — ${titleText}</title>
-  <style>
-    body { font-family: system-ui, -apple-system, sans-serif; margin: 0; padding: 24px; color: #111; background: #fff; display: grid; place-items: center; }
-    .qr-sheet { border: 2px solid #1f241f; border-radius: 12px; padding: 24px; width: 320px; text-align: center; }
-    .qr-brand { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #2b593f; margin: 0 0 8px; }
-    .qr-box { background: #fff; padding: 14px; display: inline-block; }
-    .qr-box svg { width: 220px; height: 220px; display: block; }
-    .qr-title { font-size: 18px; font-weight: 700; margin: 10px 0 4px; }
-    .qr-meta { font-size: 13px; color: #333; margin: 2px 0; }
-    .qr-code { font-family: ui-monospace, monospace; font-size: 12px; margin-top: 6px; padding: 4px 8px; background: #f3f5f1; border-radius: 6px; display: inline-block; }
-    @media print { body { padding: 0; } }
-  </style>
-</head>
-<body>
-  <div class="qr-sheet">
-    <p class="qr-brand">${gardenText}</p>
-    <div class="qr-box">${svgMarkup}</div>
-    <h1 class="qr-title">${titleText}</h1>
-    ${varietyText ? `<p class="qr-meta">Varietas: ${varietyText}</p>` : ''}
-    <div class="qr-code">${codeText}</div>
-  </div>
-  <script>window.onload = function() { window.print(); };</script>
-</body>
-</html>`);
-    win.document.close();
   }
 
   async function handleToggleActive() {
@@ -355,11 +344,20 @@ export function QrCodeModal({
             )}
           </div>
           <h2 id="qr-modal-title" style={{ marginTop: 8 }}>
-            QR Code — {tree.tree_name || tree.tree_code}
+            QR Code — {treeDisplayLabel}
           </h2>
           <p className="text-sm text-secondary">
-            {tree.garden?.name ?? 'Kebun'} • Kode Pohon:{' '}
-            <strong className="inline-code">{tree.tree_identity_number || tree.tree_code}</strong>
+            {tree.garden?.name ?? 'Kebun'}
+            {printLabelCode ? (
+              <>
+                {' '}
+                • Label Fisik: <strong className="inline-code">{printLabelCode}</strong>
+              </>
+            ) : null}{' '}
+            • Kode Pohon:{' '}
+            <strong className="inline-code">
+              {tree.tree_identity_number || tree.tree_code || 'Belum tersedia'}
+            </strong>
           </p>
         </div>
         <button
@@ -394,26 +392,60 @@ export function QrCodeModal({
       )}
 
       <div className="qr-preview-frame">
+        <span className="text-sm text-secondary" style={{ fontWeight: 600 }}>
+          Pratinjau Label Fisik
+        </span>
         {loading && !svgDataUri ? (
           <p className="text-body text-secondary" role="status">
             Menyiapkan kode QR resolusi tajam…
           </p>
         ) : svgDataUri ? (
-          <img
-            src={svgDataUri}
-            alt={`Kode QR untuk pohon ${tree.tree_name || tree.tree_code}`}
-            className="qr-preview-img"
-            width={216}
-            height={216}
-          />
+          <div className="qr-physical-label-preview" aria-label="Pratinjau isi label fisik pohon">
+            <img
+              src={svgDataUri}
+              alt={`Kode QR untuk pohon ${treeDisplayLabel}`}
+              className="qr-preview-img"
+              width={216}
+              height={216}
+            />
+            {printLabelCode ? (
+              <p className="qr-physical-label-code">{printLabelCode}</p>
+            ) : (
+              <p className="text-sm text-secondary" style={{ margin: 0 }}>
+                Kode label singkat belum tersedia
+              </p>
+            )}
+          </div>
         ) : (
           <p className="text-body text-secondary">Pratinjau QR belum tersedia.</p>
         )}
         <p className="text-sm text-secondary" style={{ textAlign: 'center', margin: 0 }}>
-          {isQrActive
-            ? 'Halaman publik hanya menampilkan field whitelist tanpa kontak pemilik atau koordinat GPS presisi.'
-            : 'QR sedang dinonaktifkan — pemindaian publik menampilkan status tidak tersedia.'}
+          {!isQrActive
+            ? 'QR sedang dinonaktifkan — pemindaian publik menampilkan status tidak tersedia.'
+            : printLabelCode
+              ? 'Label fisik hanya mencetak QR dan kode singkat pohon (tanpa varietas, umur, atau metadata lain).'
+              : 'Kode label singkat belum tersedia untuk pohon ini, sehingga cetak label fisik dinonaktifkan.'}
         </p>
+        <div
+          className="field"
+          style={{ width: '100%', maxWidth: 260, marginTop: 2 }}
+        >
+          <label htmlFor="qr-modal-label-size" className="field-label">
+            Ukuran label cetak
+          </label>
+          <select
+            id="qr-modal-label-size"
+            className="field-input"
+            value={labelSize}
+            onChange={(e) => setLabelSize(e.target.value as LabelSizePreset)}
+          >
+            {Object.values(LABEL_SIZE_PRESETS).map((preset) => (
+              <option key={preset.id} value={preset.id}>
+                {preset.label}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
       <div className="qr-action-grid">
@@ -436,7 +468,7 @@ export function QrCodeModal({
         <button
           type="button"
           className="btn btn-secondary"
-          disabled={!svgMarkup || busyAction !== null}
+          disabled={!svgMarkup || !isQrActive || !printLabelCode || busyAction !== null}
           onClick={handlePrintLabel}
         >
           Cetak Label

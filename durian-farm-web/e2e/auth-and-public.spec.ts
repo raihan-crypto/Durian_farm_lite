@@ -207,7 +207,7 @@ test.describe('A. Halaman Publik, Autentikasi, Sesi & Proteksi Akses (PUB & WEB-
 
     // Valid Super Admin login shows admin navigation, logout blocks /admin/roles
     await loginViaUi(page, fx.users.admin.email, fx.password);
-    await expect(page.getByRole('button', { name: /Administrasi & Sistem/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Administrasi$/i })).toBeVisible();
     await logoutViaUi(page);
 
     await page.goBack();

@@ -22,6 +22,10 @@ class TreeQrCodeResource extends JsonResource
         return [
             'id' => $this->id,
             'tree_id' => $this->tree_id,
+            'print_label_code' => $this->when(
+                $this->relationLoaded('tree') && $this->tree !== null,
+                fn () => $this->tree->printLabelCode(),
+            ),
             'public_token' => $this->public_token,
             'public_url' => $this->qr_code,
             'is_active' => (bool) $this->is_active,

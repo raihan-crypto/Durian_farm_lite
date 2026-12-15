@@ -63,7 +63,7 @@
   --control-font: 0.875rem;
 
   font-family: var(--font-sans);
-  font-size: 16px;
+  font-size: 100%;
   line-height: 1.5;
   background-color: var(--bg);
   color: var(--text-primary);
@@ -1866,6 +1866,32 @@ a {
   color: var(--text-primary);
 }
 
+.form-section-fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.form-section-fieldset + .form-section-fieldset {
+  padding-top: 14px;
+  border-top: 1px solid var(--divider);
+}
+
+.form-section-legend {
+  padding: 0;
+  margin-bottom: 10px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+search {
+  margin: 0;
+}
+
 .form-grid-2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2596,6 +2622,36 @@ a {
   display: block;
 }
 
+.qr-physical-label-preview {
+  background: #ffffff;
+  color: #000000;
+  border: 1.5px solid #18201a;
+  border-radius: var(--radius-sm);
+  padding: 14px 16px 12px;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+
+.qr-physical-label-preview .qr-preview-img {
+  width: 196px;
+  height: 196px;
+  padding: 6px;
+  border: none;
+  border-radius: 0;
+}
+
+.qr-physical-label-code {
+  margin: 0;
+  color: #000000;
+  font-family: var(--font-mono);
+  font-size: 1.375rem;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.06em;
+  font-variant-numeric: tabular-nums;
+}
+
 .qr-action-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
@@ -3272,6 +3328,7 @@ dialog.native-dialog::backdrop {
   .tree-status-badge,
   .theme-option.is-active,
   .sidebar-item.is-active,
+  .sidebar-accordion-trigger.has-active-child,
   dialog.native-dialog {
     border: 1px solid CanvasText;
   }

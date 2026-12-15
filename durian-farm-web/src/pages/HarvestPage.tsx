@@ -856,43 +856,54 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
                 Kelola periode musim panen yang direncanakan, aktif, dan selesai untuk setiap kebun.
               </p>
             </div>
-            <div className="page-header-actions">
-              <input
-                type="search"
-                aria-label="Cari musim panen"
-                className="field-input search-input"
-                value={seasonSearch}
-                onChange={(e) => setSeasonSearch(e.target.value)}
-                placeholder="Cari nama musim…"
-              />
+            {canManage && (
               <button
                 type="button"
-                className="btn btn-secondary"
-                aria-expanded={showFilters}
-                onClick={() => setShowFilters((prev) => !prev)}
+                className="btn btn-primary"
+                onClick={() => {
+                  setFormError(null);
+                  setSeasonGardenId(
+                    filterGardenId || (gardens.length === 1 ? gardens[0].id : ''),
+                  );
+                  setShowSeasonModal(true);
+                }}
               >
-                Filter{filterGardenId ? ' (1)' : ''}
+                Buat Musim Panen
               </button>
-              {canManage && (
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={() => {
-                    setFormError(null);
-                    setSeasonGardenId(
-                      filterGardenId || (gardens.length === 1 ? gardens[0].id : ''),
-                    );
-                    setShowSeasonModal(true);
-                  }}
-                >
-                  Buat Musim Panen
-                </button>
-              )}
-            </div>
+            )}
           </div>
 
+          <search
+            className="page-header-actions"
+            style={{ justifyContent: 'flex-start', marginTop: 14 }}
+          >
+            <input
+              type="search"
+              aria-label="Cari musim panen"
+              className="field-input search-input"
+              value={seasonSearch}
+              onChange={(e) => setSeasonSearch(e.target.value)}
+              placeholder="Cari nama musim…"
+            />
+            <button
+              type="button"
+              className="btn btn-secondary"
+              aria-expanded={showFilters}
+              aria-controls="harvest-season-filter-panel"
+              onClick={() => setShowFilters((prev) => !prev)}
+            >
+              Filter{filterGardenId ? ' (1)' : ''}
+            </button>
+          </search>
+
           {showFilters && (
-            <div className="filter-panel" aria-label="Filter musim panen">
+            <div
+              id="harvest-season-filter-panel"
+              className="filter-panel"
+              role="region"
+              aria-label="Filter musim panen"
+              style={{ marginTop: 12 }}
+            >
               <div className="field">
                 <label htmlFor="hsn-garden-filter" className="field-label">
                   Kebun
@@ -911,14 +922,24 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
                   ))}
                 </select>
               </div>
-              <div className="field" style={{ alignSelf: 'end' }}>
+              <div
+                className="field"
+                style={{ alignSelf: 'end', display: 'flex', flexDirection: 'row', gap: 8 }}
+              >
                 <button
                   type="button"
-                  className="btn btn-secondary btn-compact"
+                  className="btn btn-outline btn-compact"
                   disabled={!filterGardenId}
                   onClick={() => setFilterGardenId('')}
                 >
-                  Reset
+                  Reset filter
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-compact"
+                  onClick={() => setShowFilters(false)}
+                >
+                  Tutup
                 </button>
               </div>
             </div>
@@ -1356,6 +1377,35 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
                   setSalesPage(1);
                 }}
               />
+            </div>
+
+            <div
+              className="field"
+              style={{ alignSelf: 'end', display: 'flex', flexDirection: 'row', gap: 8 }}
+            >
+              <button
+                type="button"
+                className="btn btn-outline btn-compact"
+                disabled={!hasAnyActiveFilter}
+                onClick={() => {
+                  setFilterGardenId('');
+                  setFilterSeasonId('');
+                  setSelectedSessionFilterId('');
+                  setFilterSaleStatus('');
+                  setFromDate('');
+                  setToDate('');
+                  setSalesPage(1);
+                }}
+              >
+                Reset filter
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-compact"
+                onClick={() => setShowFilters(false)}
+              >
+                Tutup
+              </button>
             </div>
           </div>
         )}
