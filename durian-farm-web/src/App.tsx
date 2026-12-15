@@ -192,45 +192,71 @@ function renderWorkspacePage(
 }
 
 function AppRouter() {
-  const { user, roles, loading } = useAuth();
+  const {
+    user,
+    roles,
+    loading,
+    returnPath,
+    setReturnPath,
+    recordNavigationActivity,
+  } = useAuth();
   const isSuperAdmin = roles.includes('super_admin');
   const [route, setRoute] = useState<AppRoute>(readCurrentRoute);
   const [searchQuery, setSearchQuery] = useState<string>(readCurrentSearch);
 
-  const navigate = useCallback((path: string, replace = false) => {
-    if (typeof window === 'undefined') {
-      return;
-    }
-    const targetUrl = new URL(path, window.location.origin);
-    const nextPathWithSearch = `${targetUrl.pathname}${targetUrl.search}`;
-    const currentPathWithSearch = `${window.location.pathname}${window.location.search}`;
-
-    if (nextPathWithSearch !== currentPathWithSearch) {
-      if (replace) {
-        window.history.replaceState(null, '', nextPathWithSearch);
-      } else {
-        window.history.pushState(null, '', nextPathWithSearch);
+  const navigate = useCallback(
+    (path: string, replace = false) => {
+      if (typeof window === 'undefined') {
+        return;
       }
-    }
-    setRoute(parseRoute(targetUrl.pathname, targetUrl.search));
-    setSearchQuery(targetUrl.search);
-  }, []);
+      const targetUrl = new URL(path, window.location.origin);
+      const nextPathWithSearch = `${targetUrl.pathname}${targetUrl.search}`;
+      const currentPathWithSearch = `${window.location.pathname}${window.location.search}`;
+
+      if (nextPathWithSearch !== currentPathWithSearch) {
+        if (replace) {
+          window.history.replaceState(null, '', nextPathWithSearch);
+        } else {
+          window.history.pushState(null, '', nextPathWithSearch);
+          if (user) {
+            recordNavigationActivity();
+          }
+        }
+      }
+      setRoute(parseRoute(targetUrl.pathname, targetUrl.search));
+      setSearchQuery(targetUrl.search);
+    },
+    [user, recordNavigationActivity],
+  );
 
   useEffect(() => {
     function handlePopState() {
       setRoute(readCurrentRoute());
       setSearchQuery(readCurrentSearch());
+      if (user) {
+        recordNavigationActivity();
+      }
     }
     window.addEventListener('popstate', handlePopState);
     return () => {
       window.removeEventListener('popstate', handlePopState);
     };
-  }, []);
+  }, [user, recordNavigationActivity]);
 
   const effectiveRoute = resolveEffectiveRoute(route, Boolean(user));
 
   useEffect(() => {
     if (loading) {
+      return;
+    }
+    if (!user && isProtectedWorkspaceRoute(route)) {
+      const targetReturn = `${routeToPath(route)}${searchQuery}`;
+      setReturnPath(targetReturn);
+    }
+    if (user && (route.page === 'login' || route.page === 'register') && returnPath) {
+      const destination = returnPath;
+      setReturnPath(null);
+      navigate(destination, true);
       return;
     }
     if (route.page === 'legacyWorkers' && Boolean(user)) {
@@ -242,7 +268,7 @@ function AppRouter() {
     if (desiredPath !== currentPath) {
       navigate(desiredPath, true);
     }
-  }, [effectiveRoute, route, loading, user, navigate]);
+  }, [effectiveRoute, route, searchQuery, loading, user, returnPath, setReturnPath, navigate]);
 
   if (loading && route.page !== 'landing') {
     return (

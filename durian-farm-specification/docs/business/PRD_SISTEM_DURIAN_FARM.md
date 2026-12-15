@@ -55,6 +55,7 @@ Hanya dua role tersebut yang dapat dimiliki akun aplikasi. Pemilik kebun adalah 
 
 - Pengguna dapat masuk menggunakan identitas akun dan kata sandi; autentikasi mengembalikan sesi/token dan konteks peran/izin yang diperlukan klien.
 - Pengguna dapat keluar dan sesi aktif dicabut.
+- Untuk panel web `super_admin` dan `petani`, sesi aktif berakhir setelah 15 menit tanpa aktivitas. Jika masih di hari login yang sama, aplikasi dapat memulihkan sesi tanpa username/password melalui status autentikasi harian yang aman. Status harian berakhir pukul 23.59.59 `Asia/Jakarta`; setelah itu pengguna wajib memasukkan kredensial lagi. Logout manual menghapus sesi aktif dan status harian. Detail ada pada [`WEB_LOGIN_SESSION_SPEC.md`](../security/WEB_LOGIN_SESSION_SPEC.md); ini target DRAFT yang belum menggantikan perilaku runtime terverifikasi.
 - Pengguna terautentikasi dapat melihat profil, organisasi, role, dan permission yang berlaku.
 - Jika akun dinonaktifkan atau dihapus, seluruh token API milik akun tersebut segera tidak berlaku. Percobaan akses setelah itu ditolak.
 - Registrasi mandiri hanya membuat akun `petani`. Akun `super_admin` dibuat dan dikelola secara terbatas oleh proses administrasi yang berwenang, tidak melalui registrasi publik.

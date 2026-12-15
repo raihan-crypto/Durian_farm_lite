@@ -32,6 +32,7 @@ class RegisterRequest extends FormRequest
             'password' => ['required', 'string', 'min:8', 'confirmed'],
             'role' => ['nullable', 'string', Rule::in(['petani', 'owner'])],
             'device_name' => ['nullable', 'string', 'max:100'],
+            'client_type' => ['nullable', 'string', 'in:web,mobile,api'],
             'owner_type' => ['nullable', 'string', Rule::in(['individual', 'organization', 'cooperative'])],
             'address' => ['nullable', 'string', 'max:500'],
 

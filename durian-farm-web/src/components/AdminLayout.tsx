@@ -237,7 +237,7 @@ export function WorkspaceShell({
   onNavigate,
   children,
 }: WorkspaceShellProps) {
-  const { user, roles, permissions, logout } = useAuth();
+  const { user, roles, permissions, logout, sessionWarning, extendActiveSession } = useAuth();
   const baseAccordionId = useId();
 
   const [activePage, setActivePage] = useState<AdminNavKey>(initialActivePage);
@@ -1026,6 +1026,50 @@ export function WorkspaceShell({
           </header>
 
           <main id="workspace-main" className="admin-content" tabIndex={-1}>
+            {sessionWarning && (
+              <div
+                className="alert-box alert-box--info session-warning-banner"
+                role="status"
+                aria-live="polite"
+                style={{ marginBottom: 16 }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    gap: 12,
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    width: '100%',
+                  }}
+                >
+                  <span>
+                    {sessionWarning.kind === 'daily'
+                      ? `Batas sesi login harian akan berakhir pada pukul 23.59 WIB (${Math.floor(
+                          sessionWarning.remainingSeconds / 60,
+                        )}:${String(sessionWarning.remainingSeconds % 60).padStart(
+                          2,
+                          '0',
+                        )} tersisa). Simpan pekerjaan Anda; setelah itu Anda perlu masuk kembali dengan email dan kata sandi.`
+                      : `Sesi aktif Anda akan berakhir dalam ${Math.floor(
+                          sessionWarning.remainingSeconds / 60,
+                        )}:${String(sessionWarning.remainingSeconds % 60).padStart(
+                          2,
+                          '0',
+                        )} karena tidak ada aktivitas.`}
+                  </span>
+                  {sessionWarning.kind === 'idle' && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-compact"
+                      onClick={extendActiveSession}
+                    >
+                      Lanjutkan sesi
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
             {children}
           </main>
         </div>
@@ -1038,7 +1082,8 @@ export function WorkspaceShell({
         >
           <h2 id="logout-dialog-title">Keluar dari {env.appName}?</h2>
           <p className="text-body text-secondary">
-            Sesi akses Anda pada perangkat ini akan diakhiri. Anda dapat masuk kembali kapan saja.
+            Sesi aktif dan status login harian pada semua tab browser ini akan diakhiri. Anda perlu
+            memasukkan email dan kata sandi lagi untuk masuk kembali.
           </p>
           <div className="modal-actions">
             <button

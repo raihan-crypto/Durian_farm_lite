@@ -21,6 +21,7 @@ class LoginRequest extends FormRequest
             'email' => ['required', 'string', 'email'],
             'password' => ['required', 'string'],
             'device_name' => ['nullable', 'string', 'max:100'],
+            'client_type' => ['nullable', 'string', 'in:web,mobile,api'],
         ];
     }
 

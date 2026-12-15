@@ -7,7 +7,6 @@ use App\Http\Requests\Api\V1\LoginRequest;
 use App\Http\Requests\Api\V1\RegisterRequest;
 use App\Http\Resources\Api\V1\UserResource;
 use App\Models\Block;
-use App\Models\Farmer;
 use App\Models\Garden;
 use App\Models\GardenOwner;
 use App\Models\Organization;
@@ -15,6 +14,7 @@ use App\Models\Owner;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\Village;
+use App\Services\WebLoginSessionService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -22,10 +22,13 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Laravel\Sanctum\PersonalAccessToken;
 
 class AuthController extends Controller
 {
     use ApiResponse;
+
+    public function __construct(protected WebLoginSessionService $webSessions) {}
 
     /**
      * Public privacy-safe options for web self-registration (villages, approved blocks, allowed roles).
@@ -197,6 +200,22 @@ class AuthController extends Controller
         $user = $result['user']->load(['roles.permissions', 'organization']);
 
         $deviceName = $validated['device_name'] ?? 'durian-farm-web';
+
+        if ($this->webSessions->isWebClientRequest($request, $deviceName)) {
+            $webSession = $this->webSessions->createWebSession($user, $request, $deviceName);
+
+            return $this->successResponse([
+                'token' => $webSession['token'],
+                'token_type' => 'Bearer',
+                'expires_at' => $webSession['expires_at']->toISOString(),
+                'session' => $webSession['session'],
+                'user' => new UserResource($user),
+                'roles' => $user->roles->pluck('name'),
+                'permissions' => $user->roles->flatMap->permissions->pluck('name')->unique()->values(),
+                'onboarding' => $result['onboarding'],
+            ], 'Registrasi berhasil', 201)->withCookie($webSession['cookie']);
+        }
+
         $expirationMinutes = config('sanctum.expiration');
         $expiresAt = is_numeric($expirationMinutes) && (int) $expirationMinutes > 0
             ? now()->addMinutes((int) $expirationMinutes)
@@ -252,7 +271,22 @@ class AuthController extends Controller
             return $this->errorResponse('Akun Anda dinonaktifkan. Silakan hubungi administrator.', 403);
         }
 
-        $deviceName = $request->input('device_name', 'api-client');
+        $deviceName = (string) $request->input('device_name', 'api-client');
+
+        if ($this->webSessions->isWebClientRequest($request, $deviceName)) {
+            $webSession = $this->webSessions->createWebSession($user, $request, $deviceName);
+
+            return $this->successResponse([
+                'token' => $webSession['token'],
+                'token_type' => 'Bearer',
+                'expires_at' => $webSession['expires_at']->toISOString(),
+                'session' => $webSession['session'],
+                'user' => new UserResource($user),
+                'roles' => $user->roles->pluck('name'),
+                'permissions' => $user->roles->flatMap->permissions->pluck('name')->unique()->values(),
+            ], 'Login berhasil')->withCookie($webSession['cookie']);
+        }
+
         $expirationMinutes = config('sanctum.expiration');
         $expiresAt = is_numeric($expirationMinutes) && (int) $expirationMinutes > 0
             ? now()->addMinutes((int) $expirationMinutes)
@@ -271,14 +305,27 @@ class AuthController extends Controller
     }
 
     /**
-     * Log the user out (revoke current token).
+     * Log the user out (revoke current token and, for web sessions, the daily recovery credential).
      */
     public function logout(Request $request): JsonResponse
     {
         $user = $request->user();
+        $currentToken = $user?->currentAccessToken();
 
-        if ($user && $user->currentAccessToken()) {
-            $user->currentAccessToken()->delete();
+        if ($currentToken instanceof PersonalAccessToken && $this->webSessions->isWebActiveToken($currentToken)) {
+            $forgetCookie = $this->webSessions->revokeManualLogout($request, $user);
+
+            return $this->successResponse(null, 'Logout berhasil')->withCookie($forgetCookie);
+        }
+
+        if ($user && $currentToken) {
+            $currentToken->delete();
+        }
+
+        if ($request->cookie($this->webSessions->cookieName()) !== null) {
+            $forgetCookie = $this->webSessions->revokeManualLogout($request, $user);
+
+            return $this->successResponse(null, 'Logout berhasil')->withCookie($forgetCookie);
         }
 
         return $this->successResponse(null, 'Logout berhasil');
@@ -290,12 +337,109 @@ class AuthController extends Controller
     public function me(Request $request): JsonResponse
     {
         $user = $request->user()->load(['roles.permissions', 'organization', 'farmerProfile']);
+        $currentToken = $user->currentAccessToken();
+        $sessionMeta = $currentToken instanceof PersonalAccessToken
+            ? $this->webSessions->sessionMetadataForToken($currentToken)
+            : null;
 
-        return $this->successResponse([
+        $payload = [
             'user' => new UserResource($user),
             'roles' => $user->roles->pluck('name'),
             'permissions' => $user->roles->flatMap->permissions->pluck('name')->unique()->values(),
             'is_farmer' => $user->farmerProfile !== null,
-        ], 'Profil pengguna berhasil diambil');
+        ];
+
+        if ($sessionMeta !== null) {
+            $payload['session'] = $sessionMeta;
+        }
+
+        return $this->successResponse($payload, 'Profil pengguna berhasil diambil');
+    }
+
+    /**
+     * Recover an active web session without credentials when the server-verified
+     * HttpOnly daily authentication cookie is still valid (before 23:59:59 Asia/Jakarta).
+     */
+    public function recoverWebSession(Request $request): JsonResponse
+    {
+        $result = $this->webSessions->recoverFromCookie($request);
+
+        if (! $result['ok']) {
+            $response = response()->json([
+                'success' => false,
+                'error_code' => $result['error_code'] ?? 'daily_recovery_unavailable',
+                'message' => $result['message'],
+            ], $result['status']);
+
+            if (isset($result['cookie'])) {
+                return $response->withCookie($result['cookie']);
+            }
+
+            return $response;
+        }
+
+        /** @var User $user */
+        $user = $result['user'];
+
+        return $this->successResponse([
+            'token' => $result['token'],
+            'token_type' => 'Bearer',
+            'expires_at' => $result['expires_at']->toISOString(),
+            'session' => $result['session'],
+            'user' => new UserResource($user),
+            'roles' => $user->roles->pluck('name'),
+            'permissions' => $user->roles->flatMap->permissions->pluck('name')->unique()->values(),
+            'is_farmer' => $user->farmerProfile !== null,
+        ], $result['message']);
+    }
+
+    /**
+     * Explicitly extend the active web session idle timeout on genuine user interaction
+     * without extending the hard daily boundary.
+     */
+    public function touchWebSession(Request $request): JsonResponse
+    {
+        $currentToken = $request->user()?->currentAccessToken();
+        if (! ($currentToken instanceof PersonalAccessToken) || ! $this->webSessions->isWebActiveToken($currentToken)) {
+            return $this->successResponse(['session' => null], 'Sesi aktif diverifikasi');
+        }
+
+        $sessionMeta = $this->webSessions->slideIdleTimeout($currentToken);
+        if ($sessionMeta === null) {
+            return response()->json([
+                'success' => false,
+                'error_code' => 'session_daily_expired',
+                'message' => 'Batas sesi login harian (23.59 WIB) telah berakhir. Silakan masuk kembali dengan email dan kata sandi.',
+            ], 401)->withCookie($this->webSessions->forgetDailyCookie($request));
+        }
+
+        return $this->successResponse([
+            'session' => $sessionMeta,
+        ], 'Aktivitas sesi berhasil diperbarui');
+    }
+
+    /**
+     * Revoke only the active web session token(s) on idle timeout while preserving the
+     * HttpOnly daily authentication cookie until 23:59:59 Asia/Jakarta.
+     */
+    public function expireActiveWebSession(Request $request): JsonResponse
+    {
+        $currentToken = $request->user()?->currentAccessToken();
+        if ($currentToken instanceof PersonalAccessToken && $this->webSessions->isWebActiveToken($currentToken)) {
+            $this->webSessions->expireActiveSessionFamily($currentToken);
+        }
+
+        return $this->successResponse(null, 'Sesi aktif diakhiri karena tidak ada aktivitas');
+    }
+
+    /**
+     * Revoke the entire web session family (active + daily recovery) even when the active
+     * Bearer token has already idle-expired, clearing the HttpOnly daily cookie.
+     */
+    public function logoutWebSession(Request $request): JsonResponse
+    {
+        $forgetCookie = $this->webSessions->revokeManualLogout($request);
+
+        return $this->successResponse(null, 'Sesi login harian berhasil dicabut')->withCookie($forgetCookie);
     }
 }

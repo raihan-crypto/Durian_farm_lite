@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\WebLoginSessionService;
 use App\Traits\ApiResponse;
 use Closure;
 use Illuminate\Http\Request;
@@ -10,6 +11,8 @@ use Symfony\Component\HttpFoundation\Response;
 class EnsureUserIsActive
 {
     use ApiResponse;
+
+    public function __construct(protected WebLoginSessionService $webSessions) {}
 
     /**
      * Block API access for deactivated accounts on all authenticated routes.
@@ -21,7 +24,13 @@ class EnsureUserIsActive
         $user = $request->user();
 
         if ($user && ! $user->is_active) {
-            return $this->errorResponse('Akun Anda dinonaktifkan', 403);
+            $user->tokens()->delete();
+
+            return response()->json([
+                'success' => false,
+                'error_code' => 'account_inactive',
+                'message' => 'Akun Anda dinonaktifkan',
+            ], 403)->withCookie($this->webSessions->forgetDailyCookie($request));
         }
 
         return $next($request);

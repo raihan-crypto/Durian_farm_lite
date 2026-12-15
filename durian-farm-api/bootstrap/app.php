@@ -2,8 +2,11 @@
 
 use App\Http\Middleware\CheckPermission;
 use App\Http\Middleware\CheckRole;
+use App\Http\Middleware\EnforceWebSessionPolicy;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\IdempotencyMiddleware;
+use App\Services\WebLoginSessionService;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -21,6 +24,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias([
             'active' => EnsureUserIsActive::class,
+            'web.session' => EnforceWebSessionPolicy::class,
             'role' => CheckRole::class,
             'permission' => CheckPermission::class,
             'idempotent' => IdempotencyMiddleware::class,
@@ -30,4 +34,33 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+
+        $exceptions->render(function (AuthenticationException $exception, Request $request) {
+            if (! ($request->is('api/*') || $request->expectsJson())) {
+                return null;
+            }
+
+            /** @var WebLoginSessionService $webSessions */
+            $webSessions = app(WebLoginSessionService::class);
+            $classified = $webSessions->classifyExpiredBearer($request->bearerToken());
+
+            if ($classified !== null) {
+                $response = response()->json([
+                    'success' => false,
+                    'error_code' => $classified['error_code'],
+                    'message' => $classified['message'],
+                ], 401);
+
+                if ($classified['error_code'] === 'session_daily_expired') {
+                    return $response->withCookie($webSessions->forgetDailyCookie($request));
+                }
+
+                return $response;
+            }
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthenticated.',
+            ], 401);
+        });
     })->create();

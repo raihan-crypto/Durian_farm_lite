@@ -56,6 +56,11 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(10)->by($request->ip());
         });
 
+        // 2c. Rate limiter for web daily session recovery & cookie logout
+        RateLimiter::for('auth-web-session', function (Request $request) {
+            return Limit::perMinute(120)->by($request->ip());
+        });
+
         // 3. General API rate limiter for authenticated users / client IP
         RateLimiter::for('api', function (Request $request) {
             return Limit::perMinute(120)->by($request->user()?->id ?: $request->ip());

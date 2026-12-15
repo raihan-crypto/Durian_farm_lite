@@ -5,6 +5,7 @@
 ## Daftar Dokumen
 
 - [`RBAC_AND_SECURITY_MATRIX.md`](./RBAC_AND_SECURITY_MATRIX.md) — Matriks RBAC aktual (5 role aktif + 3 legacy, 27 permissions), `RoleHierarchyService`, `TerritoryScopeService`, kontrol keamanan terverifikasi, dan backlog `SEC-01` s/d `SEC-08`.
+- [`WEB_LOGIN_SESSION_SPEC.md`](./WEB_LOGIN_SESSION_SPEC.md) — Spesifikasi dan implementasi sesi aktif web idle 15 menit serta pemulihan tanpa kredensial melalui cookie `HttpOnly` status login harian sampai pukul 23.59.59 `Asia/Jakarta`; logout manual mencabut status harian di semua tab.
 
 ## Referensi Baseline
 

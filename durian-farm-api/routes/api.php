@@ -43,6 +43,10 @@ Route::prefix('v1')->group(function () {
         ->middleware('throttle:auth-login');
     Route::post('/auth/register', [AuthController::class, 'register'])
         ->middleware('throttle:auth-register');
+    Route::post('/auth/web-session/recover', [AuthController::class, 'recoverWebSession'])
+        ->middleware('throttle:auth-web-session');
+    Route::post('/auth/web-session/logout', [AuthController::class, 'logoutWebSession'])
+        ->middleware('throttle:auth-web-session');
     Route::get('/public/registration-options', [AuthController::class, 'registrationOptions'])
         ->middleware('throttle:public-tree');
 
@@ -55,10 +59,12 @@ Route::prefix('v1')->group(function () {
         ->middleware('throttle:iot-telemetry');
 
     // Protected API endpoints
-    Route::middleware(['auth:sanctum', 'active', 'throttle:api'])->group(function () {
+    Route::middleware(['auth:sanctum', 'active', 'web.session', 'throttle:api'])->group(function () {
         // Authenticated user session
         Route::post('/auth/logout', [AuthController::class, 'logout']);
         Route::get('/auth/me', [AuthController::class, 'me']);
+        Route::post('/auth/web-session/touch', [AuthController::class, 'touchWebSession']);
+        Route::post('/auth/web-session/expire-active', [AuthController::class, 'expireActiveWebSession']);
 
         // Roles & Permissions
         Route::get('/roles', [RbacController::class, 'roles'])->middleware('permission:roles.view');

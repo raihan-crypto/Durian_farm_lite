@@ -1,6 +1,7 @@
 export interface ApiEnvelope<T> {
   success: boolean;
   message: string;
+  error_code?: string;
   data?: T;
   errors?: Record<string, string[]>;
 }
@@ -31,13 +32,24 @@ export interface ApiUser {
   updated_at?: string | null;
 }
 
+export interface WebSessionInfo {
+  mode: 'web_daily';
+  timezone: string;
+  idle_timeout_seconds: number;
+  idle_expires_at: string;
+  daily_expires_at: string;
+  daily_expires_at_local?: string;
+}
+
 export interface LoginPayload {
   token: string;
   token_type: 'Bearer';
   expires_at?: string | null;
+  session?: WebSessionInfo | null;
   user: ApiUser;
   roles: string[];
   permissions: string[];
+  is_farmer?: boolean;
 }
 
 export interface RegisterPayload extends LoginPayload {
@@ -166,6 +178,7 @@ export interface MePayload {
   roles: string[];
   permissions: string[];
   is_farmer: boolean;
+  session?: WebSessionInfo | null;
 }
 
 export interface VillageReferenceVillageOption {

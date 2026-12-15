@@ -46,21 +46,47 @@ import type {
   VillageItem,
   VillageReferenceCatalogPayload,
   WeatherRecordItem,
+  WebSessionInfo,
 } from '../types/api';
+
+export type UnauthorizedReason =
+  | 'session_idle_expired'
+  | 'session_daily_expired'
+  | 'invalid_session_token'
+  | 'account_inactive'
+  | 'unauthenticated';
+
+export interface UnauthorizedEvent {
+  reason: UnauthorizedReason;
+  message?: string;
+}
+
+export interface SessionHeadersUpdate {
+  idleExpiresAt: string | null;
+  dailyExpiresAt: string | null;
+}
 
 export class ApiError extends Error {
   status: number;
   validationErrors?: Record<string, string[]>;
+  errorCode?: string;
 
-  constructor(message: string, status: number, validationErrors?: Record<string, string[]>) {
+  constructor(
+    message: string,
+    status: number,
+    validationErrors?: Record<string, string[]>,
+    errorCode?: string,
+  ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.validationErrors = validationErrors;
+    this.errorCode = errorCode;
   }
 }
 
-export type UnauthorizedListener = () => void;
+export type UnauthorizedListener = (event?: UnauthorizedEvent) => void;
+export type SessionHeadersListener = (headers: SessionHeadersUpdate) => void;
 
 export interface ApiClientOptions {
   baseUrl?: string;
@@ -102,12 +128,17 @@ export interface ListQueryParams {
 
 export interface ApiClient {
   onUnauthorized(listener: UnauthorizedListener): () => void;
+  onSessionHeaders?(listener: SessionHeadersListener): () => void;
   login(email: string, password: string): Promise<LoginPayload>;
   register(payload: RegisterRequestPayload): Promise<RegisterPayload>;
   registrationOptions(signal?: AbortSignal): Promise<RegistrationOptionsPayload>;
-  me(): Promise<MePayload>;
+  me(options?: { background?: boolean; suppressUnauthorized?: boolean }): Promise<MePayload>;
   logout(): Promise<void>;
-  dashboardSummary(options?: { fresh?: boolean; signal?: AbortSignal }): Promise<DashboardSummary>;
+  recoverWebSession?(): Promise<LoginPayload>;
+  touchWebSession?(): Promise<{ session: WebSessionInfo | null }>;
+  expireActiveWebSession?(): Promise<void>;
+  logoutWebSession?(): Promise<void>;
+  dashboardSummary(options?: { fresh?: boolean; background?: boolean; signal?: AbortSignal }): Promise<DashboardSummary>;
   publicTree(token: string): Promise<PublicTreePayload>;
 
   // Villages
@@ -353,28 +384,55 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   const storage = options.storage ?? tokenStorage;
   const fetchImpl = options.fetchImpl ?? fetch;
   const unauthorizedListeners = new Set<UnauthorizedListener>();
+  const sessionHeadersListeners = new Set<SessionHeadersListener>();
   let isNotifyingUnauthorized = false;
 
-  function notifyUnauthorized(): void {
+  function resolveUnauthorizedReason(errorCode?: string): UnauthorizedReason {
+    if (
+      errorCode === 'session_idle_expired' ||
+      errorCode === 'session_daily_expired' ||
+      errorCode === 'invalid_session_token' ||
+      errorCode === 'account_inactive'
+    ) {
+      return errorCode;
+    }
+    return 'unauthenticated';
+  }
+
+  function notifyUnauthorized(event: UnauthorizedEvent): void {
     if (isNotifyingUnauthorized) {
       return;
     }
     isNotifyingUnauthorized = true;
     try {
       for (const listener of Array.from(unauthorizedListeners)) {
-        listener();
+        listener(event);
       }
     } finally {
       isNotifyingUnauthorized = false;
     }
   }
 
-  async function request<T>(path: string, init: RequestInit = {}, auth = true): Promise<T> {
+  function notifySessionHeaders(headers: SessionHeadersUpdate): void {
+    for (const listener of Array.from(sessionHeadersListeners)) {
+      listener(headers);
+    }
+  }
+
+  async function request<T>(
+    path: string,
+    init: RequestInit = {},
+    auth = true,
+    reqOptions?: { background?: boolean; withCredentials?: boolean; suppressUnauthorized?: boolean },
+  ): Promise<T> {
     const headers = new Headers(init.headers);
     headers.set('Accept', 'application/json');
     const isFormData = typeof FormData !== 'undefined' && init.body instanceof FormData;
     if (init.body && !isFormData && !headers.has('Content-Type')) {
       headers.set('Content-Type', 'application/json');
+    }
+    if (reqOptions?.background) {
+      headers.set('X-Background-Request', '1');
     }
     if (auth) {
       const token = storage.get();
@@ -383,9 +441,14 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       }
     }
 
+    const fetchInit: RequestInit = { ...init, headers };
+    if (reqOptions?.withCredentials) {
+      fetchInit.credentials = 'include';
+    }
+
     let response: Response;
     try {
-      response = await fetchImpl(`${baseUrl}${path}`, { ...init, headers });
+      response = await fetchImpl(`${baseUrl}${path}`, fetchInit);
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') {
         throw err;
@@ -401,12 +464,27 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     }
 
     if (!response.ok) {
-      if (response.status === 401 && auth) {
+      const errorCode = body?.error_code;
+      const isDeactivated = response.status === 403 && errorCode === 'account_inactive';
+      if ((response.status === 401 || isDeactivated) && auth) {
         storage.clear();
-        notifyUnauthorized();
+        if (!reqOptions?.suppressUnauthorized) {
+          notifyUnauthorized({
+            reason: resolveUnauthorizedReason(errorCode),
+            message: body?.message,
+          });
+        }
       }
       const msg = body?.message || `Permintaan gagal dengan kode HTTP ${response.status}`;
-      throw new ApiError(msg, response.status, body?.errors);
+      throw new ApiError(msg, response.status, body?.errors, errorCode);
+    }
+
+    if (auth) {
+      const idleExpiresAt = response.headers.get('X-Session-Idle-Expires-At');
+      const dailyExpiresAt = response.headers.get('X-Session-Daily-Expires-At');
+      if (idleExpiresAt || dailyExpiresAt) {
+        notifySessionHeaders({ idleExpiresAt, dailyExpiresAt });
+      }
     }
 
     return (body?.data as T) ?? (undefined as T);
@@ -420,6 +498,13 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       };
     },
 
+    onSessionHeaders(listener: SessionHeadersListener): () => void {
+      sessionHeadersListeners.add(listener);
+      return () => {
+        sessionHeadersListeners.delete(listener);
+      };
+    },
+
     login(email: string, password: string): Promise<LoginPayload> {
       return request<LoginPayload>(
         '/api/v1/auth/login',
@@ -428,6 +513,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
           body: JSON.stringify({ email, password, device_name: 'durian-farm-web' }),
         },
         false,
+        { withCredentials: true },
       );
     },
 
@@ -439,6 +525,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
           body: JSON.stringify({ device_name: 'durian-farm-web', ...payload }),
         },
         false,
+        { withCredentials: true },
       );
     },
 
@@ -446,17 +533,62 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       return request<RegistrationOptionsPayload>('/api/v1/public/registration-options', { method: 'GET', signal }, false);
     },
 
-    me(): Promise<MePayload> {
-      return request<MePayload>('/api/v1/auth/me', { method: 'GET' }, true);
+    me(reqOptions?: { background?: boolean; suppressUnauthorized?: boolean }): Promise<MePayload> {
+      return request<MePayload>('/api/v1/auth/me', { method: 'GET' }, true, {
+        background: reqOptions?.background,
+        suppressUnauthorized: reqOptions?.suppressUnauthorized,
+      });
     },
 
     logout(): Promise<void> {
-      return request<void>('/api/v1/auth/logout', { method: 'POST' }, true);
+      return request<void>('/api/v1/auth/logout', { method: 'POST' }, true, {
+        withCredentials: true,
+      });
     },
 
-    dashboardSummary(reqOptions?: { fresh?: boolean; signal?: AbortSignal }): Promise<DashboardSummary> {
+    recoverWebSession(): Promise<LoginPayload> {
+      return request<LoginPayload>(
+        '/api/v1/auth/web-session/recover',
+        { method: 'POST' },
+        false,
+        { withCredentials: true },
+      );
+    },
+
+    touchWebSession(): Promise<{ session: WebSessionInfo | null }> {
+      return request<{ session: WebSessionInfo | null }>(
+        '/api/v1/auth/web-session/touch',
+        { method: 'POST' },
+        true,
+      );
+    },
+
+    expireActiveWebSession(): Promise<void> {
+      return request<void>(
+        '/api/v1/auth/web-session/expire-active',
+        { method: 'POST' },
+        true,
+        { background: true },
+      );
+    },
+
+    logoutWebSession(): Promise<void> {
+      return request<void>(
+        '/api/v1/auth/web-session/logout',
+        { method: 'POST' },
+        false,
+        { withCredentials: true },
+      );
+    },
+
+    dashboardSummary(reqOptions?: { fresh?: boolean; background?: boolean; signal?: AbortSignal }): Promise<DashboardSummary> {
       const query = reqOptions?.fresh ? '?fresh=1' : '';
-      return request<DashboardSummary>(`/api/v1/dashboard/summary${query}`, { method: 'GET', signal: reqOptions?.signal }, true);
+      return request<DashboardSummary>(
+        `/api/v1/dashboard/summary${query}`,
+        { method: 'GET', signal: reqOptions?.signal },
+        true,
+        { background: reqOptions?.background },
+      );
     },
 
     publicTree(token: string): Promise<PublicTreePayload> {
@@ -683,11 +815,31 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         { method: 'GET', headers, signal: reqOptions.signal },
       );
       if (!res.ok) {
-        if (res.status === 401) {
-          storage.clear();
-          notifyUnauthorized();
+        let errBody: { error_code?: string; message?: string } | null = null;
+        try {
+          errBody = (await res.json()) as { error_code?: string; message?: string };
+        } catch {
+          errBody = null;
         }
-        throw new ApiError(`Gagal mengambil gambar QR Code (${res.status})`, res.status);
+        const isDeactivated = res.status === 403 && errBody?.error_code === 'account_inactive';
+        if (res.status === 401 || isDeactivated) {
+          storage.clear();
+          notifyUnauthorized({
+            reason: resolveUnauthorizedReason(errBody?.error_code),
+            message: errBody?.message,
+          });
+        }
+        throw new ApiError(
+          errBody?.message || `Gagal mengambil gambar QR Code (${res.status})`,
+          res.status,
+          undefined,
+          errBody?.error_code,
+        );
+      }
+      const qrIdleExp = res.headers.get('X-Session-Idle-Expires-At');
+      const qrDailyExp = res.headers.get('X-Session-Daily-Expires-At');
+      if (qrIdleExp || qrDailyExp) {
+        notifySessionHeaders({ idleExpiresAt: qrIdleExp, dailyExpiresAt: qrDailyExp });
       }
       return res.blob();
     },
@@ -801,11 +953,31 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       }
       const res = await fetchImpl(`${baseUrl}/api/v1/reports/harvest/export${toQueryString(params)}`, { method: 'GET', headers });
       if (!res.ok) {
-        if (res.status === 401) {
-          storage.clear();
-          notifyUnauthorized();
+        let errBody: { error_code?: string; message?: string } | null = null;
+        try {
+          errBody = (await res.json()) as { error_code?: string; message?: string };
+        } catch {
+          errBody = null;
         }
-        throw new ApiError(`Gagal mengekspor laporan (${res.status})`, res.status);
+        const isDeactivated = res.status === 403 && errBody?.error_code === 'account_inactive';
+        if (res.status === 401 || isDeactivated) {
+          storage.clear();
+          notifyUnauthorized({
+            reason: resolveUnauthorizedReason(errBody?.error_code),
+            message: errBody?.message,
+          });
+        }
+        throw new ApiError(
+          errBody?.message || `Gagal mengekspor laporan (${res.status})`,
+          res.status,
+          undefined,
+          errBody?.error_code,
+        );
+      }
+      const csvIdleExp = res.headers.get('X-Session-Idle-Expires-At');
+      const csvDailyExp = res.headers.get('X-Session-Daily-Expires-At');
+      if (csvIdleExp || csvDailyExp) {
+        notifySessionHeaders({ idleExpiresAt: csvIdleExp, dailyExpiresAt: csvDailyExp });
       }
       return res.text();
     },

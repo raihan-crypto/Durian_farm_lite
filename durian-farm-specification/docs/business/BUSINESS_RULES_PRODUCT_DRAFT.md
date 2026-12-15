@@ -6,6 +6,7 @@
 - **PRD terkait**: [`PRD_SISTEM_DURIAN_FARM.md`](./PRD_SISTEM_DURIAN_FARM.md)
 - **Aturan runtime terverifikasi saat ini**: [`BUSINESS_RULES.md`](./BUSINESS_RULES.md)
 - **Target ID/kode wilayah**: [`ID_AND_TERRITORY_CODE_SPEC.md`](../design/ID_AND_TERRITORY_CODE_SPEC.md)
+- **Target sesi login web**: [`WEB_LOGIN_SESSION_SPEC.md`](../security/WEB_LOGIN_SESSION_SPEC.md)
 
 > Gunakan dokumen ini untuk meninjau perubahan aturan bisnis yang diperlukan bagi blueprint produk. Jika berbeda dengan `BUSINESS_RULES.md`, implementasi harus mengikuti aturan terverifikasi sampai keputusan dan sinkronisasi perubahan disetujui.
 
@@ -19,6 +20,7 @@
 - Role `admin`, `tenaga_kerja`, dan `pemerintah_desa` berada di luar cakupan produk versi ini dan tidak boleh ditawarkan saat registrasi, pengelolaan pengguna, atau pemilihan role.
 - Akun dinonaktifkan atau dihapus tidak dapat menggunakan API; tokennya dicabut.
 - Server memeriksa role, permission, organisasi, ownership, dan cakupan kebun/blok pada setiap operasi.
+- **Sesi login web** untuk `super_admin` dan `petani` berakhir setelah idle 15 menit. Sebelum pukul 23.59.59 `Asia/Jakarta` pada tanggal login, status autentikasi harian memungkinkan sesi aktif dipulihkan tanpa username/password. Status harian tidak diperpanjang oleh aktivitas dan dicabut oleh logout manual; setelah batas harian, login kredensial wajib. Aturan rinci dan state UI mengikuti [`WEB_LOGIN_SESSION_SPEC.md`](../security/WEB_LOGIN_SESSION_SPEC.md). Ini aturan target produk, bukan klaim runtime yang sudah diterapkan.
 
 ## 2. Wilayah, kepemilikan, dan kode
 

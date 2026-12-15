@@ -55,15 +55,18 @@ return [
         'Idempotency-Key',
         'X-Idempotency-Key',
         'X-IoT-Key',
+        'X-Background-Request',
     ],
 
     'exposed_headers' => [
         'Content-Disposition',
         'X-Idempotent-Replayed',
+        'X-Session-Idle-Expires-At',
+        'X-Session-Daily-Expires-At',
     ],
 
     'max_age' => (int) env('CORS_MAX_AGE', 600),
 
-    'supports_credentials' => (bool) env('CORS_SUPPORTS_CREDENTIALS', false),
+    'supports_credentials' => (bool) env('CORS_SUPPORTS_CREDENTIALS', true),
 
 ];

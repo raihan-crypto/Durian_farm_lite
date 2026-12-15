@@ -11,7 +11,16 @@ interface LoginPageProps {
 }
 
 export function LoginPage({ onNavigate }: LoginPageProps) {
-  const { login } = useAuth();
+  const {
+    login,
+    logout,
+    recoverDailySession,
+    sessionNotice,
+    canRecoverDaily,
+    recoveringSession,
+    returnPath,
+    setReturnPath,
+  } = useAuth();
   const emailId = useId();
   const passwordId = useId();
   const emailErrorId = useId();
@@ -24,8 +33,29 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [revokingDaily, setRevokingDaily] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
+
+  async function handleRecoverDaily() {
+    setError(null);
+    const ok = await recoverDailySession();
+    if (ok) {
+      const target = returnPath || ROUTES.dashboard;
+      setReturnPath(null);
+      onNavigate(target);
+    }
+  }
+
+  async function handleEndDailySession() {
+    setRevokingDaily(true);
+    setError(null);
+    try {
+      await logout();
+    } finally {
+      setRevokingDaily(false);
+    }
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -57,7 +87,9 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
 
     try {
       await login(trimmedEmail, password);
-      onNavigate(ROUTES.dashboard);
+      const target = returnPath || ROUTES.dashboard;
+      setReturnPath(null);
+      onNavigate(target);
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.validationErrors) {
@@ -129,6 +161,55 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
               Masukkan email dan kata sandi yang terdaftar untuk membuka ruang kerja Anda.
             </p>
           </div>
+
+          {sessionNotice && !error && (
+            <div
+              className={
+                sessionNotice.reason === 'daily_expired' ||
+                sessionNotice.reason === 'account_inactive' ||
+                sessionNotice.reason === 'recovery_failed'
+                  ? 'alert-box alert-box--error'
+                  : 'alert-box alert-box--info'
+              }
+              role={
+                sessionNotice.reason === 'daily_expired' ||
+                sessionNotice.reason === 'account_inactive' ||
+                sessionNotice.reason === 'recovery_failed'
+                  ? 'alert'
+                  : 'status'
+              }
+            >
+              <span>{sessionNotice.message}</span>
+            </div>
+          )}
+
+          {canRecoverDaily && (
+            <div className="session-recovery-box" role="region" aria-label="Pemulihan sesi harian">
+              <p className="text-sm text-secondary" style={{ margin: 0 }}>
+                Status login harian Anda masih berlaku hingga pukul <strong>23.59 WIB</strong> hari
+                ini. Pulihkan sesi aktif tanpa mengetik ulang email dan kata sandi, atau masuk dengan
+                akun lain di bawah.
+              </p>
+              <div className="row-actions" style={{ marginTop: 12 }}>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={recoveringSession || revokingDaily}
+                  onClick={() => void handleRecoverDaily()}
+                >
+                  {recoveringSession ? 'Memulihkan sesi…' : 'Pulihkan sesi tanpa kata sandi'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={recoveringSession || revokingDaily}
+                  onClick={() => void handleEndDailySession()}
+                >
+                  {revokingDaily ? 'Mengakhiri…' : 'Akhiri sesi harian'}
+                </button>
+              </div>
+            </div>
+          )}
 
           {error && (
             <div className="alert-box alert-box--error" role="alert">
