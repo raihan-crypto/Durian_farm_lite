@@ -660,4 +660,149 @@ test.describe('B. Workspace Petani (PET-01..PET-14 / WEB-PET-01..WEB-PET-24)', (
     );
     expect(hasOverflow).toBeFalsy();
   });
+
+  test('WEB-PTN-08: Petani UX redesign — Dashboard order, Garden hub shortcuts & inline activity flow, tree completeness deep-link, and 6-type stepped Activities workspace', async ({
+    page,
+  }) => {
+    const fx = loadFixtures();
+    const runId = uniqueRunId('ux');
+
+    await loginViaApiToken(page, fx.users.petaniA.email, fx.password);
+
+    // 1. Dashboard Petani order: Ringkasan -> Perlu dilengkapi -> Kebun -> Aktivitas terbaru
+    await page.goto('/dashboard');
+    await expect(page.getByRole('heading', { level: 1, name: /Dashboard Petani/i })).toBeVisible();
+    await expectNoSeriousAxeViolations(page, 'Petani Dashboard UX Order');
+
+    const sectionOrder = await page.evaluate(() => {
+      const summary = document.querySelector('.petani-summary-grid');
+      const reminders = document.querySelector('#petani-reminders-heading');
+      const gardens = document.querySelector('#petani-gardens-heading');
+      const activities = document.querySelector('#petani-recent-activities-heading');
+      const pos = (el: Element | null) =>
+        el ? el.getBoundingClientRect().top + window.scrollY : -1;
+      return {
+        summary: pos(summary),
+        reminders: pos(reminders),
+        gardens: pos(gardens),
+        activities: pos(activities),
+      };
+    });
+    expect(sectionOrder.summary).toBeGreaterThanOrEqual(0);
+    expect(sectionOrder.reminders).toBeGreaterThan(sectionOrder.summary);
+    expect(sectionOrder.gardens).toBeGreaterThan(sectionOrder.reminders);
+    if (sectionOrder.activities >= 0) {
+      expect(sectionOrder.activities).toBeGreaterThan(sectionOrder.gardens);
+    }
+
+    // Direct "Lengkapi data" CTA on incomplete garden opens that garden's completion modal
+    const reminderRegion = page.getByRole('region', { name: /Perlu dilengkapi/i });
+    const completeGardenBtn = reminderRegion
+      .locator('.petani-reminder-row', { hasText: fx.gardens.gardenBDraft.name })
+      .getByRole('button', { name: /Lengkapi data/i });
+    if ((await completeGardenBtn.count()) > 0) {
+      await completeGardenBtn.click();
+      await expect(page).toHaveURL(new RegExp(`/gardens/${fx.gardens.gardenBDraft.id}\\?.*complete=1`));
+      await expect(page.getByRole('dialog')).toBeVisible();
+      await page.getByRole('dialog').getByRole('button', { name: /Batal/i }).click();
+    }
+
+    // 2. Dashboard Kebun: shortcuts (Pohon, Aktivitas/Perawatan, Panen) + no repeated KPI cards + Catat aktivitas auto-garden
+    await page.goto(`/gardens/${fx.gardens.gardenA.id}`);
+    await expect(page.getByRole('heading', { level: 1, name: new RegExp(fx.gardens.gardenA.name) })).toBeVisible();
+    await expect(page.locator('.petani-shortcut-grid')).toBeVisible();
+    await expect(page.locator('.kpi-grid')).toHaveCount(0);
+    await expectNoSeriousAxeViolations(page, 'Petani Garden Hub Overview');
+
+    // Open Catat aktivitas from Dashboard Kebun shortcut -> active garden auto-selected, inline validation preserves input
+    await page.getByRole('button', { name: /Catat aktivitas/i }).click();
+    const gardenNoteDlg = page.getByRole('dialog');
+    await expect(gardenNoteDlg).toBeVisible();
+    await expect(gardenNoteDlg).toContainText(fx.gardens.gardenA.name);
+    // Choose Pembungaan -> tree-only notice (no Per kebun radio!), submit without selecting tree -> inline error + focus
+    await gardenNoteDlg.getByRole('radio', { name: /Pembungaan/i }).check();
+    await expect(gardenNoteDlg.getByRole('radio', { name: /Per kebun/i })).toHaveCount(0);
+    await gardenNoteDlg.locator('#pgd-note-text').fill(`Bunga Kebun ${runId}`);
+    await gardenNoteDlg.getByRole('button', { name: /Simpan catatan/i }).click();
+    await expect(gardenNoteDlg.locator('#pgd-note-tree-err')).toBeVisible();
+    await expect(gardenNoteDlg.locator('#pgd-note-tree')).toBeFocused();
+    // User input preserved after validation error!
+    await expect(gardenNoteDlg.locator('#pgd-note-text')).toHaveValue(`Bunga Kebun ${runId}`);
+    // Now pick a tree and submit -> succeeds with "Lihat catatan baru"
+    const firstGardenTreeVal = await gardenNoteDlg
+      .locator('#pgd-note-tree option')
+      .nth(1)
+      .getAttribute('value');
+    await gardenNoteDlg.locator('#pgd-note-tree').selectOption(firstGardenTreeVal!);
+    await gardenNoteDlg.getByRole('button', { name: /Simpan catatan/i }).click();
+    await expect(gardenNoteDlg).toBeHidden({ timeout: 10_000 });
+    await page.getByRole('button', { name: /Lihat catatan baru/i }).click();
+    await expect(page.locator('.territory-desktop-table')).toContainText(`Bunga Kebun ${runId}`);
+
+    // 3. Tree completeness deep-link (?complete=1) opens Lengkapi Data Pohon modal directly
+    await page.goto(`/trees/${fx.trees.treeA1.id}?complete=1`);
+    const completeTreeDlg = page.getByRole('dialog');
+    await expect(completeTreeDlg).toBeVisible();
+    await expect(completeTreeDlg).toContainText(/Lengkapi Data Pohon/i);
+    await completeTreeDlg.getByRole('button', { name: /Batal/i }).click();
+    await expect(completeTreeDlg).toBeHidden();
+
+    // 4. Unified Petani /activities: all 6 activity types, collapsible Filter riwayat, stepped 3-step form, mobile responsiveness
+    await page.goto('/activities');
+    await expect(page.getByRole('tablist', { name: /Jenis aktivitas perawatan/i })).toBeVisible();
+    for (const label of [
+      'Penyiraman',
+      'Pemupukan',
+      'Pruning',
+      'Penyemprotan',
+      'Pembungaan',
+      'Perkembangan Buah',
+    ]) {
+      await expect(page.getByRole('tab', { name: label, exact: true })).toBeVisible();
+    }
+    await expectNoSeriousAxeViolations(page, 'Petani Unified Activities');
+
+    // Filter riwayat starts collapsed, opens on click, shows active filter chip & resets cleanly
+    await expect(page.locator('#petani-activity-filter-panel')).toHaveCount(0);
+    await page.getByRole('button', { name: /Filter riwayat/i }).click();
+    await expect(page.locator('#petani-activity-filter-panel')).toBeVisible();
+    await page
+      .locator('#petani-activity-filter-panel select')
+      .first()
+      .selectOption(fx.gardens.gardenA.id);
+    await expect(page.locator('.filter-chip', { hasText: fx.gardens.gardenA.name })).toBeVisible();
+    await page.getByRole('button', { name: /Reset filter/i }).first().click();
+    await expect(page.locator('.filter-chip')).toHaveCount(0);
+
+    // Stepped modal: switch to Pruning inside modal, choose Per kebun, validate inline, then save & jump to new record
+    await page.getByRole('button', { name: /Tambah aktivitas/i }).click();
+    const actDlg = page.getByRole('dialog');
+    await actDlg.getByRole('radio', { name: /^Pruning$/i }).check();
+    await actDlg.getByRole('radio', { name: /Per kebun/i }).check();
+    await actDlg.locator('#ac-notes').fill(`Pruning UX ${runId}`);
+    // Trigger inline validation without garden
+    await actDlg.locator('#ac-garden').selectOption('');
+    await actDlg.getByRole('button', { name: /Simpan catatan/i }).click();
+    await expect(actDlg.locator('#ac-garden-err')).toBeVisible();
+    await expect(actDlg.locator('#ac-garden')).toBeFocused();
+    await expect(actDlg.locator('#ac-notes')).toHaveValue(`Pruning UX ${runId}`);
+    // Select garden & save
+    await actDlg.locator('#ac-garden').selectOption(fx.gardens.gardenA.id);
+    await actDlg.getByRole('button', { name: /Simpan catatan/i }).click();
+    await expect(actDlg).toBeHidden({ timeout: 10_000 });
+    await expect(page.getByRole('tab', { name: 'Pruning', exact: true })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await expect(page.getByRole('button', { name: /Lihat catatan baru/i })).toBeVisible();
+    await expect(page.locator('.table-wrap')).toContainText(`Pruning UX ${runId}`);
+
+    // Narrow viewport (390x844) responsiveness check on /activities
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator('.territory-mobile-list')).toBeVisible();
+    const hasMobileOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 2,
+    );
+    expect(hasMobileOverflow).toBeFalsy();
+  });
 });

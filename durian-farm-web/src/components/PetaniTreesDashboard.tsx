@@ -355,7 +355,11 @@ export function PetaniTreesDashboard({ onNavigate }: PetaniTreesDashboardProps) 
           ) : (
             <div className="petani-list-stack" style={{ marginTop: 14 }}>
               {attentionTrees.map((tree) => {
-                const treeCode = tree.tree_identity_number || tree.tree_code || tree.tree_name || 'Pohon';
+                const displayTitle =
+                  tree.tree_name?.trim() ||
+                  tree.tree_identity_number ||
+                  tree.tree_code ||
+                  'Pohon';
                 const gardenName = tree.garden?.name ?? 'Kebun belum tercatat';
                 const missingPlantingData = !tree.planted_at && tree.planting_age_months == null;
                 const reasons = [
@@ -364,19 +368,34 @@ export function PetaniTreesDashboard({ onNavigate }: PetaniTreesDashboardProps) 
                   ...(missingPlantingData ? ['Data tanam belum lengkap'] : []),
                 ];
                 const reason = reasons.join(' · ') || 'Perlu diperhatikan';
+                const targetPath = missingPlantingData
+                  ? `${ROUTES.treeDetail(tree.id)}?complete=1`
+                  : ROUTES.treeDetail(tree.id);
                 return (
-                  <button
-                    key={tree.id}
-                    type="button"
-                    className="petani-activity-row-btn"
-                    onClick={() => onNavigate(ROUTES.treeDetail(tree.id))}
-                  >
+                  <div key={tree.id} className="petani-reminder-row">
                     <div className="petani-activity-row-main">
-                      <strong>{treeCode}</strong>
-                      <span className="text-sm text-secondary">{gardenName} · {reason}</span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <strong>{displayTitle}</strong>
+                        <TreeStatusBadge status={tree.status} />
+                        {missingPlantingData && (
+                          <span className="status-badge status-badge--warning">
+                            <span aria-hidden="true">⚠</span>
+                            <span>Data tanam belum lengkap</span>
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-sm text-secondary">
+                        {gardenName} · {reason}
+                      </span>
                     </div>
-                    <TreeStatusBadge status={tree.status} />
-                  </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-compact"
+                      onClick={() => onNavigate(targetPath)}
+                    >
+                      {missingPlantingData ? 'Lengkapi data pohon' : 'Lihat detail'}
+                    </button>
+                  </div>
                 );
               })}
             </div>

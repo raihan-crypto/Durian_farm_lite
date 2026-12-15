@@ -18,6 +18,7 @@ import { formatDateId, formatDecimalId } from '../utils/format';
 
 interface TreeDetailPageProps {
   treeId: string;
+  searchQuery?: string;
   onNavigate: (path: string) => void;
 }
 
@@ -32,7 +33,7 @@ const TIMELINE_LABELS: Record<string, string> = {
   harvest: 'Panen',
 };
 
-export function TreeDetailPage({ treeId, onNavigate }: TreeDetailPageProps) {
+export function TreeDetailPage({ treeId, searchQuery, onNavigate }: TreeDetailPageProps) {
   const { roles, permissions } = useAuth();
   const isSuperAdmin = roles.includes('super_admin');
   const canManage = isSuperAdmin || permissions.includes('trees.manage');
@@ -65,12 +66,14 @@ export function TreeDetailPage({ treeId, onNavigate }: TreeDetailPageProps) {
 
   // Edit tree modal (with Kode Pohon recalculation notice)
   const [showEdit, setShowEdit] = useState(false);
+  const [editModalMode, setEditModalMode] = useState<'edit' | 'complete'>('edit');
   const [gardens, setGardens] = useState<GardenItem[]>([]);
   const [varieties, setVarieties] = useState<DurianVarietyItem[]>([]);
   const [editGardenId, setEditGardenId] = useState('');
   const [editVarietyId, setEditVarietyId] = useState('');
   const [editTreeName, setEditTreeName] = useState('');
   const [editPlantedAt, setEditPlantedAt] = useState('');
+  const [editPlantingAgeMonths, setEditPlantingAgeMonths] = useState('');
   const [editStatus, setEditStatus] = useState('active');
   const [editNotes, setEditNotes] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
@@ -143,21 +146,46 @@ export function TreeDetailPage({ treeId, onNavigate }: TreeDetailPageProps) {
     };
   }, [photoPreview]);
 
-  function openEditModal() {
+  function openEditModal(mode: 'edit' | 'complete' = 'edit') {
     if (!tree) return;
+    setEditModalMode(mode);
     setEditGardenId(tree.garden_id);
     setEditVarietyId(tree.variety_id ?? '');
     setEditTreeName(tree.tree_name ?? '');
     setEditPlantedAt(tree.planted_at ?? '');
+    setEditPlantingAgeMonths(
+      tree.planting_age_months != null ? String(tree.planting_age_months) : '',
+    );
     setEditStatus(tree.status);
     setEditNotes(tree.notes ?? '');
     setEditError(null);
     setShowEdit(true);
   }
 
+  useEffect(() => {
+    if (!tree || isSuperAdmin || !canManage) return;
+    const params = new URLSearchParams(searchQuery ?? '');
+    if (params.get('complete') === '1') {
+      openEditModal('complete');
+      window.requestAnimationFrame(() => document.getElementById('et-planted')?.focus());
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tree?.id, searchQuery]);
+
   async function handleSaveEdit(e: FormEvent) {
     e.preventDefault();
     if (!tree) return;
+    const parsedAgeMonths = editPlantingAgeMonths.trim()
+      ? Number(editPlantingAgeMonths)
+      : null;
+    if (
+      parsedAgeMonths !== null &&
+      (!Number.isInteger(parsedAgeMonths) || parsedAgeMonths < 0 || parsedAgeMonths > 2400)
+    ) {
+      setEditError('Umur tanam harus berupa bilangan bulat antara 0 hingga 2400 bulan.');
+      window.requestAnimationFrame(() => document.getElementById('et-age-months')?.focus());
+      return;
+    }
     setSavingEdit(true);
     setEditError(null);
     try {
@@ -166,12 +194,17 @@ export function TreeDetailPage({ treeId, onNavigate }: TreeDetailPageProps) {
         variety_id: editVarietyId || null,
         tree_name: editTreeName.trim() || undefined,
         planted_at: editPlantedAt || null,
+        planting_age_months: parsedAgeMonths,
         status: editStatus,
         notes: editNotes.trim() || undefined,
       });
       setTree(updated);
       setShowEdit(false);
-      setFeedback('Data pohon berhasil diperbarui.');
+      setFeedback(
+        editModalMode === 'complete'
+          ? 'Data tanam pohon berhasil dilengkapi.'
+          : 'Data pohon berhasil diperbarui.',
+      );
       void loadAll();
     } catch (err) {
       setEditError(err instanceof ApiError ? err.message : 'Gagal memperbarui pohon.');
@@ -442,8 +475,18 @@ export function TreeDetailPage({ treeId, onNavigate }: TreeDetailPageProps) {
                 )}
                 {canManage && (
                   <>
-                    <button type="button" className="btn btn-secondary" onClick={openEditModal}>
-                      {!isSuperAdmin && (!tree.planted_at || !tree.tree_name)
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() =>
+                        openEditModal(
+                          !isSuperAdmin && !tree.planted_at && tree.planting_age_months == null
+                            ? 'complete'
+                            : 'edit',
+                        )
+                      }
+                    >
+                      {!isSuperAdmin && (!tree.planted_at && tree.planting_age_months == null)
                         ? 'Lengkapi data pohon'
                         : 'Edit'}
                     </button>
@@ -458,6 +501,39 @@ export function TreeDetailPage({ treeId, onNavigate }: TreeDetailPageProps) {
                 )}
               </div>
             </div>
+
+            {!isSuperAdmin && !tree.planted_at && tree.planting_age_months == null && (
+              <div
+                className="alert-box alert-box--warning"
+                role="status"
+                style={{
+                  marginTop: 16,
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: 12,
+                }}
+              >
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                  <span className="alert-icon" aria-hidden="true">⚠</span>
+                  <div>
+                    <strong>Data tanam belum lengkap</strong>
+                    <div className="text-sm text-secondary">
+                      Tanggal tanam atau umur tanam pohon ini belum dicatat.
+                    </div>
+                  </div>
+                </div>
+                {canManage && (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-compact"
+                    onClick={() => openEditModal('complete')}
+                  >
+                    Lengkapi data pohon
+                  </button>
+                )}
+              </div>
+            )}
 
             <div className="meta-grid" style={{ marginTop: 20 }}>
               <div className="meta-tile">
@@ -486,9 +562,13 @@ export function TreeDetailPage({ treeId, onNavigate }: TreeDetailPageProps) {
                 )}
               </div>
               <div className="meta-tile">
-                <span className="meta-tile-label">Tanggal Tanam</span>
+                <span className="meta-tile-label">Tanggal / Umur Tanam</span>
                 <span className="meta-tile-value">
-                  {tree.planted_at ? formatDateId(tree.planted_at) : 'Belum tercatat'}
+                  {tree.planted_at
+                    ? formatDateId(tree.planted_at)
+                    : tree.planting_age_months != null
+                      ? `${tree.planting_age_months} bulan`
+                      : 'Belum tercatat'}
                 </span>
               </div>
               <div className="meta-tile">
@@ -876,7 +956,9 @@ export function TreeDetailPage({ treeId, onNavigate }: TreeDetailPageProps) {
         busy={savingEdit}
         wide
       >
-        <h2 id="edit-tree-title">Edit Pohon</h2>
+        <h2 id="edit-tree-title">
+          {editModalMode === 'complete' ? 'Lengkapi Data Pohon' : 'Edit Pohon'}
+        </h2>
         {editError && (
           <div className="alert-box alert-box--error" role="alert">
             <span className="alert-icon" aria-hidden="true">!</span>
@@ -977,17 +1059,35 @@ export function TreeDetailPage({ treeId, onNavigate }: TreeDetailPageProps) {
               />
             </div>
           </div>
-          <div className="field">
-            <label htmlFor="et-notes" className="field-label">
-              Catatan (Opsional)
-            </label>
-            <input
-              id="et-notes"
-              type="text"
-              className="field-input"
-              value={editNotes}
-              onChange={(e) => setEditNotes(e.target.value)}
-            />
+          <div className="form-grid-2">
+            <div className="field">
+              <label htmlFor="et-age-months" className="field-label">
+                Umur Tanam Saat Ini (bulan, opsional)
+              </label>
+              <input
+                id="et-age-months"
+                type="number"
+                min="0"
+                max="2400"
+                step="1"
+                className="field-input"
+                value={editPlantingAgeMonths}
+                onChange={(e) => setEditPlantingAgeMonths(e.target.value)}
+                placeholder="Contoh: 18"
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="et-notes" className="field-label">
+                Catatan (Opsional)
+              </label>
+              <input
+                id="et-notes"
+                type="text"
+                className="field-input"
+                value={editNotes}
+                onChange={(e) => setEditNotes(e.target.value)}
+              />
+            </div>
           </div>
           <div className="modal-actions">
             <button

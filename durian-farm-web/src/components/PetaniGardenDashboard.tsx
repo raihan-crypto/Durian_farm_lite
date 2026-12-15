@@ -32,7 +32,14 @@ import { PetaniSummaryCards, saveLastOpenedGarden } from './PetaniSharedCards';
 import { TreeStatusBadge } from './TreeStatusBadge';
 
 export type PetaniGardenTab = 'overview' | 'info' | 'trees' | 'notes' | 'harvest';
-type ActivityKind = 'fertilization' | 'spraying' | 'flowering' | 'fruit_development';
+type ActivityKind =
+  | 'watering'
+  | 'fertilization'
+  | 'pruning'
+  | 'spraying'
+  | 'flowering'
+  | 'fruit_development';
+type LegacyActivityKind = 'fertilization' | 'spraying' | 'flowering' | 'fruit_development';
 type WeatherState = 'loading' | 'available' | 'unavailable' | 'error';
 
 interface PetaniGardenDashboardProps {
@@ -45,19 +52,35 @@ interface GardenNoteEntry {
   key: string;
   kind: ActivityKind;
   kindLabel: string;
+  targetType: 'tree' | 'garden';
   date: string | null;
-  treeId: string;
+  treeId: string | null;
   treeLabel: string;
   summary: string;
   recorderName: string;
 }
 
 const NOTE_KIND_LABELS: Record<ActivityKind, string> = {
+  watering: 'Penyiraman',
   fertilization: 'Pemupukan',
+  pruning: 'Pruning',
   spraying: 'Penyemprotan',
   flowering: 'Pembungaan',
   fruit_development: 'Perkembangan buah',
 };
+
+const ALL_NOTE_KINDS: ActivityKind[] = [
+  'watering',
+  'fertilization',
+  'pruning',
+  'spraying',
+  'flowering',
+  'fruit_development',
+];
+
+function supportsGardenTarget(kind: ActivityKind): boolean {
+  return kind === 'watering' || kind === 'fertilization' || kind === 'pruning';
+}
 
 function parseTabFromQuery(searchQuery?: string): PetaniGardenTab {
   const params = new URLSearchParams(searchQuery ?? '');
@@ -103,7 +126,11 @@ function formatTreeAge(tree: GardenTreeItem): string {
   return 'Belum tersedia';
 }
 
-function normalizeNote(kind: ActivityKind, item: ActivityRecordItem): GardenNoteEntry {
+function normalizeNote(
+  kind: ActivityKind,
+  item: ActivityRecordItem,
+  sourcePrefix: 'care' | 'legacy' = 'legacy',
+): GardenNoteEntry {
   const date = item.activity_date || item.flowering_date || item.observation_date || null;
   const productsText = (item.items ?? [])
     .map((it) =>
@@ -118,7 +145,17 @@ function normalizeNote(kind: ActivityKind, item: ActivityRecordItem): GardenNote
     .join(', ');
 
   let summary = '';
-  if (kind === 'fertilization' || kind === 'spraying') {
+  if (kind === 'watering') {
+    const amountText =
+      item.amount != null ? `${formatDecimalId(item.amount)} ${item.unit || 'liter'}` : null;
+    summary =
+      [item.method || 'Penyiraman', amountText, item.notes].filter(Boolean).join(' • ') ||
+      'Catatan penyiraman tersimpan';
+  } else if (kind === 'pruning') {
+    summary =
+      [item.method || 'Pruning', item.notes].filter(Boolean).join(' • ') ||
+      'Catatan pruning tersimpan';
+  } else if (kind === 'fertilization' || kind === 'spraying') {
     summary =
       [item.method_label || item.spraying_method || item.method, productsText, item.dosage_notes || item.notes]
         .filter(Boolean)
@@ -143,13 +180,18 @@ function normalizeNote(kind: ActivityKind, item: ActivityRecordItem): GardenNote
         .join(' • ') || 'Pengamatan perkembangan buah tersimpan';
   }
 
+  const isGardenTarget = item.target_type === 'garden' || (!item.tree_id && sourcePrefix === 'care');
+
   return {
-    key: `${kind}-${item.id}`,
+    key: `${sourcePrefix}-${kind}-${item.id}`,
     kind,
     kindLabel: NOTE_KIND_LABELS[kind],
+    targetType: isGardenTarget ? 'garden' : 'tree',
     date,
-    treeId: item.tree_id ?? '',
-    treeLabel: item.tree?.tree_name || item.tree?.tree_code || 'Pohon',
+    treeId: isGardenTarget ? null : item.tree_id ?? null,
+    treeLabel: isGardenTarget
+      ? 'Seluruh kebun'
+      : item.tree?.tree_name || item.tree?.tree_code || 'Pohon',
     summary,
     recorderName: item.recorder?.name ?? 'Petani',
   };
@@ -210,13 +252,14 @@ export function PetaniGardenDashboard({
   // Trees tab state (strictly this garden)
   const [treeSearch, setTreeSearch] = useState('');
   const [treeStatusFilter, setTreeStatusFilter] = useState('');
+  const [treeMissingOnly, setTreeMissingOnly] = useState(false);
   const [varieties, setVarieties] = useState<DurianVarietyItem[]>([]);
   const [showAddTree, setShowAddTree] = useState(false);
   const [newTreeVarietyId, setNewTreeVarietyId] = useState('');
   const [savingTree, setSavingTree] = useState(false);
   const [treeFormError, setTreeFormError] = useState<string | null>(null);
 
-  // Catatan Kebun (4-in-1 unified activity workspace strictly for this garden)
+  // Catatan Kebun (unified 6-type activity workspace strictly for this garden)
   const [notes, setNotes] = useState<GardenNoteEntry[]>([]);
   const [notesLoaded, setNotesLoaded] = useState(false);
   const [loadingNotes, setLoadingNotes] = useState(false);
@@ -224,9 +267,13 @@ export function PetaniGardenDashboard({
   const [noteFilter, setNoteFilter] = useState<'all' | ActivityKind>('all');
   const [products, setProducts] = useState<AgriculturalProductItem[]>([]);
   const [showAddNote, setShowAddNote] = useState(false);
-  const [noteKind, setNoteKind] = useState<ActivityKind>('fertilization');
+  const [noteKind, setNoteKind] = useState<ActivityKind>('watering');
+  const [noteTargetType, setNoteTargetType] = useState<'tree' | 'garden'>('tree');
   const [noteTreeId, setNoteTreeId] = useState('');
   const [noteDate, setNoteDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [noteWateringMethod, setNoteWateringMethod] = useState('manual');
+  const [noteWateringAmount, setNoteWateringAmount] = useState('');
+  const [notePruningMethod, setNotePruningMethod] = useState('sanitasi');
   const [noteFertMethod, setNoteFertMethod] = useState('tabur');
   const [noteSprayMethod, setNoteSprayMethod] = useState('kabut_daun');
   const [noteProductId, setNoteProductId] = useState('');
@@ -240,6 +287,8 @@ export function PetaniGardenDashboard({
   const [noteText, setNoteText] = useState('');
   const [savingNote, setSavingNote] = useState(false);
   const [noteFormError, setNoteFormError] = useState<string | null>(null);
+  const [noteFieldErrors, setNoteFieldErrors] = useState<Record<string, string>>({});
+  const [lastSavedNoteKey, setLastSavedNoteKey] = useState<string | null>(null);
 
   // Panen (unified Sesi & catatan panen + Laporan + Penjualan strictly for this garden)
   const [harvestSubTab, setHarvestSubTab] = useState<'sessions' | 'reports' | 'sales'>('sessions');
@@ -373,31 +422,59 @@ export function PetaniGardenDashboard({
       setLoadingNotes(true);
       setNotesError(null);
       try {
-        const kinds: ActivityKind[] = [
+        const legacyKinds: LegacyActivityKind[] = [
           'fertilization',
           'spraying',
           'flowering',
           'fruit_development',
         ];
-        const responses = await Promise.all(
-          kinds.map((k) => apiClient.activities(k, { garden_id: gardenId, per_page: 20 }, signal)),
-        );
-        if (!signal?.aborted) {
-          const merged: GardenNoteEntry[] = [];
-          kinds.forEach((kind, idx) => {
-            for (const item of responses[idx]?.items ?? []) {
-              merged.push(normalizeNote(kind, item));
-            }
-          });
-          merged.sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
-          setNotes(merged);
-          setNotesLoaded(true);
+        const [careSettled, ...legacySettled] = await Promise.allSettled([
+          apiClient.careActivities({ garden_id: gardenId, per_page: 30 }, signal),
+          ...legacyKinds.map((k) =>
+            apiClient.activities(k, { garden_id: gardenId, per_page: 20 }, signal),
+          ),
+        ]);
+        if (signal?.aborted) return;
+
+        const careOk = careSettled.status === 'fulfilled';
+        const anyLegacyOk = legacySettled.some((r) => r.status === 'fulfilled');
+        if (!careOk && !anyLegacyOk) {
+          throw new Error('Catatan kebun belum dapat dimuat.');
         }
+
+        const merged: GardenNoteEntry[] = [];
+        if (careOk) {
+          for (const item of careSettled.value?.items ?? []) {
+            const rawType = item.activity_type;
+            if (
+              rawType === 'watering' ||
+              rawType === 'fertilization' ||
+              rawType === 'pruning'
+            ) {
+              merged.push(normalizeNote(rawType, item, 'care'));
+            }
+          }
+        }
+        legacyKinds.forEach((kind, idx) => {
+          const res = legacySettled[idx];
+          if (res.status === 'fulfilled') {
+            for (const item of res.value?.items ?? []) {
+              merged.push(normalizeNote(kind, item, 'legacy'));
+            }
+          }
+        });
+        merged.sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
+        setNotes(merged);
+        setNotesLoaded(true);
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return;
         if (!signal?.aborted) {
           setNotesError(
-            err instanceof ApiError ? err.message : 'Catatan kebun belum dapat dimuat.',
+            err instanceof ApiError
+              ? err.message
+              : err instanceof Error
+                ? err.message
+                : 'Catatan kebun belum dapat dimuat.',
           );
         }
       } finally {
@@ -499,6 +576,8 @@ export function PetaniGardenDashboard({
     setSalesError(null);
     setTreeSearch('');
     setTreeStatusFilter('');
+    setTreeMissingOnly(false);
+    setLastSavedNoteKey(null);
     setFeedback(null);
 
     const controller = new AbortController();
@@ -555,6 +634,7 @@ export function PetaniGardenDashboard({
     const q = treeSearch.trim().toLowerCase();
     return trees.filter((t) => {
       if (treeStatusFilter && t.status !== treeStatusFilter) return false;
+      if (treeMissingOnly && (t.planted_at || t.planting_age_months != null)) return false;
       if (!q) return true;
       const hay = [t.tree_name, t.tree_code, t.tree_identity_number, t.variety?.name]
         .filter(Boolean)
@@ -562,7 +642,18 @@ export function PetaniGardenDashboard({
         .toLowerCase();
       return hay.includes(q);
     });
-  }, [trees, treeSearch, treeStatusFilter]);
+  }, [trees, treeSearch, treeStatusFilter, treeMissingOnly]);
+
+  const gardenAttentionTrees = useMemo(
+    () =>
+      trees.filter(
+        (t) =>
+          (!t.planted_at && t.planting_age_months == null) ||
+          t.status === 'sick' ||
+          t.status === 'monitoring',
+      ),
+    [trees],
+  );
 
   const visibleNotes = useMemo(
     () => (noteFilter === 'all' ? notes : notes.filter((n) => n.kind === noteFilter)),
@@ -682,81 +773,159 @@ export function PetaniGardenDashboard({
     }
   }
 
-  function openAddNoteModal(defaultKind: ActivityKind = 'fertilization') {
+  function openAddNoteModal(defaultKind: ActivityKind = 'watering') {
+    const canUseGardenTarget = supportsGardenTarget(defaultKind);
     setNoteKind(defaultKind);
-    setNoteTreeId(trees[0]?.id ?? '');
+    setNoteTargetType(canUseGardenTarget && trees.length === 0 ? 'garden' : 'tree');
+    setNoteTreeId(trees.length === 1 ? trees[0].id : '');
     setNoteDate(new Date().toISOString().slice(0, 10));
+    setNoteWateringMethod('manual');
+    setNoteWateringAmount('');
+    setNotePruningMethod('sanitasi');
+    setNoteFertMethod('tabur');
+    setNoteSprayMethod('kabut_daun');
     setNoteProductId('');
     setNoteProductQty('');
     setNoteProductUnit(defaultKind === 'spraying' ? 'ml' : 'gram');
     setNoteDosageNotes('');
+    setNoteFloweringStatus('mulai');
     setNoteFlowerCount('');
+    setNoteDevStage('pentil');
     setNoteFruitCount('');
     setNoteText('');
     setNoteFormError(null);
+    setNoteFieldErrors({});
     setShowAddNote(true);
   }
 
   async function handleSaveNote(e: FormEvent) {
     e.preventDefault();
     if (!garden) return;
-    if (!noteTreeId) {
-      setNoteFormError('Pilih pohon pada kebun ini terlebih dahulu.');
-      return;
+
+    const isCareKind = supportsGardenTarget(noteKind);
+    const effectiveTarget: 'tree' | 'garden' = isCareKind ? noteTargetType : 'tree';
+    const nextErrors: Record<string, string> = {};
+    let firstInvalidId: string | null = null;
+    const flagError = (fieldKey: string, controlId: string, msg: string) => {
+      nextErrors[fieldKey] = msg;
+      if (!firstInvalidId) firstInvalidId = controlId;
+    };
+
+    if (effectiveTarget === 'tree' && !noteTreeId) {
+      flagError('tree', 'pgd-note-tree', `Pilih pohon pada ${garden.name} terlebih dahulu.`);
     }
     if (!noteDate) {
-      setNoteFormError('Tanggal catatan wajib diisi.');
-      return;
+      flagError('date', 'pgd-note-date', 'Tanggal kegiatan wajib diisi.');
+    }
+    if (noteKind === 'watering' && noteWateringAmount.trim()) {
+      const vol = Number(noteWateringAmount);
+      if (!Number.isFinite(vol) || vol <= 0) {
+        flagError('wateringAmount', 'pgd-note-water-amount', 'Volume air harus lebih dari 0 liter.');
+      }
     }
     if (noteKind === 'fertilization' || noteKind === 'spraying') {
-      if (!noteProductId || !(Number(noteProductQty) > 0)) {
-        setNoteFormError('Pilih produk pertanian dan isi jumlah dosis lebih dari 0.');
-        return;
+      if (!noteProductId) {
+        flagError('product', 'pgd-note-product', 'Pilih produk pertanian yang digunakan.');
       }
+      const qty = Number(noteProductQty);
+      if (!noteProductQty.trim() || !Number.isFinite(qty) || qty <= 0) {
+        flagError('qty', 'pgd-note-qty', 'Isi jumlah dosis lebih dari 0.');
+      }
+    }
+    if (noteKind === 'flowering' && noteFlowerCount.trim()) {
+      const n = Number(noteFlowerCount);
+      if (!Number.isInteger(n) || n < 0) {
+        flagError('flowerCount', 'pgd-note-fcount', 'Jumlah bunga harus bilangan bulat >= 0.');
+      }
+    }
+    if (noteKind === 'fruit_development' && noteFruitCount.trim()) {
+      const n = Number(noteFruitCount);
+      if (!Number.isInteger(n) || n < 0) {
+        flagError('fruitCount', 'pgd-note-frcount', 'Jumlah buah harus bilangan bulat >= 0.');
+      }
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setNoteFieldErrors(nextErrors);
+      setNoteFormError('Periksa kembali isian yang ditandai di bawah.');
+      if (firstInvalidId) {
+        window.requestAnimationFrame(() => document.getElementById(firstInvalidId!)?.focus());
+      }
+      return;
     }
 
     setSavingNote(true);
     setNoteFormError(null);
+    setNoteFieldErrors({});
     try {
-      const payload: Record<string, unknown> = {
-        tree_id: noteTreeId,
-        notes: noteText.trim() || undefined,
-      };
-      if (noteKind === 'fertilization') {
-        payload.activity_date = noteDate;
-        payload.method = noteFertMethod;
-        payload.dosage_notes = noteDosageNotes.trim() || undefined;
-        payload.items = [
-          {
-            product_id: noteProductId,
-            quantity: Number(noteProductQty),
-            unit: noteProductUnit.trim() || 'gram',
-          },
-        ];
-      } else if (noteKind === 'spraying') {
-        payload.activity_date = noteDate;
-        payload.spraying_method = noteSprayMethod;
-        payload.dosage_notes = noteDosageNotes.trim() || undefined;
-        payload.items = [
-          {
-            product_id: noteProductId,
-            quantity: Number(noteProductQty),
-            unit: noteProductUnit.trim() || 'ml',
-          },
-        ];
-      } else if (noteKind === 'flowering') {
-        payload.flowering_date = noteDate;
-        payload.flowering_status = noteFloweringStatus;
-        if (noteFlowerCount.trim()) payload.flower_count = Number(noteFlowerCount);
+      let createdKey: string | null = null;
+      if (isCareKind) {
+        const payload: Record<string, unknown> = {
+          activity_type: noteKind,
+          target_type: effectiveTarget,
+          garden_id: garden.id,
+          tree_id: effectiveTarget === 'tree' ? noteTreeId : undefined,
+          activity_date: noteDate,
+          notes: noteText.trim() || undefined,
+        };
+        if (noteKind === 'watering') {
+          payload.method = noteWateringMethod;
+          if (noteWateringAmount.trim()) {
+            payload.amount = Number(noteWateringAmount);
+            payload.unit = 'liter';
+          }
+        } else if (noteKind === 'pruning') {
+          payload.method = notePruningMethod;
+        } else {
+          payload.method = noteFertMethod;
+          payload.dosage_notes = noteDosageNotes.trim() || undefined;
+          payload.items = [
+            {
+              product_id: noteProductId,
+              quantity: Number(noteProductQty),
+              unit: noteProductUnit.trim() || 'gram',
+            },
+          ];
+        }
+        const created = await apiClient.createCareActivity(payload);
+        createdKey = created?.id ? `care-${noteKind}-${created.id}` : null;
       } else {
-        payload.observation_date = noteDate;
-        payload.development_stage = noteDevStage;
-        if (noteFruitCount.trim()) payload.fruit_count = Number(noteFruitCount);
+        const payload: Record<string, unknown> = {
+          tree_id: noteTreeId,
+          notes: noteText.trim() || undefined,
+        };
+        if (noteKind === 'spraying') {
+          payload.activity_date = noteDate;
+          payload.spraying_method = noteSprayMethod;
+          payload.dosage_notes = noteDosageNotes.trim() || undefined;
+          payload.items = [
+            {
+              product_id: noteProductId,
+              quantity: Number(noteProductQty),
+              unit: noteProductUnit.trim() || 'ml',
+            },
+          ];
+        } else if (noteKind === 'flowering') {
+          payload.flowering_date = noteDate;
+          payload.flowering_status = noteFloweringStatus;
+          if (noteFlowerCount.trim()) payload.flower_count = Number(noteFlowerCount);
+        } else {
+          payload.observation_date = noteDate;
+          payload.development_stage = noteDevStage;
+          if (noteFruitCount.trim()) payload.fruit_count = Number(noteFruitCount);
+        }
+        const created = await apiClient.createActivity(
+          noteKind as Exclude<ActivityKind, 'watering' | 'pruning'>,
+          payload,
+        );
+        createdKey = created?.id ? `legacy-${noteKind}-${created.id}` : null;
       }
 
-      await apiClient.createActivity(noteKind, payload);
       setShowAddNote(false);
-      setFeedback(`Catatan ${NOTE_KIND_LABELS[noteKind]} berhasil disimpan pada ${garden.name}.`);
+      setLastSavedNoteKey(createdKey);
+      setFeedback(
+        `Catatan ${NOTE_KIND_LABELS[noteKind]} untuk ${garden.name} berhasil disimpan.`,
+      );
       void loadNotes();
     } catch (err) {
       setNoteFormError(err instanceof ApiError ? err.message : 'Gagal menyimpan catatan kebun.');
@@ -972,9 +1141,24 @@ export function PetaniGardenDashboard({
       onNavigate={onNavigate}
     >
       {feedback && (
-        <div className="alert-box alert-box--info" role="status">
-          <span className="alert-icon" aria-hidden="true">✓</span>
-          <span>{feedback}</span>
+        <div
+          className="alert-box alert-box--info"
+          role="status"
+          style={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}
+        >
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+            <span className="alert-icon" aria-hidden="true">✓</span>
+            <span>{feedback}</span>
+          </div>
+          {lastSavedNoteKey && tab !== 'notes' && canViewNotes && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-compact"
+              onClick={() => switchTab('notes')}
+            >
+              Lihat catatan baru
+            </button>
+          )}
         </div>
       )}
 
@@ -1167,7 +1351,7 @@ export function PetaniGardenDashboard({
           {/* TAB 1: RINGKASAN & CUACA */}
           {tab === 'overview' && (
             <>
-              {/* 5 Kartu Ringkasan Kebun Aktif (gaya sama dengan Dashboard Petani, khusus kebun ini) */}
+              {/* 1. 5 Kartu Ringkasan Kebun Aktif (gaya sama dengan Dashboard Petani, khusus kebun ini) */}
               <PetaniSummaryCards
                 gardensValue="1 kebun aktif"
                 gardensSubtext={garden.name}
@@ -1186,7 +1370,207 @@ export function PetaniGardenDashboard({
                 ariaLabel={`Ringkasan kebun ${garden.name}`}
               />
 
-              {/* Panel Cuaca khusus untuk kebun aktif */}
+              {/* 2. Shortcut Pekerjaan Kebun Aktif — tanpa mengulang angka ringkasan */}
+              <section aria-labelledby="garden-shortcuts-heading">
+                <h2 id="garden-shortcuts-heading" className="sr-only">
+                  Shortcut pekerjaan kebun {garden.name}
+                </h2>
+                <div className="petani-shortcut-grid">
+                  <article className="petani-shortcut-card">
+                    <div className="petani-shortcut-head">
+                      <h3 className="petani-shortcut-title">Pohon Kebun</h3>
+                      <p className="text-sm text-secondary" style={{ margin: 0 }}>
+                        Lihat daftar pohon, kelengkapan data tanam, pengukuran, dan QR untuk{' '}
+                        {garden.name}.
+                      </p>
+                    </div>
+                    <div className="petani-shortcut-actions">
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-compact"
+                        onClick={() => switchTab('trees')}
+                      >
+                        Buka Pohon →
+                      </button>
+                      {canManageTrees && (
+                        <button
+                          type="button"
+                          className="btn btn-outline btn-compact"
+                          onClick={() => {
+                            setTreeFormError(null);
+                            setShowAddTree(true);
+                          }}
+                        >
+                          Tambah pohon
+                        </button>
+                      )}
+                    </div>
+                  </article>
+
+                  {canViewNotes && (
+                    <article className="petani-shortcut-card">
+                      <div className="petani-shortcut-head">
+                        <h3 className="petani-shortcut-title">Aktivitas / Perawatan</h3>
+                        <p className="text-sm text-secondary" style={{ margin: 0 }}>
+                          Penyiraman, pemupukan, pruning, penyemprotan, pembungaan, dan buah untuk{' '}
+                          {garden.name}.
+                        </p>
+                      </div>
+                      <div className="petani-shortcut-actions">
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-compact"
+                          onClick={() => switchTab('notes')}
+                        >
+                          Buka Aktivitas →
+                        </button>
+                        {canRecordNotes && (
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-compact"
+                            onClick={() => openAddNoteModal('watering')}
+                          >
+                            Catat aktivitas
+                          </button>
+                        )}
+                      </div>
+                    </article>
+                  )}
+
+                  {canViewHarvest && (
+                    <article className="petani-shortcut-card">
+                      <div className="petani-shortcut-head">
+                        <h3 className="petani-shortcut-title">Panen Kebun</h3>
+                        <p className="text-sm text-secondary" style={{ margin: 0 }}>
+                          Kelola sesi panen, hasil per pohon, penjualan, dan laporan khusus{' '}
+                          {garden.name}.
+                        </p>
+                      </div>
+                      <div className="petani-shortcut-actions">
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-compact"
+                          onClick={() => switchTab('harvest')}
+                        >
+                          Buka Panen →
+                        </button>
+                      </div>
+                    </article>
+                  )}
+                </div>
+              </section>
+
+              {/* 3. Perlu diselesaikan di kebun ini — tampil sebelum histori sekunder */}
+              {(needsCompletion || gardenAttentionTrees.length > 0) && (
+                <section
+                  className="card petani-reminder-section"
+                  aria-labelledby="garden-actions-needed-heading"
+                >
+                  <div className="petani-reminder-heading-row">
+                    <div className="petani-reminder-title-group">
+                      <span className="petani-reminder-alert-icon" aria-hidden="true">
+                        !
+                      </span>
+                      <h2
+                        id="garden-actions-needed-heading"
+                        className="panel-heading"
+                        style={{ margin: 0 }}
+                      >
+                        Perlu diselesaikan di {garden.name}
+                      </h2>
+                    </div>
+                    <span className="status-badge status-badge--warning">
+                      <span aria-hidden="true">⚠</span>
+                      <span>Perlu tindakan</span>
+                    </span>
+                    <span className="petani-reminder-count">
+                      {formatNumberId((needsCompletion ? 1 : 0) + gardenAttentionTrees.length)} item
+                    </span>
+                  </div>
+                  <div className="petani-list-stack" style={{ marginTop: 14 }}>
+                    {needsCompletion && (
+                      <div className="petani-reminder-row">
+                        <div className="petani-activity-row-main">
+                          <strong>{garden.name}</strong>
+                          <span className="text-sm text-secondary">
+                            {isIncompleteLocation
+                              ? 'Lokasi kebun (Provinsi, Kabupaten/Kota, Kecamatan, Desa, Blok) dan luas m² belum dilengkapi.'
+                              : 'Luas kebun (m²) atau patokan/deskripsi kebun belum dilengkapi.'}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-compact"
+                          onClick={() => openEditModal('complete')}
+                        >
+                          Lengkapi data kebun
+                        </button>
+                      </div>
+                    )}
+                    {gardenAttentionTrees.slice(0, 4).map((t) => {
+                      const missingPlanting = !t.planted_at && t.planting_age_months == null;
+                      const label =
+                        t.tree_name?.trim() ||
+                        t.tree_identity_number ||
+                        t.tree_code ||
+                        'Pohon';
+                      const reasons = [
+                        ...(missingPlanting ? ['Data tanam belum lengkap'] : []),
+                        ...(t.status === 'sick' ? ['Status sakit'] : []),
+                        ...(t.status === 'monitoring' ? ['Sedang dipantau'] : []),
+                      ].join(' · ');
+                      return (
+                        <div key={t.id} className="petani-reminder-row">
+                          <div className="petani-activity-row-main">
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                              <strong>{label}</strong>
+                              {missingPlanting && (
+                                <span className="status-badge status-badge--warning">
+                                  <span aria-hidden="true">⚠</span>
+                                  <span>Data tanam belum lengkap</span>
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-sm text-secondary">
+                              {garden.name} · {reasons}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-compact"
+                            onClick={() =>
+                              onNavigate(
+                                missingPlanting
+                                  ? `${ROUTES.treeDetail(t.id)}?complete=1`
+                                  : ROUTES.treeDetail(t.id),
+                              )
+                            }
+                          >
+                            {missingPlanting ? 'Lengkapi data pohon' : 'Lihat detail'}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {gardenAttentionTrees.length > 4 && (
+                    <div style={{ marginTop: 10 }}>
+                      <button
+                        type="button"
+                        className="text-link-btn"
+                        onClick={() => {
+                          setTreeMissingOnly(true);
+                          switchTab('trees');
+                        }}
+                      >
+                        Lihat semua {formatNumberId(gardenAttentionTrees.length)} pohon yang perlu
+                        perhatian →
+                      </button>
+                    </div>
+                  )}
+                </section>
+              )}
+
+              {/* 4. Panel Cuaca khusus untuk kebun aktif */}
               <section className="weather-banner" aria-labelledby="garden-weather-heading">
                 <div className="weather-banner-head">
                   <div className="weather-banner-title-group">
@@ -1283,104 +1667,116 @@ export function PetaniGardenDashboard({
                 )}
               </section>
 
-              {needsCompletion && (
-                <section
-                  className="alert-box alert-box--info"
-                  role="status"
-                  style={{
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    flexWrap: 'wrap',
-                  }}
-                >
-                  <div>
-                    <strong>Lengkapi data kebun</strong>
-                    <div className="text-sm text-secondary">
-                      Tambahkan luas kebun (m²) serta patokan atau deskripsi agar informasi kebun
-                      semakin lengkap.
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-compact"
-                    onClick={() => openEditModal('complete')}
-                  >
-                    Lengkapi data kebun
-                  </button>
-                </section>
-              )}
-
-              {/* Ringkasan Cepat Operasional Kebun Aktif */}
-              <section aria-labelledby="garden-overview-metrics">
-                <h2 id="garden-overview-metrics" className="sr-only">
-                  Ringkasan operasional kebun
-                </h2>
-                <div className="kpi-grid">
-                  <article className="kpi-card">
-                    <span className="kpi-label">Pohon di Kebun Ini</span>
-                    <span className="kpi-value">
-                      {formatNumberId(garden.trees_count ?? trees.length)}
-                      <span className="kpi-unit">pohon</span>
-                    </span>
-                    <span className="kpi-sub">
-                      {formatNumberId(garden.active_trees_count ?? 0)} aktif •{' '}
-                      {formatNumberId(garden.inactive_trees_count ?? 0)} nonaktif
-                    </span>
-                    <button
-                      type="button"
-                      className="kpi-link"
-                      onClick={() => switchTab('trees')}
-                    >
-                      Kelola pohon →
-                    </button>
-                  </article>
-
+              {/* 5. Ringkasan Histori Terbaru (maks 3 item per bagian; hindari tabel panjang di Dashboard Kebun) */}
+              {(canViewNotes || canViewHarvest) && (
+                <div className="petani-recent-grid">
                   {canViewNotes && (
-                    <article className="kpi-card">
-                      <span className="kpi-label">Catatan Kebun</span>
-                      <span className="kpi-value">
-                        {loadingNotes && !notesLoaded
-                          ? '…'
-                          : formatNumberId(notes.length)}
-                        <span className="kpi-unit">catatan</span>
-                      </span>
-                      <span className="kpi-sub">
-                        Pemupukan, penyemprotan, pembungaan, perkembangan buah
-                      </span>
-                      <button
-                        type="button"
-                        className="kpi-link"
-                        onClick={() => switchTab('notes')}
-                      >
-                        Buka catatan kebun →
-                      </button>
-                    </article>
+                    <section className="card" aria-labelledby="garden-recent-notes-heading">
+                      <div className="page-header-row" style={{ gap: 8 }}>
+                        <h2
+                          id="garden-recent-notes-heading"
+                          className="panel-heading"
+                          style={{ margin: 0 }}
+                        >
+                          Aktivitas terbaru
+                        </h2>
+                        <button
+                          type="button"
+                          className="text-link-btn"
+                          onClick={() => switchTab('notes')}
+                        >
+                          Lihat semua →
+                        </button>
+                      </div>
+                      {loadingNotes && !notesLoaded ? (
+                        <p className="text-sm text-secondary" style={{ marginTop: 12 }} role="status">
+                          Memuat aktivitas kebun…
+                        </p>
+                      ) : notes.length === 0 ? (
+                        <p className="text-sm text-secondary" style={{ marginTop: 12 }}>
+                          Belum ada aktivitas tercatat di {garden.name}.
+                        </p>
+                      ) : (
+                        <div className="petani-list-stack" style={{ marginTop: 12 }}>
+                          {notes.slice(0, 3).map((entry) => (
+                            <button
+                              key={entry.key}
+                              type="button"
+                              className="petani-activity-row-btn"
+                              onClick={() => switchTab('notes')}
+                            >
+                              <div className="petani-activity-row-main">
+                                <strong>{entry.kindLabel}</strong>
+                                <span className="text-sm text-secondary">
+                                  {entry.targetType === 'garden'
+                                    ? `${garden.name} · Per kebun`
+                                    : `${entry.treeLabel} · Per pohon`}
+                                </span>
+                              </div>
+                              <span className="text-sm text-secondary tabular-nums">
+                                {formatDateId(entry.date)}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </section>
                   )}
 
                   {canViewHarvest && (
-                    <article className="kpi-card">
-                      <span className="kpi-label">Panen Kebun Ini</span>
-                      <span className="kpi-value">
-                        {loadingHarvest && !harvestLoaded
-                          ? '…'
-                          : formatDecimalId(totalHarvestWeight)}
-                        <span className="kpi-unit">kg</span>
-                      </span>
-                      <span className="kpi-sub">
-                        {formatNumberId(totalHarvestFruits)} buah • {formatNumberId(totalHarvestRecords)}{' '}
-                        catatan panen
-                      </span>
-                      <button
-                        type="button"
-                        className="kpi-link"
-                        onClick={() => switchTab('harvest')}
-                      >
-                        Buka panen &amp; laporan →
-                      </button>
-                    </article>
+                    <section className="card" aria-labelledby="garden-recent-harvest-heading">
+                      <div className="page-header-row" style={{ gap: 8 }}>
+                        <h2
+                          id="garden-recent-harvest-heading"
+                          className="panel-heading"
+                          style={{ margin: 0 }}
+                        >
+                          Panen terbaru
+                        </h2>
+                        <button
+                          type="button"
+                          className="text-link-btn"
+                          onClick={() => switchTab('harvest')}
+                        >
+                          Lihat semua →
+                        </button>
+                      </div>
+                      {loadingHarvest && !harvestLoaded ? (
+                        <p className="text-sm text-secondary" style={{ marginTop: 12 }} role="status">
+                          Memuat sesi panen…
+                        </p>
+                      ) : sessions.length === 0 ? (
+                        <p className="text-sm text-secondary" style={{ marginTop: 12 }}>
+                          Belum ada sesi panen tercatat di {garden.name}.
+                        </p>
+                      ) : (
+                        <div className="petani-list-stack" style={{ marginTop: 12 }}>
+                          {sessions.slice(0, 3).map((ses) => (
+                            <button
+                              key={ses.id}
+                              type="button"
+                              className="petani-activity-row-btn"
+                              onClick={() => switchTab('harvest')}
+                            >
+                              <div className="petani-activity-row-main">
+                                <strong>{ses.session_name || 'Sesi Panen'}</strong>
+                                <span className="text-sm text-secondary">
+                                  {ses.total_weight_kg != null
+                                    ? `${formatDecimalId(ses.total_weight_kg)} kg (${formatNumberId(ses.total_fruits ?? 0)} buah)`
+                                    : `${formatNumberId(ses.records_count ?? 0)} catatan`}
+                                </span>
+                              </div>
+                              <span className="text-sm text-secondary tabular-nums">
+                                {formatDateId(ses.harvest_date)}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </section>
                   )}
                 </div>
-              </section>
+              )}
             </>
           )}
 
@@ -1515,6 +1911,18 @@ export function PetaniGardenDashboard({
                     <option value="inactive">Nonaktif</option>
                   </select>
                 </div>
+                <div className="field" style={{ alignSelf: 'end' }}>
+                  <button
+                    type="button"
+                    className={
+                      treeMissingOnly ? 'btn btn-primary btn-compact' : 'btn btn-secondary btn-compact'
+                    }
+                    aria-pressed={treeMissingOnly}
+                    onClick={() => setTreeMissingOnly((prev) => !prev)}
+                  >
+                    Data tanam belum lengkap
+                  </button>
+                </div>
               </div>
 
               {filteredTrees.length === 0 ? (
@@ -1570,7 +1978,7 @@ export function PetaniGardenDashboard({
             </section>
           )}
 
-          {/* TAB 4: CATATAN KEBUN (Unified 4-in-1: Pemupukan, Penyemprotan, Pembungaan, Perkembangan buah) */}
+          {/* TAB 4: CATATAN KEBUN (Unified 6-type Aktivitas/Perawatan untuk kebun aktif) */}
           {tab === 'notes' && canViewNotes && (
             <section className="card" aria-labelledby="garden-notes-heading">
               <div className="page-header-row">
@@ -1579,16 +1987,15 @@ export function PetaniGardenDashboard({
                     Catatan Kebun — {garden.name}
                   </h2>
                   <p className="text-sm text-secondary" style={{ marginTop: 4 }}>
-                    Pemupukan, penyemprotan, pembungaan, dan perkembangan buah khusus untuk kebun
-                    ini.
+                    Penyiraman, pemupukan, pruning, penyemprotan, pembungaan, dan perkembangan buah
+                    khusus untuk kebun ini.
                   </p>
                 </div>
                 {canRecordNotes && (
                   <button
                     type="button"
                     className="btn btn-primary"
-                    disabled={trees.length === 0}
-                    onClick={() => openAddNoteModal(noteFilter === 'all' ? 'fertilization' : noteFilter)}
+                    onClick={() => openAddNoteModal(noteFilter === 'all' ? 'watering' : noteFilter)}
                   >
                     Tambah catatan
                   </button>
@@ -1599,7 +2006,9 @@ export function PetaniGardenDashboard({
                 {(
                   [
                     ['all', 'Semua'],
+                    ['watering', 'Penyiraman'],
                     ['fertilization', 'Pemupukan'],
+                    ['pruning', 'Pruning'],
                     ['spraying', 'Penyemprotan'],
                     ['flowering', 'Pembungaan'],
                     ['fruit_development', 'Perkembangan buah'],
@@ -1608,6 +2017,7 @@ export function PetaniGardenDashboard({
                   <button
                     key={key}
                     type="button"
+                    aria-pressed={noteFilter === key}
                     className={
                       noteFilter === key
                         ? 'btn btn-primary btn-compact'
@@ -1643,49 +2053,110 @@ export function PetaniGardenDashboard({
                 <div className="empty-state" style={{ marginTop: 18 }}>
                   <strong>Belum ada catatan untuk kebun ini</strong>
                   <p>
-                    {trees.length === 0
-                      ? 'Tambahkan pohon terlebih dahulu di tab Pohon sebelum membuat catatan kebun.'
-                      : 'Tekan Tambah catatan untuk mencatat pemupukan, penyemprotan, pembungaan, atau perkembangan buah.'}
+                    Tekan Tambah catatan untuk mencatat penyiraman, pemupukan, pruning, penyemprotan,
+                    pembungaan, atau perkembangan buah pada {garden.name}.
                   </p>
                 </div>
               ) : (
-                <div className="table-wrap" style={{ marginTop: 18 }}>
-                  <table className="data-table">
-                    <thead>
-                      <tr>
-                        <th>Tanggal</th>
-                        <th>Jenis</th>
-                        <th>Pohon &amp; Kebun</th>
-                        <th>Ringkasan</th>
-                        <th>Pencatat</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {visibleNotes.map((entry) => (
-                        <tr key={entry.key}>
-                          <td>{formatDateId(entry.date)}</td>
-                          <td>
-                            <span className="status-badge">
-                              <span>{entry.kindLabel}</span>
-                            </span>
-                          </td>
-                          <td>
-                            <button
-                              type="button"
-                              className="table-primary-link"
-                              onClick={() => onNavigate(ROUTES.treeDetail(entry.treeId))}
+                <>
+                  <div className="territory-desktop-table">
+                    <div
+                      className="table-wrap"
+                      tabIndex={0}
+                      role="region"
+                      aria-label={`Daftar catatan kebun ${garden.name}`}
+                      style={{ marginTop: 18 }}
+                    >
+                      <table className="data-table">
+                        <thead>
+                          <tr>
+                            <th scope="col">Tanggal</th>
+                            <th scope="col">Jenis</th>
+                            <th scope="col">Sasaran</th>
+                            <th scope="col">Ringkasan</th>
+                            <th scope="col">Pencatat</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {visibleNotes.map((entry) => (
+                            <tr
+                              key={entry.key}
+                              className={entry.key === lastSavedNoteKey ? 'row-just-created' : undefined}
                             >
-                              {entry.treeLabel}
-                            </button>
-                            <div className="text-sm text-secondary">{garden.name}</div>
-                          </td>
-                          <td>{entry.summary}</td>
-                          <td>{entry.recorderName}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                              <td className="tabular-nums">{formatDateId(entry.date)}</td>
+                              <td>
+                                <span className="status-badge">
+                                  <span>{entry.kindLabel}</span>
+                                </span>
+                              </td>
+                              <td>
+                                {entry.targetType === 'garden' || !entry.treeId ? (
+                                  <>
+                                    <strong>{garden.name}</strong>
+                                    <div className="text-sm text-secondary">Per kebun</div>
+                                  </>
+                                ) : (
+                                  <>
+                                    <button
+                                      type="button"
+                                      className="table-primary-link"
+                                      onClick={() => onNavigate(ROUTES.treeDetail(entry.treeId!))}
+                                    >
+                                      {entry.treeLabel}
+                                    </button>
+                                    <div className="text-sm text-secondary">
+                                      {garden.name} · Per pohon
+                                    </div>
+                                  </>
+                                )}
+                              </td>
+                              <td>{entry.summary}</td>
+                              <td>{entry.recorderName}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  <div
+                    className="territory-mobile-list"
+                    style={{ marginTop: 18 }}
+                    aria-label={`Daftar catatan kebun ${garden.name}`}
+                  >
+                    {visibleNotes.map((entry) => (
+                      <article
+                        key={entry.key}
+                        className={
+                          entry.key === lastSavedNoteKey
+                            ? 'garden-mobile-card row-just-created'
+                            : 'garden-mobile-card'
+                        }
+                      >
+                        <div className="garden-mobile-head">
+                          <div>
+                            <h3 className="garden-mobile-title">{entry.kindLabel}</h3>
+                            <p className="text-sm text-secondary" style={{ margin: 0 }}>
+                              {formatDateId(entry.date)} ·{' '}
+                              {entry.targetType === 'garden'
+                                ? `${garden.name} (Per kebun)`
+                                : `${entry.treeLabel} (Per pohon)`}
+                            </p>
+                          </div>
+                          <span className="status-badge">
+                            <span>{entry.targetType === 'garden' ? 'Per kebun' : 'Per pohon'}</span>
+                          </span>
+                        </div>
+                        <p className="text-sm" style={{ margin: 0 }}>
+                          {entry.summary}
+                        </p>
+                        <div className="text-sm text-secondary">
+                          Pencatat: {entry.recorderName}
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                </>
               )}
             </section>
           )}
@@ -2235,7 +2706,7 @@ export function PetaniGardenDashboard({
         </form>
       </ModalDialog>
 
-      {/* Modal Tambah Catatan Kebun (4 jenis dalam 1 modal terpadu) */}
+      {/* Modal Tambah Catatan Kebun — alur bertahap 3 langkah, kebun aktif otomatis */}
       <ModalDialog
         open={showAddNote && Boolean(garden)}
         titleId="pgd-add-note-title"
@@ -2243,270 +2714,511 @@ export function PetaniGardenDashboard({
         busy={savingNote}
         wide
       >
-        <h2 id="pgd-add-note-title">Tambah Catatan Kebun</h2>
+        <h2 id="pgd-add-note-title">Catat Aktivitas Kebun</h2>
         <p className="text-sm text-secondary">
-          Kebun aktif: <strong>{garden?.name}</strong>
+          Kebun aktif terpilih otomatis: <strong>{garden?.name}</strong>
         </p>
         {noteFormError && (
           <div className="alert-box alert-box--error" role="alert">
+            <span className="alert-icon" aria-hidden="true">!</span>
             <span>{noteFormError}</span>
           </div>
         )}
         <form onSubmit={handleSaveNote} className="auth-form" noValidate>
-          <div className="form-grid-2">
-            <div className="field">
-              <label htmlFor="pgd-note-kind" className="field-label">
-                Jenis Catatan
-              </label>
-              <select
-                id="pgd-note-kind"
-                className="field-input"
-                value={noteKind}
-                disabled={savingNote}
-                onChange={(e) => {
-                  const next = e.target.value as ActivityKind;
-                  setNoteKind(next);
-                  setNoteProductUnit(next === 'spraying' ? 'ml' : 'gram');
-                  setNoteFormError(null);
-                }}
-              >
-                <option value="fertilization">Pemupukan</option>
-                <option value="spraying">Penyemprotan</option>
-                <option value="flowering">Pembungaan</option>
-                <option value="fruit_development">Perkembangan buah</option>
-              </select>
-            </div>
-
-            <div className="field">
-              <label htmlFor="pgd-note-date" className="field-label">
-                Tanggal
-              </label>
-              <input
-                id="pgd-note-date"
-                type="date"
-                className="field-input"
-                value={noteDate}
-                disabled={savingNote}
-                onChange={(e) => setNoteDate(e.target.value)}
-              />
-            </div>
-          </div>
-
-          <div className="field">
-            <label htmlFor="pgd-note-tree" className="field-label">
-              Pohon (di {garden?.name})
-            </label>
-            <select
-              id="pgd-note-tree"
-              className="field-input"
-              value={noteTreeId}
-              disabled={savingNote}
-              onChange={(e) => setNoteTreeId(e.target.value)}
-            >
-              <option value="">-- Pilih pohon --</option>
-              {trees.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.tree_name || t.tree_code}
-                  {t.tree_identity_number ? ` (${t.tree_identity_number})` : ''}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {(noteKind === 'fertilization' || noteKind === 'spraying') && (
-            <>
-              <div className="form-grid-2">
-                <div className="field">
-                  <label htmlFor="pgd-note-method" className="field-label">
-                    {noteKind === 'fertilization' ? 'Metode Pemupukan' : 'Metode Penyemprotan'}
+          {/* Langkah 1: Pilih jenis aktivitas */}
+          <div className="activity-step-block">
+            <fieldset className="activity-target-fieldset">
+              <legend className="activity-step-header">
+                <span className="activity-step-badge" aria-hidden="true">1</span>
+                <span>Pilih jenis aktivitas</span>
+              </legend>
+              <div className="activity-type-radio-grid">
+                {ALL_NOTE_KINDS.map((kind) => (
+                  <label key={kind} className="activity-type-radio-pill">
+                    <input
+                      type="radio"
+                      name="pgd-note-kind"
+                      value={kind}
+                      checked={noteKind === kind}
+                      disabled={savingNote}
+                      onChange={() => {
+                        setNoteKind(kind);
+                        setNoteProductUnit(kind === 'spraying' ? 'ml' : 'gram');
+                        if (!supportsGardenTarget(kind)) {
+                          setNoteTargetType('tree');
+                        } else if (trees.length === 0) {
+                          setNoteTargetType('garden');
+                        }
+                        setNoteFormError(null);
+                        setNoteFieldErrors({});
+                      }}
+                    />
+                    <span>{NOTE_KIND_LABELS[kind]}</span>
                   </label>
-                  {noteKind === 'fertilization' ? (
-                    <select
-                      id="pgd-note-method"
-                      className="field-input"
-                      value={noteFertMethod}
-                      disabled={savingNote}
-                      onChange={(e) => setNoteFertMethod(e.target.value)}
-                    >
-                      <option value="tabur">Tabur</option>
-                      <option value="kocor">Kocor</option>
-                      <option value="tanam">Tanam / Benam</option>
-                      <option value="semprot_daun">Semprot Daun</option>
-                    </select>
-                  ) : (
-                    <select
-                      id="pgd-note-method"
-                      className="field-input"
-                      value={noteSprayMethod}
-                      disabled={savingNote}
-                      onChange={(e) => setNoteSprayMethod(e.target.value)}
-                    >
-                      <option value="kabut_daun">Kabut Daun</option>
-                      <option value="batang">Semprot Batang</option>
-                      <option value="tanah">Semprot Tanah</option>
-                    </select>
-                  )}
-                </div>
+                ))}
+              </div>
+            </fieldset>
+          </div>
 
+          {/* Langkah 2: Sasaran & tanggal (kebun aktif terkunci) */}
+          <div className="activity-step-block">
+            <div className="activity-step-header">
+              <span className="activity-step-badge" aria-hidden="true">2</span>
+              <span>Sasaran &amp; tanggal ({garden?.name})</span>
+            </div>
+
+            {supportsGardenTarget(noteKind) ? (
+              <fieldset className="activity-target-fieldset">
+                <legend className="field-label">Aktivitas dicatat untuk</legend>
+                <div className="activity-target-options">
+                  <label
+                    className={
+                      noteTargetType === 'tree'
+                        ? 'activity-target-option is-active'
+                        : 'activity-target-option'
+                    }
+                  >
+                    <input
+                      type="radio"
+                      name="pgd-note-target"
+                      value="tree"
+                      checked={noteTargetType === 'tree'}
+                      disabled={savingNote}
+                      onChange={() => {
+                        setNoteTargetType('tree');
+                        setNoteTreeId(trees.length === 1 ? trees[0].id : '');
+                        setNoteFieldErrors((prev) => ({ ...prev, tree: '' }));
+                      }}
+                    />
+                    <span>
+                      <strong>Per pohon</strong>
+                      <small>Pilih satu pohon di {garden?.name}.</small>
+                    </span>
+                  </label>
+                  <label
+                    className={
+                      noteTargetType === 'garden'
+                        ? 'activity-target-option is-active'
+                        : 'activity-target-option'
+                    }
+                  >
+                    <input
+                      type="radio"
+                      name="pgd-note-target"
+                      value="garden"
+                      checked={noteTargetType === 'garden'}
+                      disabled={savingNote}
+                      onChange={() => {
+                        setNoteTargetType('garden');
+                        setNoteTreeId('');
+                        setNoteFieldErrors((prev) => ({ ...prev, tree: '' }));
+                      }}
+                    />
+                    <span>
+                      <strong>Per kebun</strong>
+                      <small>Satu catatan berlaku untuk seluruh {garden?.name}.</small>
+                    </span>
+                  </label>
+                </div>
+              </fieldset>
+            ) : (
+              <p className="text-sm text-secondary" style={{ margin: 0 }}>
+                {NOTE_KIND_LABELS[noteKind]} dicatat <strong>per pohon</strong> pada {garden?.name}.
+              </p>
+            )}
+
+            <div className="form-grid-2">
+              {(!supportsGardenTarget(noteKind) || noteTargetType === 'tree') && (
                 <div className="field">
-                  <label htmlFor="pgd-note-product" className="field-label">
-                    Produk Pertanian
+                  <label htmlFor="pgd-note-tree" className="field-label">
+                    Pohon di {garden?.name} <span aria-hidden="true">*</span>
                   </label>
                   <select
-                    id="pgd-note-product"
+                    id="pgd-note-tree"
                     className="field-input"
-                    value={noteProductId}
-                    disabled={savingNote}
+                    value={noteTreeId}
+                    disabled={savingNote || trees.length === 0}
+                    aria-invalid={Boolean(noteFieldErrors.tree)}
+                    aria-describedby={noteFieldErrors.tree ? 'pgd-note-tree-err' : undefined}
                     onChange={(e) => {
-                      const pid = e.target.value;
-                      setNoteProductId(pid);
-                      const prod = products.find((p) => p.id === pid);
-                      if (prod?.unit) setNoteProductUnit(prod.unit);
+                      setNoteTreeId(e.target.value);
+                      if (noteFieldErrors.tree) setNoteFieldErrors((p) => ({ ...p, tree: '' }));
                     }}
                   >
-                    <option value="">-- Pilih produk --</option>
-                    {products.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                        {p.brand ? ` (${p.brand})` : ''}
+                    <option value="">
+                      {trees.length === 0 ? 'Belum ada pohon di kebun ini' : 'Pilih pohon…'}
+                    </option>
+                    {trees.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.tree_name || t.tree_identity_number || t.tree_code}
                       </option>
                     ))}
                   </select>
+                  {noteFieldErrors.tree && (
+                    <span id="pgd-note-tree-err" className="field-error">
+                      <span aria-hidden="true">!</span>
+                      <span>{noteFieldErrors.tree}</span>
+                    </span>
+                  )}
                 </div>
-              </div>
+              )}
 
+              <div className="field">
+                <label htmlFor="pgd-note-date" className="field-label">
+                  Tanggal Kegiatan <span aria-hidden="true">*</span>
+                </label>
+                <input
+                  id="pgd-note-date"
+                  type="date"
+                  className="field-input"
+                  value={noteDate}
+                  disabled={savingNote}
+                  aria-invalid={Boolean(noteFieldErrors.date)}
+                  aria-describedby={noteFieldErrors.date ? 'pgd-note-date-err' : undefined}
+                  onChange={(e) => {
+                    setNoteDate(e.target.value);
+                    if (noteFieldErrors.date) setNoteFieldErrors((p) => ({ ...p, date: '' }));
+                  }}
+                />
+                {noteFieldErrors.date && (
+                  <span id="pgd-note-date-err" className="field-error">
+                    <span aria-hidden="true">!</span>
+                    <span>{noteFieldErrors.date}</span>
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Langkah 3: Rincian sesuai jenis aktivitas */}
+          <div className="activity-step-block">
+            <div className="activity-step-header">
+              <span className="activity-step-badge" aria-hidden="true">3</span>
+              <span>Rincian {NOTE_KIND_LABELS[noteKind]}</span>
+            </div>
+
+            {noteKind === 'watering' && (
               <div className="form-grid-2">
                 <div className="field">
-                  <label htmlFor="pgd-note-qty" className="field-label">
-                    Jumlah Dosis
+                  <label htmlFor="pgd-note-water-method" className="field-label">
+                    Metode Penyiraman
                   </label>
-                  <input
-                    id="pgd-note-qty"
-                    type="number"
-                    min="0.01"
-                    step="any"
+                  <select
+                    id="pgd-note-water-method"
                     className="field-input"
-                    value={noteProductQty}
+                    value={noteWateringMethod}
                     disabled={savingNote}
-                    onChange={(e) => setNoteProductQty(e.target.value)}
-                    placeholder="Contoh: 250"
-                  />
+                    onChange={(e) => setNoteWateringMethod(e.target.value)}
+                  >
+                    <option value="manual">Manual</option>
+                    <option value="drip">Irigasi tetes</option>
+                    <option value="sprinkler">Sprinkler</option>
+                    <option value="other">Lainnya</option>
+                  </select>
                 </div>
                 <div className="field">
-                  <label htmlFor="pgd-note-unit" className="field-label">
-                    Satuan
+                  <label htmlFor="pgd-note-water-amount" className="field-label">
+                    Volume Air (Opsional, liter)
                   </label>
                   <input
-                    id="pgd-note-unit"
-                    type="text"
+                    id="pgd-note-water-amount"
+                    type="number"
+                    min="0.001"
+                    step="any"
                     className="field-input"
-                    value={noteProductUnit}
+                    value={noteWateringAmount}
                     disabled={savingNote}
-                    onChange={(e) => setNoteProductUnit(e.target.value)}
+                    aria-invalid={Boolean(noteFieldErrors.wateringAmount)}
+                    aria-describedby={
+                      noteFieldErrors.wateringAmount ? 'pgd-note-water-err' : undefined
+                    }
+                    onChange={(e) => {
+                      setNoteWateringAmount(e.target.value);
+                      if (noteFieldErrors.wateringAmount) {
+                        setNoteFieldErrors((p) => ({ ...p, wateringAmount: '' }));
+                      }
+                    }}
+                    placeholder="Contoh: 20"
                   />
+                  {noteFieldErrors.wateringAmount && (
+                    <span id="pgd-note-water-err" className="field-error">
+                      <span aria-hidden="true">!</span>
+                      <span>{noteFieldErrors.wateringAmount}</span>
+                    </span>
+                  )}
                 </div>
               </div>
+            )}
 
+            {noteKind === 'pruning' && (
               <div className="field">
-                <label htmlFor="pgd-note-dosage" className="field-label">
-                  Catatan Dosis (Opsional)
-                </label>
-                <input
-                  id="pgd-note-dosage"
-                  type="text"
-                  className="field-input"
-                  value={noteDosageNotes}
-                  disabled={savingNote}
-                  onChange={(e) => setNoteDosageNotes(e.target.value)}
-                />
-              </div>
-            </>
-          )}
-
-          {noteKind === 'flowering' && (
-            <div className="form-grid-2">
-              <div className="field">
-                <label htmlFor="pgd-note-fstatus" className="field-label">
-                  Status Pembungaan
+                <label htmlFor="pgd-note-pruning-method" className="field-label">
+                  Jenis Pruning
                 </label>
                 <select
-                  id="pgd-note-fstatus"
+                  id="pgd-note-pruning-method"
                   className="field-input"
-                  value={noteFloweringStatus}
+                  value={notePruningMethod}
                   disabled={savingNote}
-                  onChange={(e) => setNoteFloweringStatus(e.target.value)}
+                  onChange={(e) => setNotePruningMethod(e.target.value)}
                 >
-                  <option value="mulai">Mulai Berbunga</option>
-                  <option value="mekar">Mekar</option>
-                  <option value="penyerbukan">Penyerbukan</option>
-                  <option value="rontok">Rontok</option>
+                  <option value="sanitasi">Pemangkasan sanitasi</option>
+                  <option value="bentuk">Pemangkasan bentuk</option>
+                  <option value="produksi">Pemangkasan produksi</option>
+                  <option value="lainnya">Lainnya</option>
                 </select>
               </div>
-              <div className="field">
-                <label htmlFor="pgd-note-fcount" className="field-label">
-                  Perkiraan Jumlah Bunga (Opsional)
-                </label>
-                <input
-                  id="pgd-note-fcount"
-                  type="number"
-                  min="0"
-                  className="field-input"
-                  value={noteFlowerCount}
-                  disabled={savingNote}
-                  onChange={(e) => setNoteFlowerCount(e.target.value)}
-                />
-              </div>
-            </div>
-          )}
+            )}
 
-          {noteKind === 'fruit_development' && (
-            <div className="form-grid-2">
-              <div className="field">
-                <label htmlFor="pgd-note-dstage" className="field-label">
-                  Tahap Perkembangan Buah
-                </label>
-                <select
-                  id="pgd-note-dstage"
-                  className="field-input"
-                  value={noteDevStage}
-                  disabled={savingNote}
-                  onChange={(e) => setNoteDevStage(e.target.value)}
-                >
-                  <option value="pentil">Pentil</option>
-                  <option value="pembesaran">Pembesaran</option>
-                  <option value="matang_fisiologis">Matang Fisiologis</option>
-                  <option value="siap_panen">Siap Panen</option>
-                </select>
-              </div>
-              <div className="field">
-                <label htmlFor="pgd-note-frcount" className="field-label">
-                  Perkiraan Jumlah Buah (Opsional)
-                </label>
-                <input
-                  id="pgd-note-frcount"
-                  type="number"
-                  min="0"
-                  className="field-input"
-                  value={noteFruitCount}
-                  disabled={savingNote}
-                  onChange={(e) => setNoteFruitCount(e.target.value)}
-                />
-              </div>
-            </div>
-          )}
+            {(noteKind === 'fertilization' || noteKind === 'spraying') && (
+              <>
+                <div className="form-grid-2">
+                  <div className="field">
+                    <label htmlFor="pgd-note-method" className="field-label">
+                      {noteKind === 'fertilization' ? 'Metode Pemupukan' : 'Metode Penyemprotan'}
+                    </label>
+                    {noteKind === 'fertilization' ? (
+                      <select
+                        id="pgd-note-method"
+                        className="field-input"
+                        value={noteFertMethod}
+                        disabled={savingNote}
+                        onChange={(e) => setNoteFertMethod(e.target.value)}
+                      >
+                        <option value="tabur">Tabur</option>
+                        <option value="kocor">Kocor</option>
+                        <option value="semprot_daun">Semprot Daun</option>
+                        <option value="lainnya">Lainnya</option>
+                      </select>
+                    ) : (
+                      <select
+                        id="pgd-note-method"
+                        className="field-input"
+                        value={noteSprayMethod}
+                        disabled={savingNote}
+                        onChange={(e) => setNoteSprayMethod(e.target.value)}
+                      >
+                        <option value="kabut_daun">Kabut Daun</option>
+                        <option value="batang">Semprot Batang</option>
+                        <option value="tanah">Semprot Tanah</option>
+                      </select>
+                    )}
+                  </div>
 
-          <div className="field">
-            <label htmlFor="pgd-note-text" className="field-label">
-              Catatan Tambahan (Opsional)
-            </label>
-            <input
-              id="pgd-note-text"
-              type="text"
-              className="field-input"
-              value={noteText}
-              disabled={savingNote}
-              onChange={(e) => setNoteText(e.target.value)}
-            />
+                  <div className="field">
+                    <label htmlFor="pgd-note-product" className="field-label">
+                      Produk Pertanian <span aria-hidden="true">*</span>
+                    </label>
+                    <select
+                      id="pgd-note-product"
+                      className="field-input"
+                      value={noteProductId}
+                      disabled={savingNote}
+                      aria-invalid={Boolean(noteFieldErrors.product)}
+                      aria-describedby={noteFieldErrors.product ? 'pgd-note-product-err' : undefined}
+                      onChange={(e) => {
+                        const pid = e.target.value;
+                        setNoteProductId(pid);
+                        const prod = products.find((p) => p.id === pid);
+                        if (prod?.unit) setNoteProductUnit(prod.unit);
+                        if (noteFieldErrors.product) {
+                          setNoteFieldErrors((p) => ({ ...p, product: '' }));
+                        }
+                      }}
+                    >
+                      <option value="">Pilih produk…</option>
+                      {products.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                          {p.brand ? ` (${p.brand})` : ''}
+                        </option>
+                      ))}
+                    </select>
+                    {noteFieldErrors.product && (
+                      <span id="pgd-note-product-err" className="field-error">
+                        <span aria-hidden="true">!</span>
+                        <span>{noteFieldErrors.product}</span>
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="form-grid-2">
+                  <div className="field">
+                    <label htmlFor="pgd-note-qty" className="field-label">
+                      Jumlah Dosis <span aria-hidden="true">*</span>
+                    </label>
+                    <input
+                      id="pgd-note-qty"
+                      type="number"
+                      min="0.01"
+                      step="any"
+                      className="field-input"
+                      value={noteProductQty}
+                      disabled={savingNote}
+                      aria-invalid={Boolean(noteFieldErrors.qty)}
+                      aria-describedby={noteFieldErrors.qty ? 'pgd-note-qty-err' : undefined}
+                      onChange={(e) => {
+                        setNoteProductQty(e.target.value);
+                        if (noteFieldErrors.qty) setNoteFieldErrors((p) => ({ ...p, qty: '' }));
+                      }}
+                      placeholder="Contoh: 250"
+                    />
+                    {noteFieldErrors.qty && (
+                      <span id="pgd-note-qty-err" className="field-error">
+                        <span aria-hidden="true">!</span>
+                        <span>{noteFieldErrors.qty}</span>
+                      </span>
+                    )}
+                  </div>
+                  <div className="field">
+                    <label htmlFor="pgd-note-unit" className="field-label">
+                      Satuan
+                    </label>
+                    <input
+                      id="pgd-note-unit"
+                      type="text"
+                      className="field-input"
+                      value={noteProductUnit}
+                      disabled={savingNote}
+                      onChange={(e) => setNoteProductUnit(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <div className="field">
+                  <label htmlFor="pgd-note-dosage" className="field-label">
+                    Catatan Dosis (Opsional)
+                  </label>
+                  <input
+                    id="pgd-note-dosage"
+                    type="text"
+                    className="field-input"
+                    value={noteDosageNotes}
+                    disabled={savingNote}
+                    onChange={(e) => setNoteDosageNotes(e.target.value)}
+                  />
+                </div>
+              </>
+            )}
+
+            {noteKind === 'flowering' && (
+              <div className="form-grid-2">
+                <div className="field">
+                  <label htmlFor="pgd-note-fstatus" className="field-label">
+                    Status Pembungaan
+                  </label>
+                  <select
+                    id="pgd-note-fstatus"
+                    className="field-input"
+                    value={noteFloweringStatus}
+                    disabled={savingNote}
+                    onChange={(e) => setNoteFloweringStatus(e.target.value)}
+                  >
+                    <option value="mulai">Mulai Berbunga</option>
+                    <option value="berbunga">Berbunga Penuh</option>
+                    <option value="selesai">Selesai Berbunga</option>
+                  </select>
+                </div>
+                <div className="field">
+                  <label htmlFor="pgd-note-fcount" className="field-label">
+                    Perkiraan Jumlah Bunga (Opsional)
+                  </label>
+                  <input
+                    id="pgd-note-fcount"
+                    type="number"
+                    min="0"
+                    step="1"
+                    className="field-input"
+                    value={noteFlowerCount}
+                    disabled={savingNote}
+                    aria-invalid={Boolean(noteFieldErrors.flowerCount)}
+                    aria-describedby={
+                      noteFieldErrors.flowerCount ? 'pgd-note-fcount-err' : undefined
+                    }
+                    onChange={(e) => {
+                      setNoteFlowerCount(e.target.value);
+                      if (noteFieldErrors.flowerCount) {
+                        setNoteFieldErrors((p) => ({ ...p, flowerCount: '' }));
+                      }
+                    }}
+                  />
+                  {noteFieldErrors.flowerCount && (
+                    <span id="pgd-note-fcount-err" className="field-error">
+                      <span aria-hidden="true">!</span>
+                      <span>{noteFieldErrors.flowerCount}</span>
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {noteKind === 'fruit_development' && (
+              <div className="form-grid-2">
+                <div className="field">
+                  <label htmlFor="pgd-note-dstage" className="field-label">
+                    Tahap Perkembangan Buah
+                  </label>
+                  <select
+                    id="pgd-note-dstage"
+                    className="field-input"
+                    value={noteDevStage}
+                    disabled={savingNote}
+                    onChange={(e) => setNoteDevStage(e.target.value)}
+                  >
+                    <option value="pentil">Pembentukan Bakal Buah / Pentil</option>
+                    <option value="pembesaran">Pembesaran Buah</option>
+                    <option value="pematangan">Pematangan</option>
+                    <option value="siap_panen">Siap Panen</option>
+                    <option value="lainnya">Lainnya</option>
+                  </select>
+                </div>
+                <div className="field">
+                  <label htmlFor="pgd-note-frcount" className="field-label">
+                    Perkiraan Jumlah Buah (Opsional)
+                  </label>
+                  <input
+                    id="pgd-note-frcount"
+                    type="number"
+                    min="0"
+                    step="1"
+                    className="field-input"
+                    value={noteFruitCount}
+                    disabled={savingNote}
+                    aria-invalid={Boolean(noteFieldErrors.fruitCount)}
+                    aria-describedby={
+                      noteFieldErrors.fruitCount ? 'pgd-note-frcount-err' : undefined
+                    }
+                    onChange={(e) => {
+                      setNoteFruitCount(e.target.value);
+                      if (noteFieldErrors.fruitCount) {
+                        setNoteFieldErrors((p) => ({ ...p, fruitCount: '' }));
+                      }
+                    }}
+                  />
+                  {noteFieldErrors.fruitCount && (
+                    <span id="pgd-note-frcount-err" className="field-error">
+                      <span aria-hidden="true">!</span>
+                      <span>{noteFieldErrors.fruitCount}</span>
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+
+            <div className="field">
+              <label htmlFor="pgd-note-text" className="field-label">
+                Catatan Tambahan (Opsional)
+              </label>
+              <input
+                id="pgd-note-text"
+                type="text"
+                className="field-input"
+                value={noteText}
+                disabled={savingNote}
+                onChange={(e) => setNoteText(e.target.value)}
+              />
+            </div>
           </div>
 
           <div className="modal-actions">

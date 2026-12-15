@@ -375,7 +375,7 @@ export function PetaniDashboardView({ onNavigate }: PetaniDashboardViewProps) {
               title: g.name,
               detail: `Belum diisi: ${parts.join(' & ')}`,
               actionLabel: 'Lengkapi info kebun',
-              targetPath: `${ROUTES.gardenDetail(g.id)}?tab=info`,
+              targetPath: `${ROUTES.gardenDetail(g.id)}?tab=info&complete=1`,
             });
           }
         }
@@ -387,14 +387,15 @@ export function PetaniDashboardView({ onNavigate }: PetaniDashboardViewProps) {
       for (const t of scopedTrees) {
         const missingPlanting = !t.planted_at && t.planting_age_months == null;
         if (missingPlanting) {
-          const code = t.tree_identity_number || t.tree_code;
+          const fallbackLabel = t.tree_identity_number || t.tree_code;
+          const displayTitle = t.tree_name?.trim() || `Pohon ${fallbackLabel}`;
           const originGarden = t.garden?.name || gardenNameMap.get(t.garden_id) || 'Kebun';
           list.push({
             key: `tree-${t.id}`,
-            title: `Pohon ${code}`,
-            detail: `${originGarden} · Tanggal tanam/umur belum diisi`,
+            title: displayTitle,
+            detail: `${originGarden} · Data tanam belum lengkap (tanggal tanam/umur belum diisi)`,
             actionLabel: 'Lengkapi data pohon',
-            targetPath: ROUTES.treeDetail(t.id),
+            targetPath: `${ROUTES.treeDetail(t.id)}?complete=1`,
           });
         }
         if (list.length >= 5) break;
@@ -502,7 +503,7 @@ export function PetaniDashboardView({ onNavigate }: PetaniDashboardViewProps) {
         </div>
       )}
 
-      {/* 5 Kartu Ringkasan Utama Scope Petani */}
+      {/* 1. Ringkasan — 5 Kartu Ringkasan Utama Scope Petani */}
       <PetaniSummaryCards
         gardensValue={`${formatNumberId(gardensCount)} kebun`}
         totalAreaM2={totalAreaM2}
@@ -514,7 +515,56 @@ export function PetaniDashboardView({ onNavigate }: PetaniDashboardViewProps) {
         ariaLabel="Ringkasan kebun dan panen Petani"
       />
 
-      {/* Lanjutkan kebun terakhir (maksimal 1 kartu; disembunyikan jika belum ada riwayat) */}
+      {/* 2. Tindakan yang perlu dilakukan — hanya tampil bila ada data kebun/pohon terverifikasi belum lengkap */}
+      {!loading && incompleteReminders.length > 0 && (
+        <section
+          className="card petani-reminder-section"
+          aria-labelledby="petani-reminders-heading"
+        >
+          <div className="petani-reminder-heading-row">
+            <div className="petani-reminder-title-group">
+              <span className="petani-reminder-alert-icon" aria-hidden="true">
+                !
+              </span>
+              <h2 id="petani-reminders-heading" className="panel-heading" style={{ margin: 0 }}>
+                Perlu dilengkapi
+              </h2>
+            </div>
+            <span className="status-badge status-badge--warning">
+              <span aria-hidden="true">⚠</span>
+              <span>Perlu tindakan</span>
+            </span>
+            <span
+              className="petani-reminder-count"
+              aria-label={`${incompleteReminders.length} data perlu dilengkapi`}
+            >
+              {formatNumberId(incompleteReminders.length)} item
+            </span>
+          </div>
+          <p className="text-sm text-secondary" style={{ marginTop: 4 }}>
+            Selesaikan kelengkapan data kebun atau pohon berikut langsung pada objek terkait.
+          </p>
+          <div className="petani-list-stack" style={{ marginTop: 14 }}>
+            {incompleteReminders.map((rem) => (
+              <div key={rem.key} className="petani-reminder-row">
+                <div className="petani-activity-row-main">
+                  <strong>{rem.title}</strong>
+                  <span className="text-sm text-secondary">{rem.detail}</span>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-compact"
+                  onClick={() => onNavigate(rem.targetPath)}
+                >
+                  {rem.actionLabel}
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* 3. Akses ke kebun — Lanjutkan kebun terakhir (maks 1 kartu) + Daftar Kebun */}
       {!loading && lastOpenedGarden && (
         <section className="card" aria-labelledby="petani-last-garden-heading">
           <h2 id="petani-last-garden-heading" className="panel-heading" style={{ margin: 0 }}>
@@ -544,21 +594,32 @@ export function PetaniDashboardView({ onNavigate }: PetaniDashboardViewProps) {
             </p>
           </div>
 
-          {gardens.length > 3 && (
-            <div className="search-form" role="search">
-              <label htmlFor="petani-dashboard-garden-search" className="sr-only">
-                Cari kebun
-              </label>
-              <input
-                id="petani-dashboard-garden-search"
-                type="search"
-                className="field-input search-input"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Cari nama kebun, desa, atau blok…"
-              />
-            </div>
-          )}
+          <div className="page-header-actions">
+            {gardens.length > 3 && (
+              <div className="search-form" role="search">
+                <label htmlFor="petani-dashboard-garden-search" className="sr-only">
+                  Cari kebun
+                </label>
+                <input
+                  id="petani-dashboard-garden-search"
+                  type="search"
+                  className="field-input search-input"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Cari nama kebun, desa, atau blok…"
+                />
+              </div>
+            )}
+            {canManageGardens && gardens.length > 0 && (
+              <button
+                type="button"
+                className="btn btn-primary btn-compact"
+                onClick={() => setShowAddGarden(true)}
+              >
+                Daftarkan kebun
+              </button>
+            )}
+          </div>
         </div>
 
         {loading ? (
@@ -606,53 +667,7 @@ export function PetaniDashboardView({ onNavigate }: PetaniDashboardViewProps) {
         )}
       </section>
 
-      {/* Perlu dilengkapi — hanya tampil bila ada data kebun/pohon terverifikasi belum lengkap */}
-      {!loading && incompleteReminders.length > 0 && (
-        <section
-          className="card petani-reminder-section"
-          aria-labelledby="petani-reminders-heading"
-        >
-          <div className="petani-reminder-heading-row">
-            <div className="petani-reminder-title-group">
-              <span className="petani-reminder-alert-icon" aria-hidden="true">
-                !
-              </span>
-              <h2 id="petani-reminders-heading" className="panel-heading" style={{ margin: 0 }}>
-                Perlu dilengkapi
-              </h2>
-            </div>
-            <span className="status-badge status-badge--warning">Perlu tindakan</span>
-            <span
-              className="petani-reminder-count"
-              aria-label={`${incompleteReminders.length} data perlu dilengkapi`}
-            >
-              {formatNumberId(incompleteReminders.length)} item
-            </span>
-          </div>
-          <p className="text-sm text-secondary" style={{ marginTop: 4 }}>
-            Data kebun atau pohon berikut masih dapat dilengkapi.
-          </p>
-          <div className="petani-list-stack" style={{ marginTop: 14 }}>
-            {incompleteReminders.map((rem) => (
-              <div key={rem.key} className="petani-reminder-row">
-                <div className="petani-activity-row-main">
-                  <strong>{rem.title}</strong>
-                  <span className="text-sm text-secondary">{rem.detail}</span>
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-compact"
-                  onClick={() => onNavigate(rem.targetPath)}
-                >
-                  {rem.actionLabel}
-                </button>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Aktivitas terbaru lintas kebun (error terisolasi; disembunyikan jika kosong) */}
+      {/* 4. Aktivitas terbaru lintas kebun (error terisolasi; disembunyikan jika kosong) */}
       {canViewActivities &&
         (activitiesLoading || Boolean(activitiesError) || recentActivities.length > 0) && (
           <section className="card" aria-labelledby="petani-recent-activities-heading">
@@ -709,7 +724,9 @@ export function PetaniDashboardView({ onNavigate }: PetaniDashboardViewProps) {
                           {act.treeLabel ? ` · ${act.treeLabel}` : ''}
                         </span>
                       </div>
-                      <span className="text-sm text-secondary">{formatDateId(act.date)}</span>
+                      <span className="text-sm text-secondary tabular-nums">
+                        {formatDateId(act.date)}
+                      </span>
                     </button>
                   );
                 })}
@@ -718,54 +735,48 @@ export function PetaniDashboardView({ onNavigate }: PetaniDashboardViewProps) {
           </section>
         )}
 
-      {/* Status Sinkronisasi Personal — hanya cakupan akun/kebun Petani, tanpa log global */}
-      <section className="sync-panel" aria-labelledby="petani-personal-sync-heading">
-        <div style={{ display: 'grid', gap: 6 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <h2 id="petani-personal-sync-heading" className="panel-heading" style={{ margin: 0 }}>
-              Sinkronisasi Data Akun
-            </h2>
-            {syncState === 'no_permission' && (
-              <span className="status-badge">
-                <span>Izin belum aktif</span>
-              </span>
-            )}
-            {syncState === 'idle' && (
-              <span className="status-badge status-badge--info">
-                <span>Siap disinkronkan</span>
-              </span>
-            )}
-            {syncState === 'syncing' && (
-              <span className="status-badge status-badge--warning">
-                <span>Sedang menyinkronkan…</span>
-              </span>
-            )}
-            {syncState === 'success' && (
-              <span className="status-badge status-badge--success">
-                <span>Berhasil tersinkron</span>
-              </span>
-            )}
-            {syncState === 'error' && (
-              <span className="status-badge status-badge--error">
-                <span>Gagal sinkronisasi</span>
-              </span>
-            )}
-          </div>
+      {/* Status Sinkronisasi Personal — hanya tampil saat izin sync.access aktif dan ada aksi nyata */}
+      {hasSyncAccess && (
+        <section className="sync-panel" aria-labelledby="petani-personal-sync-heading">
+          <div style={{ display: 'grid', gap: 6 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <h2 id="petani-personal-sync-heading" className="panel-heading" style={{ margin: 0 }}>
+                Sinkronisasi Data Akun
+              </h2>
+              {syncState === 'idle' && (
+                <span className="status-badge status-badge--info">
+                  <span>Siap disinkronkan</span>
+                </span>
+              )}
+              {syncState === 'syncing' && (
+                <span className="status-badge status-badge--warning">
+                  <span>Sedang menyinkronkan…</span>
+                </span>
+              )}
+              {syncState === 'success' && (
+                <span className="status-badge status-badge--success">
+                  <span aria-hidden="true">✓</span>
+                  <span>Berhasil tersinkron</span>
+                </span>
+              )}
+              {syncState === 'error' && (
+                <span className="status-badge status-badge--error">
+                  <span aria-hidden="true">!</span>
+                  <span>Gagal sinkronisasi</span>
+                </span>
+              )}
+            </div>
 
-          <p className="text-sm text-secondary">
-            {syncState === 'no_permission'
-              ? syncError ||
-                'Izin sinkronisasi (sync.access) belum aktif pada akun ini. Data tetap tersimpan langsung saat Anda terhubung.'
-              : syncState === 'error'
+            <p className="text-sm text-secondary">
+              {syncState === 'error'
                 ? syncError || 'Sinkronisasi gagal. Tekan Sinkronkan sekarang untuk mencoba lagi.'
                 : syncState === 'success' && lastSyncInfo
                   ? `Sinkron terakhir: ${formatDateTimeId(lastSyncInfo.serverTime)} • ${formatNumberId(lastSyncInfo.gardensCount)} kebun & ${formatNumberId(lastSyncInfo.treesCount)} pohon dalam cakupan akun Anda.`
                   : 'Sinkronisasi dibatasi hanya pada kebun dan pohon dalam cakupan akun Anda.'}
-          </p>
-        </div>
+            </p>
+          </div>
 
-        <div className="sync-panel-stats">
-          {hasSyncAccess && (
+          <div className="sync-panel-stats">
             <button
               type="button"
               className="btn btn-secondary"
@@ -775,9 +786,9 @@ export function PetaniDashboardView({ onNavigate }: PetaniDashboardViewProps) {
               <RefreshIcon size={15} />
               <span>{syncState === 'syncing' ? 'Menyinkronkan…' : 'Sinkronkan sekarang'}</span>
             </button>
-          )}
-        </div>
-      </section>
+          </div>
+        </section>
+      )}
 
       <AddGardenWizardModal
         open={showAddGarden}

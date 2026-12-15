@@ -124,7 +124,13 @@ function renderWorkspacePage(
     case 'treeMeasurements':
       return <TreesPage mode="measurements" searchQuery={searchQuery} onNavigate={navigate} />;
     case 'treeDetail':
-      return <TreeDetailPage treeId={effectiveRoute.treeId} onNavigate={navigate} />;
+      return (
+        <TreeDetailPage
+          treeId={effectiveRoute.treeId}
+          searchQuery={searchQuery}
+          onNavigate={navigate}
+        />
+      );
     case 'qrCodes':
       return <QrCodesPage onNavigate={navigate} />;
     case 'varieties':

@@ -1,8 +1,8 @@
 # Design Spec Web — Sidebar dan Dashboard Durian Farm
 
 - **Status**: `DRAFT` — target UI Petani disetujui untuk dokumentasi; implementasi belum diverifikasi.
-- **Versi**: 0.2
-- **Tanggal**: 2026-11-27
+- **Versi**: 0.3
+- **Tanggal**: 2026-12-15
 - **PRD**: [`PRD_WEB_SIDEBAR_DASHBOARD_REDESIGN.md`](../business/PRD_WEB_SIDEBAR_DASHBOARD_REDESIGN.md)
 - **Target ID/kode wilayah**: [`ID_AND_TERRITORY_CODE_SPEC.md`](./ID_AND_TERRITORY_CODE_SPEC.md)
 - **Filter wilayah dan Katalog Referensi Admin**: [`TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md`](./TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md)
@@ -12,6 +12,8 @@
 > Cakupan revisi ini hanya UI web role `petani`. UI `super_admin` ditunda ke tahap berikutnya. Target permission `sync.access` untuk Petani dicatat sebagai kebutuhan produk; backend runtime harus diselaraskan sebelum UI menampilkan sinkronisasi sebagai aktif.
 
 > **Revisi UI Petani:** navigasi Dashboard → Kebun (Dashboard Kebun dan daftar kartu) → Pohon (Dashboard Pohon dan daftar) → Aktivitas/Perawatan → Panen pada §2–§6 menjadi target terbaru. Admin tidak termasuk revisi ini.
+
+> **Revisi UX Petani 15 Desember 2026:** terapkan urutan informasi **ringkasan → perlu tindakan → shortcut pekerjaan → aktivitas terbaru**. Utamakan tautan yang langsung membuka objek serta bagian yang perlu diselesaikan.
 
 ## 1. Tujuan UX
 
@@ -84,6 +86,8 @@ Dashboard Kebun mengikuti kebun aktif yang dipilih dari kartu kebun. Dashboard P
 - Jangan tampilkan cuaca, angka administrasi Desa/Blok, atau ringkasan kebun lain di luar scope akun.
 - Form **Daftarkan kebun** hanya meminta nama kebun. Bila tidak ada kebun, tampilkan empty state yang menjelaskan keadaan dan CTA tersebut.
 - Bagian aktivitas/pengingat dapat disembunyikan bila kosong. Bedakan empty state dari error; kegagalan memuat bagian tersebut tidak boleh menyembunyikan metrik atau daftar kebun yang berhasil dimuat.
+- Urutkan isi agar pengguna dapat menentukan langkah berikutnya: metrik ringkas, **Perlu tindakan** bila ada, lalu akses ke kebun dan aktivitas terbaru. CTA **Lengkapi data** membuka objek yang dimaksud, bukan halaman umum.
+- Prioritas hanya berasal dari kondisi yang diketahui dan dapat ditindaklanjuti. Jangan menyimpulkan masalah dari panel yang gagal dimuat.
 
 ### 3.2 Dashboard Kebun
 
@@ -98,6 +102,12 @@ Setelah memilih kebun, tampilkan nama kebun, nomor, serta Desa/Blok sebagai kont
 
 Gunakan ringkasan yang mudah dipindai. Hindari pengulangan angka, kartu bersarang, dashboard panjang tanpa hierarki, dan tabel besar yang menyatukan semua jenis data.
 
+Dashboard Kebun menjadi titik mulai pekerjaan untuk satu kebun. Tampilkan shortcut **Pohon**, **Aktivitas/Perawatan**, dan **Panen** setelah ringkasan inti, dengan konteks nama kebun tetap terlihat. Bagian tindakan yang perlu dilengkapi dapat diletakkan lebih awal bila memang memerlukan perhatian.
+
+- Pada ringkasan Pohon, tandai pohon yang data tanamnya belum lengkap memakai ikon dan label **Data tanam belum lengkap**; kartu membuka detail pohon untuk pelengkapan data.
+- Shortcut aktivitas membuka daftar/form dengan kebun aktif sudah terpilih. Shortcut panen membuka sesi dan hasil dari kebun aktif.
+- Panel aktivitas/panen hanya menampilkan beberapa item terbaru dengan tanggal dan tautan ke riwayat lengkap. Hindari tabel panjang pada dashboard.
+
 ### 3.3 Detail Pohon
 
 - Detail selalu menyebut nama kebun asal pohon dan identitas pohon berbasis nama/konteks; jangan menampilkan ID hash atau kode pohon.
@@ -106,12 +116,15 @@ Gunakan ringkasan yang mudah dipindai. Hindari pengulangan angka, kartu bersaran
 
 ### 3.4 Catatan Kebun dan Panen
 
-- **Aktivitas/Perawatan** adalah satu tujuan untuk histori penyiraman, pemupukan, dan pruning. Catatan dapat ditujukan per pohon atau per kebun.
-- Gunakan tab jenis perawatan, lalu form singkat yang menampilkan field sesuai jenis. Sasaran per pohon meminta kebun dan pohon; sasaran per kebun meminta kebun saja. Jangan membuat catatan satu-per-pohon secara otomatis saat sasaran kebun dipilih.
-- Penyiraman memiliki metode dan volume opsional; pemupukan memiliki metode, beberapa produk, dan dosis; pruning memiliki jenis pruning dan catatan. Jenis penyemprotan, pembungaan, dan perkembangan buah yang sudah ada tetap tersedia pada ruang kerja terkait.
+- **Aktivitas/Perawatan** adalah satu tujuan untuk histori dan pencatatan semua jenis aktivitas Petani yang tersedia: penyiraman, pemupukan, penyemprotan, pruning, pembungaan, dan perkembangan buah.
+- Form memakai alur bertahap: pilih jenis aktivitas → pilih sasaran serta kebun/pohon bila didukung → isi rincian aktivitas. Dari Dashboard Kebun, kebun aktif terpilih otomatis dan tidak diminta ulang.
+- Pilihan **Per pohon/Per kebun** hanya tampil jika didukung kontrak API untuk jenis aktivitas tersebut. Jangan memperluas dukungan sasaran melalui UI saja. Jika sasaran kebun dipilih, simpan satu catatan kebun tanpa catatan duplikat per pohon.
+- Tampilkan hanya field relevan: penyiraman (metode dan volume opsional), pemupukan (metode, produk, dosis), penyemprotan (rincian yang tersedia), pruning (jenis dan catatan), pembungaan/perkembangan buah (status/tahap yang tersedia). Ikuti validasi API dan jangan mengarang field.
 - Produk dipilih di dalam form pemupukan/penyemprotan, tanpa menu master produk Petani.
-- Panel filter memisahkan filter kebun, sasaran, tanggal mulai/akhir, dan pencarian; jenis aktivitas diwakili tab aktif. Sediakan reset filter, validasi rentang tanggal, empty/error/loading state, dan pagination.
+- Dari tujuan global `/activities`, minta kebun sebelum pohon agar pilihan pohon tidak tercampur lintas kebun.
+- Panel **Filter riwayat** dapat dibuka saat dibutuhkan dan mengelompokkan filter kebun, sasaran, rentang tanggal, serta pencarian pohon/kebun. Jenis aktivitas mengikuti tab aktif. Tampilkan filter aktif, reset filter, validasi tanggal, empty/error/loading state, dan pagination.
 - Histori menampilkan tanggal, jenis perawatan, sasaran, kebun/pohon terkait, pencatat, serta rincian dan catatan.
+- Kesalahan validasi ditampilkan dekat field, input lain dipertahankan, dan fokus diarahkan ke kesalahan pertama. Setelah berhasil, beri konfirmasi singkat serta akses ke catatan baru.
 - **Panen** memuat sesi, catatan hasil per pohon, dan laporan dalam konteks kebun aktif.
 
 ### 3.5 Dashboard Pohon Petani
@@ -231,6 +244,12 @@ Gunakan ringkasan yang mudah dipindai. Hindari pengulangan angka, kartu bersaran
 - Bagian Perlu dilengkapi memiliki penanda perhatian berupa ikon, label, dan jumlah jika tersedia; status jelas tanpa warna.
 - Memilih kebun membuka Dashboard Kebun dan identitas kebun aktif selalu terlihat.
 - Dashboard Kebun memuat Ringkasan & Cuaca, Info Kebun, Pohon, Catatan Kebun, dan Panen.
+- Dashboard Kebun menyediakan akses langsung ke Pohon, Aktivitas/Perawatan, dan Panen untuk kebun aktif; konteks kebun tetap terlihat dan tidak diminta ulang saat membuka aktivitas.
+- Dashboard Kebun menandai pohon dengan data tanam belum lengkap memakai ikon dan teks serta membuka tindakan pelengkapan yang sesuai.
+- Aktivitas/Perawatan memiliki satu titik masuk untuk jenis aktivitas yang tersedia dan form hanya menampilkan field relevan.
+- Pilihan sasaran per pohon/per kebun hanya muncul jika didukung jenis aktivitas dan API; pencatatan per kebun tidak menghasilkan catatan duplikat per pohon.
+- Filter riwayat dapat dibuka sesuai kebutuhan, menampilkan filter aktif, dan tidak memenuhi tampilan awal.
+- Kesalahan form tidak menghapus input; konfirmasi berhasil menyediakan akses ke catatan baru.
 - Dashboard Pohon merangkum seluruh pohon Petani; kartu pohon selalu menampilkan kebun asal.
 - Ringkasan Pohon memakai agregat seluruh scope, dengan bagian Perlu diperhatikan dan filter Data tanam belum lengkap.
 - Form tambah pohon hanya meminta kebun dan varietas; ID hash dibuat otomatis secara internal dan data penanaman dilengkapi kemudian.

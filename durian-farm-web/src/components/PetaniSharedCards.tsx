@@ -188,7 +188,10 @@ export function PetaniGardenCard({ garden, onOpen }: PetaniGardenCardProps) {
               : 'status-badge petani-garden-status'
         }
       >
-        {statusLabel}
+        <span aria-hidden="true">
+          {isLocationIncomplete ? '⚠' : garden.status === 'active' ? '✓' : '•'}
+        </span>
+        <span>{statusLabel}</span>
       </span>
     </button>
   );
