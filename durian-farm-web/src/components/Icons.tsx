@@ -356,3 +356,41 @@ export function UserCheckIcon(props: IconProps) {
     </BaseIcon>
   );
 }
+
+export function AlertTriangleIcon(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+      <path d="M12 9v4" />
+      <path d="M12 17h.01" />
+    </BaseIcon>
+  );
+}
+
+export function CheckCircleIcon(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="m9 12 2 2 4-4" />
+    </BaseIcon>
+  );
+}
+
+export function DotCircleIcon(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <circle cx="12" cy="12" r="9" />
+      <circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none" />
+    </BaseIcon>
+  );
+}
+
+export function SlidersFilterIcon(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <line x1="4" x2="20" y1="6" y2="6" />
+      <line x1="7" x2="17" y1="12" y2="12" />
+      <line x1="10" x2="14" y1="18" y2="18" />
+    </BaseIcon>
+  );
+}

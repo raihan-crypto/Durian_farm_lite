@@ -1581,7 +1581,7 @@ export function ActivitiesPage({
                 <div className="field-label-row"><label htmlFor="ac-tree" className="field-label">Pohon Target</label><span className="field-required">Wajib</span></div>
                 <select id="ac-tree" className="field-input" value={treeId} onChange={(e) => setTreeId(e.target.value)}>
                   <option value="">-- Pilih pohon --</option>
-                  {selectableTrees.map((tree) => <option key={tree.id} value={tree.id}>{tree.tree_name || tree.tree_code} {tree.garden?.name ? `— ${tree.garden.name}` : ''}</option>)}
+                  {selectableTrees.map((tree) => <option key={tree.id} value={tree.id}>{tree.tree_name || tree.tree_code} {tree.garden?.name ? `· ${tree.garden.name}` : ''}</option>)}
                 </select>
               </div>
               <div className="field">

@@ -343,7 +343,7 @@ export function GardensPage({ searchQuery = '', onNavigate }: GardensPageProps) 
               className="btn btn-primary"
               onClick={() => setShowCreateWizard(true)}
             >
-              Tambah Kebun
+              Daftarkan kebun
             </button>
           )}
         </div>
@@ -454,8 +454,8 @@ export function GardensPage({ searchQuery = '', onNavigate }: GardensPageProps) 
         ) : (
           isOwnerRole ? (
             <>
-              {/* Kartu Kebun Petani — persegi, dapat dibuka seluruhnya, tanpa Edit/Hapus */}
-              <div className="petani-garden-grid petani-garden-grid--square" style={{ marginTop: 20 }}>
+              {/* Kartu Kebun Petani — tata letak sama dengan Dashboard Petani, tanpa Edit/Hapus */}
+              <div className="petani-garden-grid" style={{ marginTop: 20 }}>
                 {items.map((item) => (
                   <PetaniGardenCard
                     key={item.id}

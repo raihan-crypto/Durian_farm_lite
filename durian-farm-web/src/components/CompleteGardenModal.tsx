@@ -44,6 +44,8 @@ export function CompleteGardenModal({
   onSaved,
 }: CompleteGardenModalProps) {
   const nameRef = useRef<HTMLInputElement>(null);
+  const areaRef = useRef<HTMLInputElement>(null);
+  const blockRef = useRef<HTMLSelectElement>(null);
 
   const [territory, setTerritory] = useState<TerritorySelection>(EMPTY_SELECTION);
   const [blocks, setBlocks] = useState<RegistrationBlockOption[]>([]);
@@ -58,6 +60,7 @@ export function CompleteGardenModal({
   const [description, setDescription] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   const isIncompleteLocation = Boolean(garden && !garden.block_id);
 
@@ -100,6 +103,7 @@ export function CompleteGardenModal({
     setDescription(garden.description ?? '');
     setResetNotice(null);
     setError(null);
+    setFieldErrors({});
     setTerritory(EMPTY_SELECTION);
 
     const existingVillage = garden.block?.village;
@@ -137,10 +141,9 @@ export function CompleteGardenModal({
     if (!garden) return;
 
     const trimmedName = name.trim();
+    const nextErrors: Record<string, string> = {};
     if (!trimmedName) {
-      setError('Nama kebun wajib diisi.');
-      nameRef.current?.focus();
-      return;
+      nextErrors.name = 'Nama kebun wajib diisi.';
     }
     if (
       !territory.provinceName ||
@@ -148,22 +151,33 @@ export function CompleteGardenModal({
       !territory.districtName ||
       !territory.villageName
     ) {
-      setError('Provinsi, Kabupaten/Kota, Kecamatan, dan Desa wajib dipilih.');
-      return;
+      nextErrors.territory = 'Provinsi, Kabupaten/Kota, Kecamatan, dan Desa wajib dipilih.';
     }
     if (!blockId) {
-      setError('Blok wajib dipilih.');
-      return;
+      nextErrors.block_id = 'Blok wajib dipilih.';
     }
 
     const parsedArea = areaM2.trim() === '' ? null : Number(areaM2);
     if (parsedArea === null || Number.isNaN(parsedArea) || parsedArea <= 0) {
-      setError('Luas kebun (m²) wajib diisi dan harus lebih dari 0.');
+      nextErrors.area_m2 = 'Luas kebun (m²) wajib diisi dan harus lebih dari 0.';
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors);
+      setError(Object.values(nextErrors)[0]);
+      if (nextErrors.name) {
+        nameRef.current?.focus();
+      } else if (nextErrors.area_m2) {
+        areaRef.current?.focus();
+      } else if (nextErrors.block_id) {
+        blockRef.current?.focus();
+      }
       return;
     }
 
     setSaving(true);
     setError(null);
+    setFieldErrors({});
     try {
       const updated = await apiClient.updateGarden(garden.id, {
         name: trimmedName,
@@ -228,9 +242,19 @@ export function CompleteGardenModal({
               className="field-input"
               value={name}
               disabled={saving}
-              onChange={(e) => setName(e.target.value)}
+              aria-invalid={Boolean(fieldErrors.name) || undefined}
+              aria-describedby={fieldErrors.name ? 'cgm-name-err' : undefined}
+              onChange={(e) => {
+                setName(e.target.value);
+                setFieldErrors((prev) => ({ ...prev, name: '' }));
+              }}
               required
             />
+            {fieldErrors.name && (
+              <span id="cgm-name-err" className="field-error">
+                {fieldErrors.name}
+              </span>
+            )}
           </div>
 
           <div className="field">
@@ -238,6 +262,7 @@ export function CompleteGardenModal({
               Luas Kebun (m²) <span aria-hidden="true">*</span>
             </label>
             <input
+              ref={areaRef}
               id="cgm-area"
               type="number"
               min="1"
@@ -245,10 +270,20 @@ export function CompleteGardenModal({
               className="field-input"
               value={areaM2}
               disabled={saving}
+              aria-invalid={Boolean(fieldErrors.area_m2) || undefined}
+              aria-describedby={fieldErrors.area_m2 ? 'cgm-area-err' : undefined}
               placeholder="Contoh: 2500"
-              onChange={(e) => setAreaM2(e.target.value)}
+              onChange={(e) => {
+                setAreaM2(e.target.value);
+                setFieldErrors((prev) => ({ ...prev, area_m2: '' }));
+              }}
               required
             />
+            {fieldErrors.area_m2 && (
+              <span id="cgm-area-err" className="field-error">
+                {fieldErrors.area_m2}
+              </span>
+            )}
           </div>
         </div>
 
@@ -267,21 +302,35 @@ export function CompleteGardenModal({
               : undefined
           }
           value={territory}
-          onChange={setTerritory}
+          onChange={(next) => {
+            setTerritory(next);
+            setFieldErrors((prev) => ({ ...prev, territory: '' }));
+          }}
           onVillageSelected={(selected) => void handleVillageSelected(selected)}
           onResetNotice={setResetNotice}
         />
+        {fieldErrors.territory && (
+          <span id="cgm-territory-err" className="field-error">
+            {fieldErrors.territory}
+          </span>
+        )}
 
         <div className="field">
           <label htmlFor="cgm-block" className="field-label">
             Blok <span aria-hidden="true">*</span>
           </label>
           <select
+            ref={blockRef}
             id="cgm-block"
             className="field-input"
             value={blockId}
             disabled={!territory.villageCode || blocksLoading || saving}
-            onChange={(e) => setBlockId(e.target.value)}
+            aria-invalid={Boolean(fieldErrors.block_id) || undefined}
+            aria-describedby={fieldErrors.block_id ? 'cgm-block-err' : undefined}
+            onChange={(e) => {
+              setBlockId(e.target.value);
+              setFieldErrors((prev) => ({ ...prev, block_id: '' }));
+            }}
           >
             <option value="">
               {blocksLoading ? 'Menyiapkan daftar blok…' : '-- Pilih blok --'}
@@ -292,6 +341,11 @@ export function CompleteGardenModal({
               </option>
             ))}
           </select>
+          {fieldErrors.block_id && (
+            <span id="cgm-block-err" className="field-error">
+              {fieldErrors.block_id}
+            </span>
+          )}
         </div>
 
         <div className="field">

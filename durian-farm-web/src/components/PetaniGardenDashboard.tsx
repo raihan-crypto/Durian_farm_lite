@@ -20,7 +20,6 @@ import {
   formatAreaM2,
   formatDateId,
   formatDecimalId,
-  formatGardenNumber,
   formatNumberId,
   resolveAreaM2,
 } from '../utils/format';
@@ -31,7 +30,7 @@ import {
 } from '../utils/qrPrintSheet';
 import { AdminLayout, type AdminNavKey } from './AdminLayout';
 import { CompleteGardenModal } from './CompleteGardenModal';
-import { CloudSunIcon, RefreshIcon } from './Icons';
+import { AlertTriangleIcon, CloudSunIcon, RefreshIcon } from './Icons';
 import { ModalDialog } from './ModalDialog';
 import { PetaniSummaryCards, saveLastOpenedGarden } from './PetaniSharedCards';
 import { TreeStatusBadge } from './TreeStatusBadge';
@@ -1297,19 +1296,7 @@ export function PetaniGardenDashboard({
           <section className="card" aria-labelledby="petani-garden-title">
             <div className="page-header-row" style={{ alignItems: 'flex-start' }}>
               <div>
-                <nav className="breadcrumb-trail" aria-label="Jejak kebun">
-                  <button
-                    type="button"
-                    className="breadcrumb-link"
-                    onClick={() => onNavigate(ROUTES.gardens)}
-                  >
-                    Kebun Saya
-                  </button>
-                  <span aria-hidden="true">→</span>
-                  <span>{garden.name}</span>
-                </nav>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                   <h1 id="petani-garden-title" className="page-title" style={{ margin: 0 }}>
                     {garden.name}
                   </h1>
@@ -1335,15 +1322,15 @@ export function PetaniGardenDashboard({
                 <p className="text-sm text-secondary" style={{ marginTop: 4 }}>
                   {isIncompleteLocation ? (
                     <>
-                      Lokasi belum lengkap • Luas:{' '}
+                      Lokasi belum lengkap · Luas:{' '}
                       <strong>
                         {formatAreaM2(garden.area_m2, garden.area_hectares, 'Belum tercatat')}
                       </strong>
                     </>
                   ) : (
                     <>
-                      {garden.block?.village?.name ?? 'Desa belum tercatat'} →{' '}
-                      {garden.block?.name ?? 'Blok belum tercatat'} • Luas:{' '}
+                      {garden.block?.village?.name ?? 'Desa belum tercatat'} /{' '}
+                      {garden.block?.name ?? 'Blok belum tercatat'} · Luas:{' '}
                       <strong>
                         {formatAreaM2(garden.area_m2, garden.area_hectares, 'Belum tercatat')}
                       </strong>
@@ -1446,7 +1433,7 @@ export function PetaniGardenDashboard({
           {/* TAB 1: RINGKASAN & CUACA */}
           {tab === 'overview' && (
             <>
-              {/* 1. 5 Kartu Ringkasan Kebun Aktif (gaya sama dengan Dashboard Petani, khusus kebun ini) */}
+              {/* 1. Strip Ringkasan Kebun Aktif (tanpa menyembunyikan luas & pohon saat panen masih dimuat) */}
               <PetaniSummaryCards
                 gardensValue="1 kebun aktif"
                 gardensSubtext={garden.name}
@@ -1461,36 +1448,40 @@ export function PetaniGardenDashboard({
                       : salesGrossIdr
                     : null
                 }
-                loading={loadingHarvest && !harvestLoaded && canViewHarvest}
+                harvestLoading={loadingHarvest && !harvestLoaded && canViewHarvest}
                 ariaLabel={`Ringkasan kebun ${garden.name}`}
               />
 
-              {/* 2. Shortcut Pekerjaan Kebun Aktif — tanpa mengulang angka ringkasan */}
-              <section aria-labelledby="garden-shortcuts-heading">
-                <h2 id="garden-shortcuts-heading" className="sr-only">
-                  Shortcut pekerjaan kebun {garden.name}
-                </h2>
-                <div className="petani-shortcut-grid">
-                  <article className="petani-shortcut-card">
-                    <div className="petani-shortcut-head">
-                      <h3 className="petani-shortcut-title">Pohon Kebun</h3>
-                      <p className="text-sm text-secondary" style={{ margin: 0 }}>
-                        Lihat daftar pohon, kelengkapan data tanam, pengukuran, dan QR untuk{' '}
-                        {garden.name}.
+              {/* 2. Aksi cepat lapangan kebun aktif */}
+              {(canRecordNotes || canManageTrees) && (
+                <section
+                  className="card"
+                  aria-labelledby="garden-shortcuts-heading"
+                  style={{ padding: '14px 18px' }}
+                >
+                  <div className="page-header-row" style={{ gap: 12, flexWrap: 'wrap' }}>
+                    <div>
+                      <h2 id="garden-shortcuts-heading" className="panel-heading" style={{ margin: 0 }}>
+                        Aksi Cepat {garden.name}
+                      </h2>
+                      <p className="text-sm text-secondary" style={{ margin: '2px 0 0' }}>
+                        Catat perawatan lapangan atau daftarkan pohon baru langsung di kebun ini.
                       </p>
                     </div>
-                    <div className="petani-shortcut-actions">
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-compact"
-                        onClick={() => switchTab('trees')}
-                      >
-                        Buka Pohon →
-                      </button>
+                    <div className="row-actions" style={{ flexWrap: 'wrap' }}>
+                      {canRecordNotes && (
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-compact"
+                          onClick={() => openAddNoteModal('watering')}
+                        >
+                          Catat aktivitas
+                        </button>
+                      )}
                       {canManageTrees && (
                         <button
                           type="button"
-                          className="btn btn-outline btn-compact"
+                          className="btn btn-secondary btn-compact"
                           onClick={() => {
                             setTreeFormError(null);
                             setShowAddTree(true);
@@ -1500,60 +1491,9 @@ export function PetaniGardenDashboard({
                         </button>
                       )}
                     </div>
-                  </article>
-
-                  {canViewNotes && (
-                    <article className="petani-shortcut-card">
-                      <div className="petani-shortcut-head">
-                        <h3 className="petani-shortcut-title">Aktivitas / Perawatan</h3>
-                        <p className="text-sm text-secondary" style={{ margin: 0 }}>
-                          Penyiraman, pemupukan, pruning, penyemprotan, pembungaan, dan buah untuk{' '}
-                          {garden.name}.
-                        </p>
-                      </div>
-                      <div className="petani-shortcut-actions">
-                        <button
-                          type="button"
-                          className="btn btn-secondary btn-compact"
-                          onClick={() => switchTab('notes')}
-                        >
-                          Buka Aktivitas →
-                        </button>
-                        {canRecordNotes && (
-                          <button
-                            type="button"
-                            className="btn btn-primary btn-compact"
-                            onClick={() => openAddNoteModal('watering')}
-                          >
-                            Catat aktivitas
-                          </button>
-                        )}
-                      </div>
-                    </article>
-                  )}
-
-                  {canViewHarvest && (
-                    <article className="petani-shortcut-card">
-                      <div className="petani-shortcut-head">
-                        <h3 className="petani-shortcut-title">Panen Kebun</h3>
-                        <p className="text-sm text-secondary" style={{ margin: 0 }}>
-                          Kelola sesi panen, hasil per pohon, penjualan, dan laporan khusus{' '}
-                          {garden.name}.
-                        </p>
-                      </div>
-                      <div className="petani-shortcut-actions">
-                        <button
-                          type="button"
-                          className="btn btn-secondary btn-compact"
-                          onClick={() => switchTab('harvest')}
-                        >
-                          Buka Panen →
-                        </button>
-                      </div>
-                    </article>
-                  )}
-                </div>
-              </section>
+                  </div>
+                </section>
+              )}
 
               {/* 3. Perlu diselesaikan di kebun ini — tampil sebelum histori sekunder */}
               {(needsCompletion || gardenAttentionTrees.length > 0) && (
@@ -1564,7 +1504,7 @@ export function PetaniGardenDashboard({
                   <div className="petani-reminder-heading-row">
                     <div className="petani-reminder-title-group">
                       <span className="petani-reminder-alert-icon" aria-hidden="true">
-                        !
+                        <AlertTriangleIcon size={16} />
                       </span>
                       <h2
                         id="garden-actions-needed-heading"
@@ -1575,7 +1515,7 @@ export function PetaniGardenDashboard({
                       </h2>
                     </div>
                     <span className="status-badge status-badge--warning">
-                      <span aria-hidden="true">⚠</span>
+                      <AlertTriangleIcon size={13} />
                       <span>Perlu tindakan</span>
                     </span>
                     <span className="petani-reminder-count">
@@ -1658,7 +1598,7 @@ export function PetaniGardenDashboard({
                         }}
                       >
                         Lihat semua {formatNumberId(gardenAttentionTrees.length)} pohon yang perlu
-                        perhatian →
+                        perhatian
                       </button>
                     </div>
                   )}
@@ -1813,13 +1753,11 @@ export function PetaniGardenDashboard({
                               ? weather.local_datetime.slice(0, 16)
                               : formatDateTimeId(weatherForecastSlotAt || weatherFetchedAt)}
                           </span>
-                          <span className="meta-tile-sub">
-                            {weatherAnalysisAt
-                              ? `Analisis BMKG: ${formatDateTimeId(weatherAnalysisAt)}`
-                              : isWeatherCached
-                                ? `Data cache · Diambil ${formatDateTimeId(weatherFetchedAt)}`
-                                : `Diambil ${formatDateTimeId(weatherFetchedAt)}`}
-                          </span>
+                          {weatherAnalysisAt && (
+                            <span className="meta-tile-sub">
+                              Analisis BMKG: {formatDateTimeId(weatherAnalysisAt)}
+                            </span>
+                          )}
                         </div>
                       </div>
                     )}
@@ -1836,12 +1774,6 @@ export function PetaniGardenDashboard({
                           <h3 className="text-sm" style={{ margin: 0, fontWeight: 600 }}>
                             Prakiraan {formatNumberId(forecast.days.length)} Hari
                           </h3>
-                          {forecast.fetched_at && (
-                            <span className="text-xs text-secondary">
-                              {forecast.cached ? 'Data cache · ' : ''}
-                              Diambil {formatDateTimeId(forecast.fetched_at)}
-                            </span>
-                          )}
                         </div>
                         <div className="weather-forecast-grid">
                           {forecast.days.slice(0, 3).map((day) => (
@@ -1927,7 +1859,7 @@ export function PetaniGardenDashboard({
                           className="text-link-btn"
                           onClick={() => switchTab('notes')}
                         >
-                          Lihat semua →
+                          Lihat semua
                         </button>
                       </div>
                       {loadingNotes && !notesLoaded ? (
@@ -1980,7 +1912,7 @@ export function PetaniGardenDashboard({
                           className="text-link-btn"
                           onClick={() => switchTab('harvest')}
                         >
-                          Lihat semua →
+                          Lihat semua
                         </button>
                       </div>
                       {loadingHarvest && !harvestLoaded ? (
@@ -2056,11 +1988,8 @@ export function PetaniGardenDashboard({
 
               <div className="meta-grid" style={{ marginTop: 18 }}>
                 <div className="meta-tile">
-                  <span className="meta-tile-label">Nama &amp; Nomor Kebun</span>
+                  <span className="meta-tile-label">Nama Kebun</span>
                   <span className="meta-tile-value">{garden.name}</span>
-                  <span className="meta-tile-sub">
-                    Nomor: {formatGardenNumber(garden.garden_code)}
-                  </span>
                 </div>
                 <div className="meta-tile">
                   <span className="meta-tile-label">Desa &amp; Blok</span>
@@ -2226,7 +2155,7 @@ export function PetaniGardenDashboard({
               <div className="page-header-row">
                 <div>
                   <h2 id="garden-notes-heading" className="panel-heading" style={{ margin: 0 }}>
-                    Catatan Kebun — {garden.name}
+                    Catatan Kebun · {garden.name}
                   </h2>
                   <p className="text-sm text-secondary" style={{ marginTop: 4 }}>
                     Penyiraman, pemupukan, pruning, penyemprotan, pembungaan, dan perkembangan buah
@@ -2409,7 +2338,7 @@ export function PetaniGardenDashboard({
               <div className="page-header-row">
                 <div>
                   <h2 id="garden-harvest-heading" className="panel-heading" style={{ margin: 0 }}>
-                    Panen — {garden.name}
+                    Panen · {garden.name}
                   </h2>
                   <p className="text-sm text-secondary" style={{ marginTop: 4 }}>
                     Sesi panen, catatan hasil per pohon, dan laporan khusus untuk kebun ini.
@@ -2542,26 +2471,43 @@ export function PetaniGardenDashboard({
                         <p>Buat sesi panen terlebih dahulu sebelum mencatat hasil panen per pohon.</p>
                       </div>
                     ) : (
-                      <div className="table-wrap">
-                        <table className="data-table">
-                          <thead>
-                            <tr>
-                              <th>Tanggal</th>
-                              <th>Nama Sesi</th>
-                              <th>Catatan</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {sessions.map((s) => (
-                              <tr key={s.id}>
-                                <td>{formatDateId(s.harvest_date)}</td>
-                                <td><strong>{s.session_name || 'Sesi Panen'}</strong></td>
-                                <td>{s.notes || '—'}</td>
+                      <>
+                        <div className="table-wrap petani-desktop-table">
+                          <table className="data-table">
+                            <thead>
+                              <tr>
+                                <th>Tanggal</th>
+                                <th>Nama Sesi</th>
+                                <th>Catatan</th>
                               </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
+                            </thead>
+                            <tbody>
+                              {sessions.map((s) => (
+                                <tr key={s.id}>
+                                  <td className="tabular-nums">{formatDateId(s.harvest_date)}</td>
+                                  <td><strong>{s.session_name || 'Sesi Panen'}</strong></td>
+                                  <td>{s.notes || 'Belum tercatat'}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                        <div className="petani-mobile-card-list" aria-label={`Daftar sesi panen ${garden.name}`}>
+                          {sessions.map((s) => (
+                            <article key={s.id} className="garden-mobile-card">
+                              <div className="garden-mobile-head">
+                                <h4 className="garden-mobile-title">{s.session_name || 'Sesi Panen'}</h4>
+                                <span className="text-sm text-secondary tabular-nums">
+                                  {formatDateId(s.harvest_date)}
+                                </span>
+                              </div>
+                              <p className="text-sm text-secondary" style={{ margin: 0 }}>
+                                {s.notes || 'Catatan belum tercatat'}
+                              </p>
+                            </article>
+                          ))}
+                        </div>
+                      </>
                     )}
                   </div>
 
@@ -2575,38 +2521,68 @@ export function PetaniGardenDashboard({
                         <p>Catatan hasil panen per pohon pada kebun ini akan muncul di sini.</p>
                       </div>
                     ) : (
-                      <div className="table-wrap">
-                        <table className="data-table">
-                          <thead>
-                            <tr>
-                              <th>Tanggal</th>
-                              <th>Pohon</th>
-                              <th>Kebun</th>
-                              <th>Jumlah Buah</th>
-                              <th>Berat Total</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {harvestRecords.map((r) => (
-                              <tr key={r.id}>
-                                <td>{formatDateId(r.session?.harvest_date)}</td>
-                                <td>
-                                  <button
-                                    type="button"
-                                    className="table-primary-link"
-                                    onClick={() => onNavigate(ROUTES.treeDetail(r.tree_id))}
-                                  >
-                                    {r.tree?.tree_name || r.tree?.tree_code || 'Pohon'}
-                                  </button>
-                                </td>
-                                <td>{r.garden?.name || garden.name}</td>
-                                <td>{formatNumberId(r.fruit_count)} buah</td>
-                                <td><strong>{formatDecimalId(r.total_weight_kg)} kg</strong></td>
+                      <>
+                        <div className="table-wrap petani-desktop-table">
+                          <table className="data-table">
+                            <thead>
+                              <tr>
+                                <th>Tanggal</th>
+                                <th>Pohon</th>
+                                <th>Kebun</th>
+                                <th>Jumlah Buah</th>
+                                <th>Berat Total</th>
                               </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
+                            </thead>
+                            <tbody>
+                              {harvestRecords.map((r) => (
+                                <tr key={r.id}>
+                                  <td className="tabular-nums">{formatDateId(r.session?.harvest_date)}</td>
+                                  <td>
+                                    <button
+                                      type="button"
+                                      className="table-primary-link"
+                                      onClick={() => onNavigate(ROUTES.treeDetail(r.tree_id))}
+                                    >
+                                      {r.tree?.tree_name || r.tree?.tree_code || 'Pohon'}
+                                    </button>
+                                  </td>
+                                  <td>{r.garden?.name || garden.name}</td>
+                                  <td className="tabular-nums">{formatNumberId(r.fruit_count)} buah</td>
+                                  <td className="tabular-nums"><strong>{formatDecimalId(r.total_weight_kg)} kg</strong></td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                        <div className="petani-mobile-card-list" aria-label={`Daftar hasil panen ${garden.name}`}>
+                          {harvestRecords.map((r) => (
+                            <article key={r.id} className="garden-mobile-card">
+                              <div className="garden-mobile-head">
+                                <button
+                                  type="button"
+                                  className="table-primary-link"
+                                  onClick={() => onNavigate(ROUTES.treeDetail(r.tree_id))}
+                                >
+                                  {r.tree?.tree_name || r.tree?.tree_code || 'Pohon'}
+                                </button>
+                                <span className="text-sm text-secondary tabular-nums">
+                                  {formatDateId(r.session?.harvest_date)}
+                                </span>
+                              </div>
+                              <div className="garden-mobile-meta">
+                                <div>
+                                  <span>Jumlah Buah</span>
+                                  <strong className="tabular-nums">{formatNumberId(r.fruit_count)} buah</strong>
+                                </div>
+                                <div>
+                                  <span>Berat Total</span>
+                                  <strong className="tabular-nums">{formatDecimalId(r.total_weight_kg)} kg</strong>
+                                </div>
+                              </div>
+                            </article>
+                          ))}
+                        </div>
+                      </>
                     )}
                   </div>
                 </div>
@@ -2641,94 +2617,163 @@ export function PetaniGardenDashboard({
                       </p>
                     </div>
                   ) : (
-                    <div className="table-wrap" tabIndex={0} role="region" aria-label="Daftar transaksi penjualan kebun">
-                      <table className="data-table">
-                        <thead>
-                          <tr>
-                            <th>Tanggal</th>
-                            <th>Pembeli / Referensi</th>
-                            <th>Rincian Item</th>
-                            <th>Revenue bruto</th>
-                            <th>Status</th>
-                            {(canRecordSales || canManageSales) && <th>Aksi</th>}
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {sales.map((sale) => (
-                            <tr key={sale.id}>
-                              <td>{formatDateId(sale.sale_date)}</td>
-                              <td>
-                                <strong>{sale.buyer_name || 'Penjualan langsung'}</strong>
-                                {sale.reference_no && (
-                                  <div className="text-sm text-secondary">{sale.reference_no}</div>
-                                )}
-                              </td>
-                              <td>
-                                {(sale.items ?? []).map((it) => (
-                                  <div key={it.id} className="text-sm">
-                                    {it.tree?.tree_name || it.tree?.tree_identity_number || it.tree?.tree_code || 'Pohon'}
-                                    {it.harvest_detail?.fruit_grade ? ` (${it.harvest_detail.fruit_grade})` : ''}:{' '}
-                                    <strong>
-                                      {it.unit === 'buah'
-                                        ? formatNumberId(Number(it.quantity_sold))
-                                        : formatDecimalId(Number(it.quantity_sold))}{' '}
-                                      {it.unit}
-                                    </strong>{' '}
-                                    × Rp{formatNumberId(Math.round(Number(it.unit_price_idr)))}
-                                  </div>
-                                ))}
-                              </td>
-                              <td>
-                                <strong>Rp{formatNumberId(Math.round(Number(sale.total_gross_idr)))}</strong>
-                              </td>
-                              <td>
-                                <span
-                                  className={
-                                    sale.status === 'confirmed'
-                                      ? 'status-badge status-badge--success'
-                                      : sale.status === 'void'
-                                        ? 'status-badge status-badge--error'
-                                        : 'status-badge status-badge--warning'
-                                  }
-                                >
-                                  <span>
-                                    {sale.status === 'confirmed'
-                                      ? 'Terkonfirmasi'
-                                      : sale.status === 'void'
-                                        ? 'Dibatalkan'
-                                        : 'Draft'}
-                                  </span>
-                                </span>
-                              </td>
-                              {(canRecordSales || canManageSales) && (
-                                <td>
-                                  <div className="table-actions">
-                                    {canRecordSales && sale.status === 'draft' && (
-                                      <button
-                                        type="button"
-                                        className="btn btn-primary btn-compact"
-                                        onClick={() => void handleConfirmSale(sale.id)}
-                                      >
-                                        Konfirmasi
-                                      </button>
-                                    )}
-                                    {canManageSales && sale.status !== 'void' && (
-                                      <button
-                                        type="button"
-                                        className="btn btn-secondary btn-compact"
-                                        onClick={() => void handleVoidSale(sale.id)}
-                                      >
-                                        Batalkan
-                                      </button>
-                                    )}
-                                  </div>
-                                </td>
-                              )}
+                    <>
+                      <div className="table-wrap petani-desktop-table" tabIndex={0} role="region" aria-label="Daftar transaksi penjualan kebun">
+                        <table className="data-table">
+                          <thead>
+                            <tr>
+                              <th>Tanggal</th>
+                              <th>Pembeli / Referensi</th>
+                              <th>Rincian Item</th>
+                              <th>Revenue bruto</th>
+                              <th>Status</th>
+                              {(canRecordSales || canManageSales) && <th>Aksi</th>}
                             </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
+                          </thead>
+                          <tbody>
+                            {sales.map((sale) => (
+                              <tr key={sale.id}>
+                                <td className="tabular-nums">{formatDateId(sale.sale_date)}</td>
+                                <td>
+                                  <strong>{sale.buyer_name || 'Penjualan langsung'}</strong>
+                                  {sale.reference_no && (
+                                    <div className="text-sm text-secondary">{sale.reference_no}</div>
+                                  )}
+                                </td>
+                                <td>
+                                  {(sale.items ?? []).map((it) => (
+                                    <div key={it.id} className="text-sm">
+                                      {it.tree?.tree_name || it.tree?.tree_identity_number || it.tree?.tree_code || 'Pohon'}
+                                      {it.harvest_detail?.fruit_grade ? ` (${it.harvest_detail.fruit_grade})` : ''}:{' '}
+                                      <strong>
+                                        {it.unit === 'buah'
+                                          ? formatNumberId(Number(it.quantity_sold))
+                                          : formatDecimalId(Number(it.quantity_sold))}{' '}
+                                        {it.unit}
+                                      </strong>{' '}
+                                      × Rp{formatNumberId(Math.round(Number(it.unit_price_idr)))}
+                                    </div>
+                                  ))}
+                                </td>
+                                <td className="tabular-nums">
+                                  <strong>Rp{formatNumberId(Math.round(Number(sale.total_gross_idr)))}</strong>
+                                </td>
+                                <td>
+                                  <span
+                                    className={
+                                      sale.status === 'confirmed'
+                                        ? 'status-badge status-badge--success'
+                                        : sale.status === 'void'
+                                          ? 'status-badge status-badge--error'
+                                          : 'status-badge status-badge--warning'
+                                    }
+                                  >
+                                    <span>
+                                      {sale.status === 'confirmed'
+                                        ? 'Terkonfirmasi'
+                                        : sale.status === 'void'
+                                          ? 'Dibatalkan'
+                                          : 'Draft'}
+                                    </span>
+                                  </span>
+                                </td>
+                                {(canRecordSales || canManageSales) && (
+                                  <td>
+                                    <div className="table-actions">
+                                      {canRecordSales && sale.status === 'draft' && (
+                                        <button
+                                          type="button"
+                                          className="btn btn-primary btn-compact"
+                                          onClick={() => void handleConfirmSale(sale.id)}
+                                        >
+                                          Konfirmasi
+                                        </button>
+                                      )}
+                                      {canManageSales && sale.status !== 'void' && (
+                                        <button
+                                          type="button"
+                                          className="btn btn-secondary btn-compact"
+                                          onClick={() => void handleVoidSale(sale.id)}
+                                        >
+                                          Batalkan
+                                        </button>
+                                      )}
+                                    </div>
+                                  </td>
+                                )}
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                      <div className="petani-mobile-card-list" aria-label="Daftar transaksi penjualan kebun">
+                        {sales.map((sale) => (
+                          <article key={sale.id} className="garden-mobile-card">
+                            <div className="garden-mobile-head">
+                              <div>
+                                <h4 className="garden-mobile-title">{sale.buyer_name || 'Penjualan langsung'}</h4>
+                                <p className="text-sm text-secondary tabular-nums" style={{ margin: 0 }}>
+                                  {formatDateId(sale.sale_date)}
+                                  {sale.reference_no ? ` · ${sale.reference_no}` : ''}
+                                </p>
+                              </div>
+                              <span
+                                className={
+                                  sale.status === 'confirmed'
+                                    ? 'status-badge status-badge--success'
+                                    : sale.status === 'void'
+                                      ? 'status-badge status-badge--error'
+                                      : 'status-badge status-badge--warning'
+                                }
+                              >
+                                <span>
+                                  {sale.status === 'confirmed'
+                                    ? 'Terkonfirmasi'
+                                    : sale.status === 'void'
+                                      ? 'Dibatalkan'
+                                      : 'Draft'}
+                                </span>
+                              </span>
+                            </div>
+                            <div className="garden-mobile-meta">
+                              <div>
+                                <span>Revenue bruto</span>
+                                <strong className="tabular-nums">
+                                  Rp{formatNumberId(Math.round(Number(sale.total_gross_idr)))}
+                                </strong>
+                              </div>
+                              <div>
+                                <span>Item</span>
+                                <strong>{formatNumberId((sale.items ?? []).length)} baris</strong>
+                              </div>
+                            </div>
+                            {((canRecordSales && sale.status === 'draft') ||
+                              (canManageSales && sale.status !== 'void')) && (
+                              <div className="row-actions" style={{ marginTop: 4 }}>
+                                {canRecordSales && sale.status === 'draft' && (
+                                  <button
+                                    type="button"
+                                    className="btn btn-primary btn-compact"
+                                    onClick={() => void handleConfirmSale(sale.id)}
+                                  >
+                                    Konfirmasi
+                                  </button>
+                                )}
+                                {canManageSales && (
+                                  <button
+                                    type="button"
+                                    className="btn btn-secondary btn-compact"
+                                    onClick={() => void handleVoidSale(sale.id)}
+                                  >
+                                    Batalkan
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </article>
+                        ))}
+                      </div>
+                    </>
                   )}
                 </div>
               ) : (
@@ -2804,28 +2849,52 @@ export function PetaniGardenDashboard({
                       <p>Ubah rentang tanggal atau catat hasil panen terlebih dahulu.</p>
                     </div>
                   ) : (
-                    <div className="table-wrap">
-                      <table className="data-table">
-                        <thead>
-                          <tr>
-                            <th>Kelompok</th>
-                            <th>Catatan</th>
-                            <th>Buah</th>
-                            <th>Berat Total</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {(harvestSummary?.breakdown ?? []).map((row, i) => (
-                            <tr key={`${row.id ?? row.label ?? i}`}>
-                              <td><strong>{row.label || '-'}</strong></td>
-                              <td>{formatNumberId(row.total_records ?? 0)}</td>
-                              <td>{formatNumberId(row.total_fruits ?? 0)} buah</td>
-                              <td><strong>{formatDecimalId(row.total_weight_kg ?? 0)} kg</strong></td>
+                    <>
+                      <div className="table-wrap petani-desktop-table">
+                        <table className="data-table">
+                          <thead>
+                            <tr>
+                              <th>Kelompok</th>
+                              <th>Catatan</th>
+                              <th>Buah</th>
+                              <th>Berat Total</th>
                             </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
+                          </thead>
+                          <tbody>
+                            {(harvestSummary?.breakdown ?? []).map((row, i) => (
+                              <tr key={`${row.id ?? row.label ?? i}`}>
+                                <td><strong>{row.label || 'Belum tercatat'}</strong></td>
+                                <td className="tabular-nums">{formatNumberId(row.total_records ?? 0)}</td>
+                                <td className="tabular-nums">{formatNumberId(row.total_fruits ?? 0)} buah</td>
+                                <td className="tabular-nums"><strong>{formatDecimalId(row.total_weight_kg ?? 0)} kg</strong></td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                      <div className="petani-mobile-card-list" aria-label={`Rincian laporan panen ${garden.name}`}>
+                        {(harvestSummary?.breakdown ?? []).map((row, i) => (
+                          <article key={`${row.id ?? row.label ?? i}`} className="garden-mobile-card">
+                            <div className="garden-mobile-head">
+                              <h4 className="garden-mobile-title">{row.label || 'Belum tercatat'}</h4>
+                              <span className="text-sm text-secondary tabular-nums">
+                                {formatNumberId(row.total_records ?? 0)} catatan
+                              </span>
+                            </div>
+                            <div className="garden-mobile-meta">
+                              <div>
+                                <span>Buah</span>
+                                <strong className="tabular-nums">{formatNumberId(row.total_fruits ?? 0)} buah</strong>
+                              </div>
+                              <div>
+                                <span>Berat Total</span>
+                                <strong className="tabular-nums">{formatDecimalId(row.total_weight_kg ?? 0)} kg</strong>
+                              </div>
+                            </div>
+                          </article>
+                        ))}
+                      </div>
+                    </>
                   )}
                 </div>
               )}
@@ -3486,7 +3555,7 @@ export function PetaniGardenDashboard({
         onClose={() => setShowCreateSession(false)}
         busy={savingSession}
       >
-        <h2 id="pgd-session-title">Buat Sesi Panen — {garden?.name}</h2>
+        <h2 id="pgd-session-title">Buat Sesi Panen · {garden?.name}</h2>
         {sessionFormError && (
           <div className="alert-box alert-box--error" role="alert">
             <span>{sessionFormError}</span>
@@ -3582,7 +3651,7 @@ export function PetaniGardenDashboard({
         onClose={() => setShowCreateRecord(false)}
         busy={savingRecord}
       >
-        <h2 id="pgd-record-title">Catat Hasil Panen — {garden?.name}</h2>
+        <h2 id="pgd-record-title">Catat Hasil Panen · {garden?.name}</h2>
         {recordFormError && (
           <div className="alert-box alert-box--error" role="alert">
             <span>{recordFormError}</span>
@@ -3603,7 +3672,7 @@ export function PetaniGardenDashboard({
               <option value="">-- Pilih sesi --</option>
               {sessions.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {formatDateId(s.harvest_date)} — {s.session_name || 'Sesi Panen'}
+                  {formatDateId(s.harvest_date)} · {s.session_name || 'Sesi Panen'}
                 </option>
               ))}
             </select>
@@ -3699,7 +3768,7 @@ export function PetaniGardenDashboard({
         busy={savingSale}
         wide
       >
-        <h2 id="pgd-sale-title">Catat Penjualan — {garden?.name}</h2>
+        <h2 id="pgd-sale-title">Catat Penjualan · {garden?.name}</h2>
         <p className="text-sm text-secondary">
           Penjualan terkonfirmasi masuk ke perhitungan Revenue bruto. Kuantitas kg dan buah
           dihitung terpisah tanpa konversi.
@@ -3774,6 +3843,11 @@ export function PetaniGardenDashboard({
             {saleItems.map((row, idx) => {
               const selectedRec = harvestRecords.find((r) => r.id === row.harvest_record_id);
               const details = selectedRec?.details ?? [];
+              const recSelectId = `pgd-sale-item-rec-${idx}`;
+              const gradeSelectId = `pgd-sale-item-grade-${idx}`;
+              const unitSelectId = `pgd-sale-item-unit-${idx}`;
+              const qtyInputId = `pgd-sale-item-qty-${idx}`;
+              const priceInputId = `pgd-sale-item-price-${idx}`;
               return (
                 <div
                   key={idx}
@@ -3781,14 +3855,17 @@ export function PetaniGardenDashboard({
                     display: 'grid',
                     gap: 8,
                     padding: 12,
-                    border: '1px solid var(--border)',
+                    border: '1px solid var(--divider)',
                     borderRadius: 'var(--radius-sm)',
                   }}
                 >
                   <div className="form-grid-2">
                     <div className="field">
-                      <label className="field-label">Hasil Panen Pohon</label>
+                      <label htmlFor={recSelectId} className="field-label">
+                        Hasil Panen Pohon
+                      </label>
                       <select
+                        id={recSelectId}
                         className="field-input"
                         value={row.harvest_record_id}
                         disabled={savingSale}
@@ -3805,7 +3882,7 @@ export function PetaniGardenDashboard({
                         <option value="">Pilih catatan panen…</option>
                         {harvestRecords.map((r) => (
                           <option key={r.id} value={r.id}>
-                            {r.tree?.tree_name || r.tree?.tree_code || 'Pohon'} —{' '}
+                            {r.tree?.tree_name || r.tree?.tree_code || 'Pohon'} ·{' '}
                             {formatDecimalId(r.total_weight_kg)} kg / {formatNumberId(r.fruit_count)} buah
                           </option>
                         ))}
@@ -3813,8 +3890,11 @@ export function PetaniGardenDashboard({
                     </div>
                     {details.length > 0 && (
                       <div className="field">
-                        <label className="field-label">Grade (Opsional)</label>
+                        <label htmlFor={gradeSelectId} className="field-label">
+                          Grade (Opsional)
+                        </label>
                         <select
+                          id={gradeSelectId}
                           className="field-input"
                           value={row.harvest_detail_id}
                           disabled={savingSale}
@@ -3836,8 +3916,11 @@ export function PetaniGardenDashboard({
                   </div>
                   <div className="form-grid-3">
                     <div className="field">
-                      <label className="field-label">Satuan</label>
+                      <label htmlFor={unitSelectId} className="field-label">
+                        Satuan
+                      </label>
                       <select
+                        id={unitSelectId}
                         className="field-input"
                         value={row.unit}
                         disabled={savingSale}
@@ -3852,8 +3935,11 @@ export function PetaniGardenDashboard({
                       </select>
                     </div>
                     <div className="field">
-                      <label className="field-label">Kuantitas Terjual</label>
+                      <label htmlFor={qtyInputId} className="field-label">
+                        Kuantitas Terjual
+                      </label>
                       <input
+                        id={qtyInputId}
                         type="number"
                         min={row.unit === 'buah' ? '1' : '0.001'}
                         step={row.unit === 'buah' ? '1' : 'any'}
@@ -3868,8 +3954,11 @@ export function PetaniGardenDashboard({
                       />
                     </div>
                     <div className="field">
-                      <label className="field-label">Harga Satuan (Rp)</label>
+                      <label htmlFor={priceInputId} className="field-label">
+                        Harga Satuan (Rp)
+                      </label>
                       <input
+                        id={priceInputId}
                         type="number"
                         min="0"
                         step="1"
@@ -3931,7 +4020,7 @@ export function PetaniGardenDashboard({
         onClose={() => setShowQrPrintModal(false)}
         busy={printingQrSheet}
       >
-        <h2 id="pgd-qr-print-title">Cetak Label QR — {garden?.name ?? 'Kebun'}</h2>
+        <h2 id="pgd-qr-print-title">Cetak Label QR · {garden?.name ?? 'Kebun'}</h2>
         {trees.length === 0 ? (
           <>
             <div className="empty-state" style={{ marginTop: 12 }}>

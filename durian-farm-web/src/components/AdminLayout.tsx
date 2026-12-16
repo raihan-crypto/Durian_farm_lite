@@ -346,14 +346,13 @@ export function WorkspaceShell({
       links.push({
         key: 'harvest',
         matchKeys: [
-          'garden-harvest',
           'harvest-seasons',
           'harvest-sessions',
           'harvest-sales',
           'harvest-reports',
         ],
         label: 'Panen',
-        path: activeGarden ? `${ROUTES.gardenDetail(activeGarden.id)}?tab=harvest` : ROUTES.harvest,
+        path: ROUTES.harvest,
       });
     }
     return links;
@@ -820,6 +819,10 @@ export function WorkspaceShell({
                           className={isActive ? 'sidebar-item is-active' : 'sidebar-item'}
                           aria-current={isActive ? 'page' : undefined}
                           aria-label={sidebarCollapsed ? item.label : undefined}
+                          onMouseEnter={(e) => showCollapsedTooltip(e.currentTarget, item.label)}
+                          onMouseLeave={hideCollapsedTooltip}
+                          onFocus={(e) => showCollapsedTooltip(e.currentTarget, item.label)}
+                          onBlur={hideCollapsedTooltip}
                           onClick={(e) => handleRouteLinkClick(e, item.path)}
                         >
                           <span className="sidebar-item-icon">{renderNavIcon(item.key)}</span>
@@ -955,16 +958,19 @@ export function WorkspaceShell({
                   <button
                     type="button"
                     className="sidebar-icon-btn sidebar-logout-btn"
+                    title="Keluar dari akun"
                     aria-label="Keluar dari akun"
                     onClick={() => setShowLogoutDialog(true)}
                   >
                     <LogOutIcon size={16} />
+                    <span className="sidebar-logout-label">Keluar</span>
                   </button>
                 </>
               ) : (
                 <button
                   type="button"
                   className="sidebar-icon-btn sidebar-logout-btn"
+                  title="Keluar dari akun"
                   aria-label="Keluar dari akun"
                   onClick={() => setShowLogoutDialog(true)}
                 >

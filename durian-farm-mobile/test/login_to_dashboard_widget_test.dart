@@ -104,6 +104,7 @@ void main() {
                     'id': 'grd-1',
                     'block_id': 'blk-1',
                     'name': 'Kebun Durian Bukit Makmur',
+                    'area_m2': 25000,
                     'area_hectares': 2.5,
                     'updated_at': '2026-11-25T00:00:00Z',
                   },
@@ -179,10 +180,10 @@ void main() {
       await tester.pumpAndSettle();
 
       final fields = find.byType(TextFormField);
-      expect(fields, findsNWidgets(3));
+      expect(fields, findsNWidgets(2));
 
-      await tester.enterText(fields.at(1), 'superadmin@durianfarm.test');
-      await tester.enterText(fields.at(2), 'DemoPassword123!');
+      await tester.enterText(fields.at(0), 'superadmin@durianfarm.test');
+      await tester.enterText(fields.at(1), 'DemoPassword123!');
 
       // Trigger login -> bootstrap -> DashboardScreen mount -> local SQLite load
       await tester.ensureVisible(find.text('Masuk'));
@@ -199,10 +200,11 @@ void main() {
       expect(find.text('Halo, Super Administrator'), findsOneWidget);
       expect(find.text('superadmin@durianfarm.test'), findsOneWidget);
       expect(find.text('Kebun Durian Bukit Makmur'), findsOneWidget);
+      expect(find.textContaining('25.000 m²'), findsOneWidget);
       expect(find.text('Beranda'), findsOneWidget);
-      expect(find.text('Pohon'), findsOneWidget);
-      expect(find.text('Scan QR'), findsOneWidget);
-      expect(find.text('Sinkron'), findsOneWidget);
+      expect(find.text('Kebun'), findsOneWidget);
+      expect(find.text('Catat'), findsOneWidget);
+      expect(find.text('Lainnya'), findsOneWidget);
     },
   );
 }

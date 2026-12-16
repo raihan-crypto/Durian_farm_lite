@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../../data/local/database_factory_initializer.dart';
 import '../../../data/models/models.dart';
 import '../../../data/repositories/offline_sync_repository.dart';
+import '../../core/app_theme.dart';
+import '../../core/field_formatters.dart';
 import 'tree_detail_screen.dart';
 
 class TreeListScreen extends StatefulWidget {
@@ -11,11 +13,13 @@ class TreeListScreen extends StatefulWidget {
     required this.syncRepository,
     required this.onActivityRecorded,
     this.initialGardenId,
+    this.showGardenFilterChips = true,
   });
 
   final OfflineSyncRepository syncRepository;
   final VoidCallback onActivityRecorded;
   final String? initialGardenId;
+  final bool showGardenFilterChips;
 
   @override
   State<TreeListScreen> createState() => _TreeListScreenState();
@@ -36,6 +40,15 @@ class _TreeListScreenState extends State<TreeListScreen> {
     super.initState();
     _selectedGardenId = widget.initialGardenId;
     _loadData();
+  }
+
+  @override
+  void didUpdateWidget(covariant TreeListScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialGardenId != widget.initialGardenId) {
+      _selectedGardenId = widget.initialGardenId;
+      _loadData();
+    }
   }
 
   @override
@@ -93,10 +106,10 @@ class _TreeListScreenState extends State<TreeListScreen> {
   String _emptyMessage() {
     final hasQuery = _searchController.text.trim().isNotEmpty;
     if (hasQuery || _selectedGardenId != null) {
-      return 'Tidak ada pohon lokal yang cocok dengan pencarian atau filter kebun.';
+      return 'Tidak ada pohon yang cocok dengan pencarian atau kebun yang dipilih.';
     }
     if (_lastSyncAt == null && _gardens.isEmpty) {
-      return 'Belum disinkronkan. Buka tab Beranda lalu tekan "Sinkronkan Sekarang" untuk memuat data pohon.';
+      return 'Belum disinkronkan. Buka Beranda lalu tekan "Sinkronkan Sekarang" untuk memuat data pohon.';
     }
     return 'Belum ada data pohon dalam cakupan kebun akun Anda.';
   }
@@ -104,6 +117,7 @@ class _TreeListScreenState extends State<TreeListScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final semantic = context.semanticColors;
 
     return Column(
       children: [
@@ -112,7 +126,8 @@ class _TreeListScreenState extends State<TreeListScreen> {
           child: TextField(
             controller: _searchController,
             decoration: InputDecoration(
-              hintText: 'Cari kode pohon, nama, atau varietas...',
+              labelText: 'Cari pohon',
+              hintText: 'Nama pohon, kode label, atau varietas',
               prefixIcon: const Icon(Icons.search),
               suffixIcon: _searchController.text.isNotEmpty
                   ? IconButton(
@@ -126,6 +141,7 @@ class _TreeListScreenState extends State<TreeListScreen> {
                   : null,
             ),
             onChanged: (val) {
+              setState(() {});
               _debounceTimer?.cancel();
               _debounceTimer = Timer(const Duration(milliseconds: 80), () {
                 _loadData(val);
@@ -133,38 +149,42 @@ class _TreeListScreenState extends State<TreeListScreen> {
             },
           ),
         ),
-        if (_gardens.isNotEmpty)
-          SizedBox(
-            height: 44,
-            child: ListView(
+        if (widget.showGardenFilterChips && _gardens.isNotEmpty)
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(
-                    label: const Text('Semua Kebun'),
-                    selected: _selectedGardenId == null,
-                    onSelected: (_) {
-                      setState(() => _selectedGardenId = null);
-                      _loadData();
-                    },
-                  ),
-                ),
-                ..._gardens.map(
-                  (garden) => Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              child: Row(
+                children: [
+                  Padding(
                     padding: const EdgeInsets.only(right: 8),
                     child: ChoiceChip(
-                      label: Text('${garden.name} (${garden.treeCount})'),
-                      selected: _selectedGardenId == garden.id,
+                      materialTapTargetSize: MaterialTapTargetSize.padded,
+                      label: const Text('Semua Kebun'),
+                      selected: _selectedGardenId == null,
                       onSelected: (_) {
-                        setState(() => _selectedGardenId = garden.id);
+                        setState(() => _selectedGardenId = null);
                         _loadData();
                       },
                     ),
                   ),
-                ),
-              ],
+                  ..._gardens.map(
+                    (garden) => Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        materialTapTargetSize: MaterialTapTargetSize.padded,
+                        label: Text('${garden.name} (${garden.treeCount})'),
+                        selected: _selectedGardenId == garden.id,
+                        onSelected: (_) {
+                          setState(() => _selectedGardenId = garden.id);
+                          _loadData();
+                        },
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         const SizedBox(height: 6),
@@ -234,7 +254,7 @@ class _TreeListScreenState extends State<TreeListScreen> {
                               Icon(
                                 Icons.park_outlined,
                                 size: 44,
-                                color: Colors.grey[500],
+                                color: theme.colorScheme.onSurfaceVariant,
                               ),
                               const SizedBox(height: 12),
                               Text(
@@ -242,38 +262,49 @@ class _TreeListScreenState extends State<TreeListScreen> {
                                 textAlign: TextAlign.center,
                                 style: theme.textTheme.bodyMedium,
                               ),
+                              if (_searchController.text.isNotEmpty ||
+                                  _selectedGardenId != null) ...[
+                                const SizedBox(height: 14),
+                                Center(
+                                  child: OutlinedButton(
+                                    onPressed: () {
+                                      setState(() {
+                                        _searchController.clear();
+                                        _selectedGardenId = null;
+                                      });
+                                      _loadData('');
+                                    },
+                                    child: const Text('Hapus pencarian & filter'),
+                                  ),
+                                ),
+                              ],
                             ],
                           ),
                         )
                       : RefreshIndicator(
                           onRefresh: _loadData,
                           child: ListView.builder(
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
                             itemCount: _trees.length,
                             itemBuilder: (context, index) {
                               final tree = _trees[index];
+                              final hasTreeName = tree.treeName != null &&
+                                  tree.treeName!.trim().isNotEmpty;
+                              final displayTitle =
+                                  hasTreeName ? tree.treeName! : tree.treeCode;
+                              final ageLabel = formatPlantingAge(tree.plantedAt);
+                              final isMissingPlantingData =
+                                  tree.plantedAt == null ||
+                                      tree.varietyId == null;
+                              final statusFg =
+                                  treeStatusForeground(context, tree.status);
+                              final statusBg =
+                                  treeStatusBackground(context, tree.status);
+
                               return Card(
                                 margin: const EdgeInsets.only(bottom: 8),
-                                child: ListTile(
-                                  leading: CircleAvatar(
-                                    child: Text(
-                                      tree.treeCode.isNotEmpty
-                                          ? tree.treeCode.substring(0, 1)
-                                          : 'P',
-                                    ),
-                                  ),
-                                  title: Text(
-                                    '${tree.treeCode}${tree.treeName != null && tree.treeName!.isNotEmpty ? ' — ${tree.treeName}' : ''}',
-                                  ),
-                                  subtitle: Text(
-                                    [
-                                      tree.varietyName ?? 'Varietas -',
-                                      if (tree.gardenName != null &&
-                                          tree.gardenName!.isNotEmpty)
-                                        tree.gardenName!,
-                                    ].join(' • '),
-                                  ),
-                                  trailing: const Icon(Icons.chevron_right),
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(10),
                                   onTap: () async {
                                     await Navigator.of(context).push(
                                       MaterialPageRoute<void>(
@@ -287,6 +318,159 @@ class _TreeListScreenState extends State<TreeListScreen> {
                                       ),
                                     );
                                   },
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(14),
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Container(
+                                          width: 40,
+                                          height: 40,
+                                          decoration: BoxDecoration(
+                                            color:
+                                                theme.colorScheme.primaryContainer,
+                                            borderRadius:
+                                                BorderRadius.circular(8),
+                                          ),
+                                          child: Icon(
+                                            Icons.park_outlined,
+                                            color: theme.colorScheme
+                                                .onPrimaryContainer,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                displayTitle,
+                                                style: theme
+                                                    .textTheme.titleSmall
+                                                    ?.copyWith(
+                                                  fontWeight: FontWeight.bold,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                [
+                                                  tree.varietyName ??
+                                                      'Varietas belum tercatat',
+                                                  if (tree.gardenName != null &&
+                                                      tree.gardenName!
+                                                          .isNotEmpty)
+                                                    tree.gardenName!,
+                                                  if (ageLabel != null) ageLabel,
+                                                  'Kode ${tree.treeCode}',
+                                                ].join(' · '),
+                                                style: theme.textTheme.bodySmall
+                                                    ?.copyWith(
+                                                  color: theme.colorScheme
+                                                      .onSurfaceVariant,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 8),
+                                              Wrap(
+                                                spacing: 6,
+                                                runSpacing: 6,
+                                                children: [
+                                                  Container(
+                                                    padding: const EdgeInsets
+                                                        .symmetric(
+                                                      horizontal: 8,
+                                                      vertical: 3,
+                                                    ),
+                                                    decoration: BoxDecoration(
+                                                      color: statusBg,
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                        999,
+                                                      ),
+                                                    ),
+                                                    child: Row(
+                                                      mainAxisSize:
+                                                          MainAxisSize.min,
+                                                      children: [
+                                                        Icon(
+                                                          treeStatusIcon(
+                                                            tree.status,
+                                                          ),
+                                                          size: 13,
+                                                          color: statusFg,
+                                                        ),
+                                                        const SizedBox(width: 4),
+                                                        Text(
+                                                          formatTreeStatusLabel(
+                                                            tree.status,
+                                                          ),
+                                                          style: TextStyle(
+                                                            fontSize: 12,
+                                                            fontWeight:
+                                                                FontWeight.w600,
+                                                            color: statusFg,
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                  if (isMissingPlantingData)
+                                                    Container(
+                                                      padding: const EdgeInsets
+                                                          .symmetric(
+                                                        horizontal: 8,
+                                                        vertical: 3,
+                                                      ),
+                                                      decoration: BoxDecoration(
+                                                        color: semantic
+                                                            .warningContainer,
+                                                        borderRadius:
+                                                            BorderRadius
+                                                                .circular(999),
+                                                      ),
+                                                      child: Row(
+                                                        mainAxisSize:
+                                                            MainAxisSize.min,
+                                                        children: [
+                                                          Icon(
+                                                            Icons
+                                                                .warning_amber_rounded,
+                                                            size: 13,
+                                                            color: semantic
+                                                                .onWarningContainer,
+                                                          ),
+                                                          const SizedBox(
+                                                            width: 4,
+                                                          ),
+                                                          Text(
+                                                            'Data tanam belum lengkap',
+                                                            style: TextStyle(
+                                                              fontSize: 12,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w600,
+                                                              color: semantic
+                                                                  .onWarningContainer,
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                ],
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Icon(
+                                          Icons.chevron_right,
+                                          color: theme
+                                              .colorScheme.onSurfaceVariant,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
                                 ),
                               );
                             },

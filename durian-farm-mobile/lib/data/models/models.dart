@@ -60,6 +60,7 @@ class LocalGarden {
     required this.name,
     this.blockName,
     this.villageName,
+    this.areaM2,
     this.areaHectares,
     this.address,
     this.latitude,
@@ -74,6 +75,7 @@ class LocalGarden {
   final String name;
   final String? blockName;
   final String? villageName;
+  final double? areaM2;
   final double? areaHectares;
   final String? address;
   final double? latitude;
@@ -89,6 +91,7 @@ class LocalGarden {
       name: map['name'] as String,
       blockName: map['block_name'] as String?,
       villageName: map['village_name'] as String?,
+      areaM2: _parseNullableDouble(map['area_m2']),
       areaHectares: _parseNullableDouble(map['area_hectares']),
       address: map['address'] as String?,
       latitude: _parseNullableDouble(map['latitude']),

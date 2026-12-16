@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { GardenItem } from '../types/api';
 import { formatAreaM2, formatDecimalId, formatNumberId } from '../utils/format';
+import { AlertTriangleIcon, CheckCircleIcon, DotCircleIcon } from './Icons';
 
 export type HarvestDisplayUnit = 'kg' | 'butir';
 
@@ -16,6 +17,7 @@ export interface PetaniSummaryCardsProps {
   /** Revenue in Rupiah when backend provides a real data source; null/undefined renders "Belum tersedia". */
   revenueIdr?: number | null;
   loading?: boolean;
+  harvestLoading?: boolean;
   ariaLabel?: string;
 }
 
@@ -41,9 +43,12 @@ export function PetaniSummaryCards({
   harvestFruitCount,
   revenueIdr = null,
   loading = false,
+  harvestLoading = false,
   ariaLabel = 'Ringkasan utama',
 }: PetaniSummaryCardsProps) {
   const [harvestUnit, setHarvestUnit] = useState<HarvestDisplayUnit>('kg');
+
+  const isHarvestLoading = loading || harvestLoading;
 
   const areaText =
     totalAreaM2 != null && Number.isFinite(totalAreaM2) && totalAreaM2 > 0
@@ -63,7 +68,7 @@ export function PetaniSummaryCards({
     revenueIdr != null && Number.isFinite(revenueIdr) ? formatRupiah(revenueIdr) : 'Belum tersedia';
 
   return (
-    <section className="petani-summary-grid" aria-label={ariaLabel}>
+    <section className="petani-summary-grid petani-summary-grid--ledger" aria-label={ariaLabel}>
       <article className="petani-summary-card">
         <span className="petani-summary-label">{gardensLabel}</span>
         {loading ? (
@@ -120,7 +125,7 @@ export function PetaniSummaryCards({
             </button>
           </div>
         </div>
-        {loading ? (
+        {isHarvestLoading ? (
           <span className="skeleton-line" style={{ width: '65%', marginTop: 8 }} />
         ) : (
           <strong className="petani-summary-value">{harvestText}</strong>
@@ -129,7 +134,7 @@ export function PetaniSummaryCards({
 
       <article className="petani-summary-card">
         <span className="petani-summary-label">Revenue bruto</span>
-        {loading ? (
+        {isHarvestLoading ? (
           <span className="skeleton-line" style={{ width: '65%', marginTop: 8 }} />
         ) : (
           <strong
@@ -188,9 +193,13 @@ export function PetaniGardenCard({ garden, onOpen }: PetaniGardenCardProps) {
               : 'status-badge petani-garden-status'
         }
       >
-        <span aria-hidden="true">
-          {isLocationIncomplete ? '⚠' : garden.status === 'active' ? '✓' : '•'}
-        </span>
+        {isLocationIncomplete ? (
+          <AlertTriangleIcon size={13} />
+        ) : garden.status === 'active' ? (
+          <CheckCircleIcon size={13} />
+        ) : (
+          <DotCircleIcon size={13} />
+        )}
         <span>{statusLabel}</span>
       </span>
     </button>

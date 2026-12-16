@@ -19,7 +19,7 @@ class LocalDatabase {
   Database? _database;
   Future<Database>? _openingFuture;
 
-  static const int currentVersion = 2;
+  static const int currentVersion = 3;
 
   Future<Database> get database async {
     final existing = _database;
@@ -153,6 +153,7 @@ class LocalDatabase {
         id TEXT PRIMARY KEY,
         block_id TEXT NOT NULL,
         name TEXT NOT NULL,
+        area_m2 REAL,
         area_hectares REAL,
         address TEXT,
         latitude REAL,
@@ -278,6 +279,10 @@ class LocalDatabase {
       await db.execute(
         'CREATE INDEX IF NOT EXISTS idx_photo_queue_owner_status ON photo_queue (owner_user_id, sync_status)',
       );
+    }
+
+    if (oldVersion < 3) {
+      await _addColumnIfMissing(db, 'gardens', 'area_m2', 'REAL');
     }
   }
 

@@ -9,6 +9,7 @@ import {
 import { apiClient, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { AdminLayout } from '../components/AdminLayout';
+import { CheckCircleIcon, CloseXIcon, DotCircleIcon } from '../components/Icons';
 import { ModalDialog } from '../components/ModalDialog';
 import { ROUTES } from '../router';
 import type {
@@ -72,28 +73,34 @@ function resolveSessionSection(
 
 function getSaleStatusMeta(status: HarvestSaleRow['status']): {
   label: string;
-  icon: string;
+  kind: 'confirmed' | 'void' | 'draft';
   badgeClass: string;
 } {
   if (status === 'confirmed') {
     return {
       label: 'Terkonfirmasi',
-      icon: '✓',
+      kind: 'confirmed',
       badgeClass: 'status-badge status-badge--success',
     };
   }
   if (status === 'void') {
     return {
       label: 'Dibatalkan',
-      icon: '✕',
+      kind: 'void',
       badgeClass: 'status-badge status-badge--error',
     };
   }
   return {
     label: 'Draft',
-    icon: '◷',
+    kind: 'draft',
     badgeClass: 'status-badge status-badge--warning',
   };
+}
+
+function SaleStatusIcon({ kind }: { kind: 'confirmed' | 'void' | 'draft' }) {
+  if (kind === 'confirmed') return <CheckCircleIcon size={13} />;
+  if (kind === 'void') return <CloseXIcon size={13} />;
+  return <DotCircleIcon size={13} />;
 }
 
 function formatSaleStatusFilterLabel(status: SaleStatusFilter): string {
@@ -1552,63 +1559,111 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
                   <p>Tekan Buat Sesi untuk membuat sesi panen pada musim yang aktif.</p>
                 </div>
               ) : (
-                <div
-                  className="table-wrap"
-                  tabIndex={0}
-                  role="region"
-                  aria-label="Daftar sesi panen"
-                >
-                  <table className="data-table">
-                    <thead>
-                      <tr>
-                        <th scope="col">Tanggal Sesi</th>
-                        <th scope="col">Nama Sesi</th>
-                        <th scope="col">Kebun &amp; Musim</th>
-                        <th scope="col">Ringkasan Hasil</th>
-                        <th scope="col">Aksi</th>
-                      </tr>
-                    </thead>
-                    <tbody>
+                <>
+                  <div
+                    className={isSuperAdmin ? 'table-wrap' : 'table-wrap petani-desktop-table'}
+                    tabIndex={0}
+                    role="region"
+                    aria-label="Daftar sesi panen"
+                  >
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th scope="col">Tanggal Sesi</th>
+                          <th scope="col">Nama Sesi</th>
+                          <th scope="col">Kebun &amp; Musim</th>
+                          <th scope="col">Ringkasan Hasil</th>
+                          <th scope="col">Aksi</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {sessions.map((s) => {
+                          const isSelected = selectedSessionFilterId === s.id;
+                          return (
+                            <tr key={s.id}>
+                              <td className="tabular-nums">{formatDateId(s.harvest_date)}</td>
+                              <td>
+                                <strong>{s.session_name || 'Sesi Panen'}</strong>
+                              </td>
+                              <td>
+                                <div>{s.garden?.name ?? 'Belum tercatat'}</div>
+                                <div className="text-sm text-secondary">{s.season?.name ?? 'Belum tercatat'}</div>
+                              </td>
+                              <td className="tabular-nums">
+                                {s.total_weight_kg != null
+                                  ? `${formatDecimalId(s.total_weight_kg)} kg (${formatNumberId(
+                                      s.total_fruits ?? 0,
+                                    )} buah)`
+                                  : `${formatNumberId(s.records_count ?? 0)} catatan`}
+                              </td>
+                              <td>
+                                <button
+                                  type="button"
+                                  className={
+                                    isSelected
+                                      ? 'btn btn-primary btn-compact'
+                                      : 'btn btn-secondary btn-compact'
+                                  }
+                                  onClick={() =>
+                                    setSelectedSessionFilterId(isSelected ? '' : s.id)
+                                  }
+                                >
+                                  {isSelected ? 'Menampilkan hasil' : 'Lihat hasil sesi'}
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  {!isSuperAdmin && (
+                    <div className="petani-mobile-card-list" aria-label="Daftar sesi panen">
                       {sessions.map((s) => {
                         const isSelected = selectedSessionFilterId === s.id;
                         return (
-                          <tr key={s.id}>
-                            <td>{formatDateId(s.harvest_date)}</td>
-                            <td>
-                              <strong>{s.session_name || 'Sesi Panen'}</strong>
-                            </td>
-                            <td>
-                              <div>{s.garden?.name ?? '—'}</div>
-                              <div className="text-sm text-secondary">{s.season?.name ?? '—'}</div>
-                            </td>
-                            <td>
-                              {s.total_weight_kg != null
-                                ? `${formatDecimalId(s.total_weight_kg)} kg (${formatNumberId(
-                                    s.total_fruits ?? 0,
-                                  )} buah)`
-                                : `${formatNumberId(s.records_count ?? 0)} catatan`}
-                            </td>
-                            <td>
-                              <button
-                                type="button"
-                                className={
-                                  isSelected
-                                    ? 'btn btn-primary btn-compact'
-                                    : 'btn btn-secondary btn-compact'
-                                }
-                                onClick={() =>
-                                  setSelectedSessionFilterId(isSelected ? '' : s.id)
-                                }
-                              >
-                                {isSelected ? 'Menampilkan hasil' : 'Lihat hasil sesi'}
-                              </button>
-                            </td>
-                          </tr>
+                          <article key={s.id} className="garden-mobile-card">
+                            <div className="garden-mobile-head">
+                              <div>
+                                <h3 className="garden-mobile-title">{s.session_name || 'Sesi Panen'}</h3>
+                                <p className="text-sm text-secondary" style={{ margin: 0 }}>
+                                  {formatDateId(s.harvest_date)} · {s.garden?.name ?? 'Kebun'}
+                                </p>
+                              </div>
+                            </div>
+                            <div className="garden-mobile-meta">
+                              <div>
+                                <span>Musim</span>
+                                <strong>{s.season?.name ?? 'Belum tercatat'}</strong>
+                              </div>
+                              <div>
+                                <span>Ringkasan</span>
+                                <strong className="tabular-nums">
+                                  {s.total_weight_kg != null
+                                    ? `${formatDecimalId(s.total_weight_kg)} kg (${formatNumberId(
+                                        s.total_fruits ?? 0,
+                                      )} buah)`
+                                    : `${formatNumberId(s.records_count ?? 0)} catatan`}
+                                </strong>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              className={
+                                isSelected
+                                  ? 'btn btn-primary btn-compact'
+                                  : 'btn btn-secondary btn-compact'
+                              }
+                              onClick={() => setSelectedSessionFilterId(isSelected ? '' : s.id)}
+                            >
+                              {isSelected ? 'Menampilkan hasil' : 'Lihat hasil sesi'}
+                            </button>
+                          </article>
                         );
                       })}
-                    </tbody>
-                  </table>
-                </div>
+                    </div>
+                  )}
+                </>
               )}
             </div>
 
@@ -1646,52 +1701,88 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
                   </p>
                 </div>
               ) : (
-                <div
-                  className="table-wrap"
-                  tabIndex={0}
-                  role="region"
-                  aria-label="Data hasil panen per pohon"
-                >
-                  <table className="data-table">
-                    <thead>
-                      <tr>
-                        <th scope="col">Tanggal</th>
-                        <th scope="col">Pohon</th>
-                        <th scope="col">Kebun</th>
-                        <th scope="col">Jumlah Buah</th>
-                        <th scope="col">Total Berat (kg)</th>
-                        <th scope="col">Rata-rata</th>
-                        <th scope="col">Catatan</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {records.map((r) => (
-                        <tr key={r.id}>
-                          <td>
-                            {r.session?.harvest_date ? formatDateId(r.session.harvest_date) : '—'}
-                          </td>
-                          <td>
-                            <strong>{r.tree?.tree_name || r.tree?.tree_code || '—'}</strong>
-                            {r.tree?.variety_name && (
-                              <div className="text-sm text-secondary">{r.tree.variety_name}</div>
-                            )}
-                          </td>
-                          <td>{r.garden?.name ?? '—'}</td>
-                          <td>{formatNumberId(r.fruit_count)} buah</td>
-                          <td>
-                            <strong>{formatDecimalId(r.total_weight_kg)} kg</strong>
-                          </td>
-                          <td>
-                            {r.average_weight_per_fruit_kg
-                              ? `${formatDecimalId(r.average_weight_per_fruit_kg)} kg/buah`
-                              : '—'}
-                          </td>
-                          <td>{r.notes || '—'}</td>
+                <>
+                  <div
+                    className={isSuperAdmin ? 'table-wrap' : 'table-wrap petani-desktop-table'}
+                    tabIndex={0}
+                    role="region"
+                    aria-label="Data hasil panen per pohon"
+                  >
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th scope="col">Tanggal</th>
+                          <th scope="col">Pohon</th>
+                          <th scope="col">Kebun</th>
+                          <th scope="col">Jumlah Buah</th>
+                          <th scope="col">Total Berat (kg)</th>
+                          <th scope="col">Rata-rata</th>
+                          <th scope="col">Catatan</th>
                         </tr>
+                      </thead>
+                      <tbody>
+                        {records.map((r) => (
+                          <tr key={r.id}>
+                            <td className="tabular-nums">
+                              {r.session?.harvest_date ? formatDateId(r.session.harvest_date) : 'Belum tercatat'}
+                            </td>
+                            <td>
+                              <strong>{r.tree?.tree_name || r.tree?.tree_code || 'Belum tercatat'}</strong>
+                              {r.tree?.variety_name && (
+                                <div className="text-sm text-secondary">{r.tree.variety_name}</div>
+                              )}
+                            </td>
+                            <td>{r.garden?.name ?? 'Belum tercatat'}</td>
+                            <td className="tabular-nums">{formatNumberId(r.fruit_count)} buah</td>
+                            <td className="tabular-nums">
+                              <strong>{formatDecimalId(r.total_weight_kg)} kg</strong>
+                            </td>
+                            <td className="tabular-nums">
+                              {r.average_weight_per_fruit_kg
+                                ? `${formatDecimalId(r.average_weight_per_fruit_kg)} kg/buah`
+                                : 'Belum tercatat'}
+                            </td>
+                            <td>{r.notes || 'Belum tercatat'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  {!isSuperAdmin && (
+                    <div className="petani-mobile-card-list" aria-label="Data hasil panen per pohon">
+                      {records.map((r) => (
+                        <article key={r.id} className="garden-mobile-card">
+                          <div className="garden-mobile-head">
+                            <div>
+                              <h3 className="garden-mobile-title">
+                                {r.tree?.tree_name || r.tree?.tree_code || 'Pohon'}
+                              </h3>
+                              <p className="text-sm text-secondary" style={{ margin: 0 }}>
+                                {r.session?.harvest_date ? formatDateId(r.session.harvest_date) : 'Belum tercatat'} ·{' '}
+                                {r.garden?.name ?? 'Kebun'}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="garden-mobile-meta">
+                            <div>
+                              <span>Jumlah Buah</span>
+                              <strong className="tabular-nums">{formatNumberId(r.fruit_count)} buah</strong>
+                            </div>
+                            <div>
+                              <span>Total Berat</span>
+                              <strong className="tabular-nums">{formatDecimalId(r.total_weight_kg)} kg</strong>
+                            </div>
+                          </div>
+                          {r.notes && (
+                            <p className="text-sm text-secondary" style={{ margin: 0 }}>
+                              {r.notes}
+                            </p>
+                          )}
+                        </article>
                       ))}
-                    </tbody>
-                  </table>
-                </div>
+                    </div>
+                  )}
+                </>
               )}
             </div>
           </div>
@@ -1866,12 +1957,12 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
                                   Rp{formatNumberId(Math.round(Number(sale.total_gross_idr)))}
                                 </strong>
                               </td>
-                              <td>
-                                <span className={statusMeta.badgeClass}>
-                                  <span aria-hidden="true">{statusMeta.icon}</span>
-                                  <span>{statusMeta.label}</span>
-                                </span>
-                              </td>
+                                <td>
+                                  <span className={statusMeta.badgeClass}>
+                                    <SaleStatusIcon kind={statusMeta.kind} />
+                                    <span>{statusMeta.label}</span>
+                                  </span>
+                                </td>
                               {showSaleActionsCol && (
                                 <td>
                                   <div className="table-actions">
@@ -1935,7 +2026,7 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
                             </p>
                           </div>
                           <span className={statusMeta.badgeClass}>
-                            <span aria-hidden="true">{statusMeta.icon}</span>
+                            <SaleStatusIcon kind={statusMeta.kind} />
                             <span>{statusMeta.label}</span>
                           </span>
                         </div>
@@ -2125,41 +2216,67 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
             )}
 
             {summary?.breakdown && summary.breakdown.length > 0 ? (
-              <div
-                className="table-wrap"
-                tabIndex={0}
-                role="region"
-                aria-label="Tabel rincian produktivitas panen"
-              >
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">
-                        {GROUP_BY_OPTIONS.find((g) => g.value === groupBy)?.label || 'Kelompok'}
-                      </th>
-                      <th scope="col">Pohon</th>
-                      <th scope="col">Jumlah Buah</th>
-                      <th scope="col">Total Berat (kg)</th>
-                      <th scope="col">Rata-rata / Buah</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {summary.breakdown.map((row, idx) => (
-                      <tr key={row.id || idx}>
-                        <td>
-                          <strong>{row.label}</strong>
-                        </td>
-                        <td>{formatNumberId(row.total_trees)}</td>
-                        <td>{formatNumberId(row.total_fruits)} buah</td>
-                        <td>
-                          <strong>{formatDecimalId(row.total_weight_kg)} kg</strong>
-                        </td>
-                        <td>{formatDecimalId(row.average_weight_per_fruit_kg)} kg</td>
+              <>
+                <div
+                  className={isSuperAdmin ? 'table-wrap' : 'table-wrap petani-desktop-table'}
+                  tabIndex={0}
+                  role="region"
+                  aria-label="Tabel rincian produktivitas panen"
+                >
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">
+                          {GROUP_BY_OPTIONS.find((g) => g.value === groupBy)?.label || 'Kelompok'}
+                        </th>
+                        <th scope="col">Pohon</th>
+                        <th scope="col">Jumlah Buah</th>
+                        <th scope="col">Total Berat (kg)</th>
+                        <th scope="col">Rata-rata / Buah</th>
                       </tr>
+                    </thead>
+                    <tbody>
+                      {summary.breakdown.map((row, idx) => (
+                        <tr key={row.id || idx}>
+                          <td>
+                            <strong>{row.label}</strong>
+                          </td>
+                          <td className="tabular-nums">{formatNumberId(row.total_trees)}</td>
+                          <td className="tabular-nums">{formatNumberId(row.total_fruits)} buah</td>
+                          <td className="tabular-nums">
+                            <strong>{formatDecimalId(row.total_weight_kg)} kg</strong>
+                          </td>
+                          <td className="tabular-nums">{formatDecimalId(row.average_weight_per_fruit_kg)} kg</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {!isSuperAdmin && (
+                  <div className="petani-mobile-card-list" aria-label="Rincian produktivitas panen">
+                    {summary.breakdown.map((row, idx) => (
+                      <article key={row.id || idx} className="garden-mobile-card">
+                        <div className="garden-mobile-head">
+                          <h3 className="garden-mobile-title">{row.label}</h3>
+                          <span className="text-sm text-secondary tabular-nums">
+                            {formatNumberId(row.total_trees)} pohon
+                          </span>
+                        </div>
+                        <div className="garden-mobile-meta">
+                          <div>
+                            <span>Jumlah Buah</span>
+                            <strong className="tabular-nums">{formatNumberId(row.total_fruits)} buah</strong>
+                          </div>
+                          <div>
+                            <span>Total Berat</span>
+                            <strong className="tabular-nums">{formatDecimalId(row.total_weight_kg)} kg</strong>
+                          </div>
+                        </div>
+                      </article>
                     ))}
-                  </tbody>
-                </table>
-              </div>
+                  </div>
+                )}
+              </>
             ) : (
               <div className="empty-state">
                 <strong>Belum ada data laporan pada filter ini</strong>
@@ -2728,8 +2845,8 @@ export function HarvestPage({ fixedView, searchQuery, onNavigate }: HarvestPageP
                         {saleGardenRecords.map((r) => (
                           <option key={r.id} value={r.id}>
                             {r.tree?.tree_name || r.tree?.tree_code || 'Pohon'}
-                            {r.session?.harvest_date ? ` (${formatDateId(r.session.harvest_date)})` : ''}{' '}
-                            — {formatDecimalId(r.total_weight_kg)} kg /{' '}
+                            {r.session?.harvest_date ? ` (${formatDateId(r.session.harvest_date)})` : ''} ·{' '}
+                            {formatDecimalId(r.total_weight_kg)} kg /{' '}
                             {formatNumberId(r.fruit_count)} buah
                           </option>
                         ))}

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } fr
 import { apiClient, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { AdminLayout } from '../components/AdminLayout';
+import { AlertTriangleIcon, CheckCircleIcon } from '../components/Icons';
 import { ModalDialog } from '../components/ModalDialog';
 import { QrCodeModal } from '../components/QrCodeModal';
 import { TREE_STATUS_OPTIONS, TreeStatusBadge } from '../components/TreeStatusBadge';
@@ -390,7 +391,7 @@ export function TreeDetailPage({ treeId, searchQuery, onNavigate }: TreeDetailPa
     >
       {feedback && (
         <div className="alert-box alert-box--info" role="status">
-          <span className="alert-icon" aria-hidden="true">✓</span>
+          <CheckCircleIcon size={16} />
           <span>{feedback}</span>
         </div>
       )}
@@ -447,37 +448,19 @@ export function TreeDetailPage({ treeId, searchQuery, onNavigate }: TreeDetailPa
                   <span>{treeDisplayTitle}</span>
                 </>
               ) : (
-                <>
-                  <button
-                    type="button"
-                    className="breadcrumb-link"
-                    onClick={() => onNavigate(ROUTES.gardens)}
-                  >
-                    Kebun Saya
-                  </button>
-                  {tree.garden && (
-                    <>
-                      <span aria-hidden="true">→</span>
-                      <button
-                        type="button"
-                        className="breadcrumb-link"
-                        onClick={() => onNavigate(ROUTES.gardenDetail(tree.garden_id))}
-                      >
-                        {tree.garden.name}
-                      </button>
-                    </>
-                  )}
-                  <span aria-hidden="true">→</span>
-                  <button
-                    type="button"
-                    className="breadcrumb-link"
-                    onClick={() => onNavigate(`${ROUTES.gardenDetail(tree.garden_id)}?tab=trees`)}
-                  >
-                    Pohon
-                  </button>
-                  <span aria-hidden="true">→</span>
-                  <span>{treeDisplayTitle}</span>
-                </>
+                <button
+                  type="button"
+                  className="text-link-btn"
+                  onClick={() =>
+                    onNavigate(
+                      tree.garden
+                        ? `${ROUTES.gardenDetail(tree.garden_id)}?tab=trees`
+                        : ROUTES.trees,
+                    )
+                  }
+                >
+                  {tree.garden ? `Kembali ke Pohon ${tree.garden.name}` : 'Kembali ke daftar pohon'}
+                </button>
               )}
             </nav>
 
@@ -566,7 +549,7 @@ export function TreeDetailPage({ treeId, searchQuery, onNavigate }: TreeDetailPa
                 }}
               >
                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-                  <span className="alert-icon" aria-hidden="true">⚠</span>
+                  <AlertTriangleIcon size={16} />
                   <div>
                     <strong>Data tanam belum lengkap</strong>
                     <div className="text-sm text-secondary">
@@ -632,7 +615,7 @@ export function TreeDetailPage({ treeId, searchQuery, onNavigate }: TreeDetailPa
                   className="kpi-link"
                   onClick={() => setShowQrModal(true)}
                 >
-                  Pratinjau &amp; unduh QR →
+                  Pratinjau &amp; unduh QR
                 </button>
               </div>
             </div>
@@ -712,47 +695,95 @@ export function TreeDetailPage({ treeId, searchQuery, onNavigate }: TreeDetailPa
                     <p>Tekan Tambah Pengukuran untuk mencatat tinggi, diameter, atau lebar tajuk.</p>
                   </div>
                 ) : (
-                  <div
-                    className="table-wrap"
-                    tabIndex={0}
-                    role="region"
-                    aria-label="Tabel riwayat pengukuran pohon"
-                  >
-                    <table className="data-table">
-                      <thead>
-                        <tr>
-                          <th scope="col">Tanggal</th>
-                          <th scope="col">Tinggi (m)</th>
-                          <th scope="col">Diameter (cm)</th>
-                          <th scope="col">Tajuk (m)</th>
-                          <th scope="col">Pencatat</th>
-                          <th scope="col">Catatan</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {measurements.map((m) => (
-                          <tr key={m.id}>
-                            <td>{formatDateId(m.measured_at)}</td>
-                            <td>
-                              {m.height_m != null ? formatDecimalId(m.height_m) : 'Belum tercatat'}
-                            </td>
-                            <td>
-                              {m.diameter_cm != null
-                                ? formatDecimalId(m.diameter_cm)
-                                : 'Belum tercatat'}
-                            </td>
-                            <td>
-                              {m.canopy_width_m != null
-                                ? formatDecimalId(m.canopy_width_m)
-                                : 'Belum tercatat'}
-                            </td>
-                            <td>{m.recorder?.name ?? 'Belum tercatat'}</td>
-                            <td>{m.notes || '-'}</td>
+                  <>
+                    <div
+                      className="table-wrap petani-desktop-table"
+                      tabIndex={0}
+                      role="region"
+                      aria-label="Tabel riwayat pengukuran pohon"
+                    >
+                      <table className="data-table">
+                        <thead>
+                          <tr>
+                            <th scope="col">Tanggal</th>
+                            <th scope="col">Tinggi (m)</th>
+                            <th scope="col">Diameter (cm)</th>
+                            <th scope="col">Tajuk (m)</th>
+                            <th scope="col">Pencatat</th>
+                            <th scope="col">Catatan</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                        </thead>
+                        <tbody>
+                          {measurements.map((m) => (
+                            <tr key={m.id}>
+                              <td className="tabular-nums">{formatDateId(m.measured_at)}</td>
+                              <td className="tabular-nums">
+                                {m.height_m != null ? formatDecimalId(m.height_m) : 'Belum tercatat'}
+                              </td>
+                              <td className="tabular-nums">
+                                {m.diameter_cm != null
+                                  ? formatDecimalId(m.diameter_cm)
+                                  : 'Belum tercatat'}
+                              </td>
+                              <td className="tabular-nums">
+                                {m.canopy_width_m != null
+                                  ? formatDecimalId(m.canopy_width_m)
+                                  : 'Belum tercatat'}
+                              </td>
+                              <td>{m.recorder?.name ?? 'Belum tercatat'}</td>
+                              <td>{m.notes || 'Belum tercatat'}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <div
+                      className="petani-mobile-card-list"
+                      aria-label="Daftar riwayat pengukuran pohon"
+                    >
+                      {measurements.map((m) => (
+                        <article key={m.id} className="garden-mobile-card">
+                          <div className="garden-mobile-head">
+                            <h3 className="garden-mobile-title tabular-nums">
+                              {formatDateId(m.measured_at)}
+                            </h3>
+                            <span className="text-sm text-secondary">
+                              {m.recorder?.name ?? 'Pencatat belum tercatat'}
+                            </span>
+                          </div>
+                          <div className="garden-mobile-meta">
+                            <div>
+                              <span>Tinggi</span>
+                              <strong className="tabular-nums">
+                                {m.height_m != null ? `${formatDecimalId(m.height_m)} m` : 'Belum tercatat'}
+                              </strong>
+                            </div>
+                            <div>
+                              <span>Diameter</span>
+                              <strong className="tabular-nums">
+                                {m.diameter_cm != null
+                                  ? `${formatDecimalId(m.diameter_cm)} cm`
+                                  : 'Belum tercatat'}
+                              </strong>
+                            </div>
+                            <div>
+                              <span>Tajuk</span>
+                              <strong className="tabular-nums">
+                                {m.canopy_width_m != null
+                                  ? `${formatDecimalId(m.canopy_width_m)} m`
+                                  : 'Belum tercatat'}
+                              </strong>
+                            </div>
+                          </div>
+                          {m.notes && (
+                            <p className="text-sm text-secondary" style={{ margin: 0 }}>
+                              Catatan: {m.notes}
+                            </p>
+                          )}
+                        </article>
+                      ))}
+                    </div>
+                  </>
                 )}
               </div>
             ) : detailTab === 'timeline' ? (
@@ -767,35 +798,59 @@ export function TreeDetailPage({ treeId, searchQuery, onNavigate }: TreeDetailPa
                     <p>Seluruh catatan lapangan dan panen pohon ini akan muncul berurutan di sini.</p>
                   </div>
                 ) : (
-                  <div
-                    className="table-wrap"
-                    tabIndex={0}
-                    role="region"
-                    aria-label="Tabel histori aktivitas dan panen pohon"
-                  >
-                    <table className="data-table">
-                      <thead>
-                        <tr>
-                          <th scope="col">Tanggal</th>
-                          <th scope="col">Jenis</th>
-                          <th scope="col">Ringkasan</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {timelineItems.map((ev) => (
-                          <tr key={`${ev.type}-${ev.id}`}>
-                            <td>{ev.occurred_at ? formatDateId(ev.occurred_at) : '-'}</td>
-                            <td>
-                              <span className="status-badge status-badge--info">
-                                <span>{TIMELINE_LABELS[ev.type] || ev.type}</span>
-                              </span>
-                            </td>
-                            <td>{ev.summary || '-'}</td>
+                  <>
+                    <div
+                      className="table-wrap petani-desktop-table"
+                      tabIndex={0}
+                      role="region"
+                      aria-label="Tabel histori aktivitas dan panen pohon"
+                    >
+                      <table className="data-table">
+                        <thead>
+                          <tr>
+                            <th scope="col">Tanggal</th>
+                            <th scope="col">Jenis</th>
+                            <th scope="col">Ringkasan</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                        </thead>
+                        <tbody>
+                          {timelineItems.map((ev) => (
+                            <tr key={`${ev.type}-${ev.id}`}>
+                              <td className="tabular-nums">
+                                {ev.occurred_at ? formatDateId(ev.occurred_at) : 'Belum tercatat'}
+                              </td>
+                              <td>
+                                <span className="status-badge status-badge--info">
+                                  <span>{TIMELINE_LABELS[ev.type] || ev.type}</span>
+                                </span>
+                              </td>
+                              <td>{ev.summary || 'Belum tercatat'}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <div
+                      className="petani-mobile-card-list"
+                      aria-label="Daftar histori aktivitas dan panen pohon"
+                    >
+                      {timelineItems.map((ev) => (
+                        <article key={`${ev.type}-${ev.id}`} className="garden-mobile-card">
+                          <div className="garden-mobile-head">
+                            <span className="status-badge status-badge--info">
+                              <span>{TIMELINE_LABELS[ev.type] || ev.type}</span>
+                            </span>
+                            <span className="text-sm text-secondary tabular-nums">
+                              {ev.occurred_at ? formatDateId(ev.occurred_at) : 'Belum tercatat'}
+                            </span>
+                          </div>
+                          <p className="text-sm" style={{ margin: 0 }}>
+                            {ev.summary || 'Ringkasan belum tercatat'}
+                          </p>
+                        </article>
+                      ))}
+                    </div>
+                  </>
                 )}
               </div>
             ) : (

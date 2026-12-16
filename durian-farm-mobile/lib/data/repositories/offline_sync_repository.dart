@@ -105,6 +105,7 @@ class OfflineSyncRepository {
             'id': r['id'],
             'block_id': r['block_id'],
             'name': r['name'],
+            'area_m2': _toDouble(r['area_m2']),
             'area_hectares': _toDouble(r['area_hectares']),
             'address': r['address'],
             'latitude': _toDouble(r['latitude']),
@@ -598,7 +599,7 @@ class OfflineSyncRepository {
       return const [];
     }
     final rows = await db.rawQuery('''
-      SELECT g.id, g.block_id, g.name, g.area_hectares,
+      SELECT g.id, g.block_id, g.name, g.area_m2, g.area_hectares,
              g.address, g.latitude, g.longitude, g.description, g.updated_at,
              b.name AS block_name, v.name AS village_name,
              (SELECT COUNT(*) FROM trees t WHERE t.garden_id = g.id) AS tree_count
@@ -938,6 +939,7 @@ class OfflineSyncRepository {
             'id': r['id'],
             'block_id': r['block_id'],
             'name': r['name'],
+            'area_m2': _toDouble(r['area_m2']),
             'area_hectares': _toDouble(r['area_hectares']),
             'address': r['address'],
             'latitude': _toDouble(r['latitude']),
