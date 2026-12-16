@@ -736,10 +736,10 @@ test.describe('B. Workspace Petani (PET-01..PET-14 / WEB-PET-01..WEB-PET-24)', (
       await page.getByRole('dialog').getByRole('button', { name: /Batal/i }).click();
     }
 
-    // 2. Dashboard Kebun: shortcuts (Pohon, Aktivitas/Perawatan, Panen) + no repeated KPI cards + Catat aktivitas auto-garden
+    // 2. Dashboard Kebun: aksi cepat kebun + ledger summary + Catat aktivitas auto-garden
     await page.goto(`/gardens/${fx.gardens.gardenA.id}`);
     await expect(page.getByRole('heading', { level: 1, name: new RegExp(fx.gardens.gardenA.name) })).toBeVisible();
-    await expect(page.locator('.petani-shortcut-grid')).toBeVisible();
+    await expect(page.locator('[aria-labelledby="garden-shortcuts-heading"]')).toBeVisible();
     await expect(page.locator('.kpi-grid')).toHaveCount(0);
     await expectNoSeriousAxeViolations(page, 'Petani Garden Hub Overview');
 

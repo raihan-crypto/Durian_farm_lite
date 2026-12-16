@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Services\TerritoryCodeService;
 use App\Services\TerritoryDuplicateGuard;
 use App\Services\TreeIdentityNumberService;
+use App\Services\WeatherService;
 use App\Traits\Auditable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -107,6 +108,10 @@ class Garden extends Model
         static::saved(function (Garden $garden) {
             if ($garden->wasChanged(['garden_code', 'village_garden_number', 'block_id'])) {
                 app(TerritoryCodeService::class)->refreshTreesOfGarden($garden->id);
+            }
+
+            if ($garden->wasChanged('block_id')) {
+                app(WeatherService::class)->invalidateGardenWeatherRecords($garden->id);
             }
         });
     }

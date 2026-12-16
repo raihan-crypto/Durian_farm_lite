@@ -76,6 +76,11 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(30)->by($request->user()?->id ?: $request->ip());
         });
 
+        // 5a. Dedicated rate limiter for Google Weather endpoints to control upstream quota & cost
+        RateLimiter::for('weather-api', function (Request $request) {
+            return Limit::perMinute(30)->by($request->user()?->id ?: $request->ip());
+        });
+
         // 5b. Layered rate limiter for IoT telemetry ingest (strict brute-force protection + per-device burst + IP ceiling)
         RateLimiter::for('iot-telemetry', function (Request $request) {
             $configuredKey = (string) config('durian.iot.ingest_key', '');

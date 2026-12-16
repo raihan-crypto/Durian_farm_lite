@@ -7,6 +7,7 @@
 - **Aturan runtime terverifikasi saat ini**: [`BUSINESS_RULES.md`](./BUSINESS_RULES.md)
 - **Target ID/kode wilayah**: [`ID_AND_TERRITORY_CODE_SPEC.md`](../design/ID_AND_TERRITORY_CODE_SPEC.md)
 - **Target sesi login web**: [`WEB_LOGIN_SESSION_SPEC.md`](../security/WEB_LOGIN_SESSION_SPEC.md)
+- **Provider cuaca target**: [`BMKG_WEATHER_API_SPEC.md`](../design/BMKG_WEATHER_API_SPEC.md)
 
 > Gunakan dokumen ini untuk meninjau perubahan aturan bisnis yang diperlukan bagi blueprint produk. Jika berbeda dengan `BUSINESS_RULES.md`, implementasi harus mengikuti aturan terverifikasi sampai keputusan dan sinkronisasi perubahan disetujui.
 
@@ -79,7 +80,7 @@ Super Admin mengelola wilayah operasional dan Blok. Katalog referensi nasional d
 - Tambah pohon Petani hanya meminta kebun dan varietas; ID hash internal dibuat otomatis dan tidak ditampilkan sebagai kode. Data penanaman dilengkapi kemudian melalui detail pohon. Aksi Edit/Hapus kebun ditempatkan pada detail kebun untuk mengurangi salah tekan.
 - Mobile mengambil snapshot sesuai penugasan, menyimpan operasi offline, mengirim batch dengan hasil per item, menarik perubahan/tombstone, dan mempertahankan idempotency.
 - `sync.access` menjadi target permission Petani untuk bootstrap, push, dan pull dalam scope akun/kebunnya. Permission ini tidak memberi akses ke log sinkronisasi global atau data Petani lain. Runtime harus diselaraskan sebelum UI menyatakan sinkronisasi aktif.
-- Cuaca ditampilkan dalam Dashboard Kebun untuk kebun yang sedang dipilih, dengan timestamp yang akurat jika tersedia dari integrasi; UI Petani global tidak menampilkan cuaca kebun campuran.
+- Cuaca target memakai API prakiraan BMKG berdasarkan kode wilayah Desa tingkat IV. Backend menyelesaikan kode lewat relasi Kebun → Blok → Desa. Semua kebun pada Desa yang sama berbagi prakiraan/cache Desa tersebut; Petani tidak memasukkan koordinat. Dashboard Kebun menampilkan nama Desa, label **Prakiraan BMKG tingkat Desa**, horizon 3 hari, timestamp, dan atribusi **Sumber: BMKG**. Jika kode BMKG tidak tersedia/cocok, tampilkan state kode wilayah belum tersedia tanpa fallback ke koordinat atau lokasi tebakan. Dashboard Petani global tidak menampilkan prakiraan campuran. Cache mengikuti `BMKG_WEATHER_API_SPEC.md`.
 - IoT menerima telemetry hanya dari perangkat yang terautentikasi/aktif dan tunduk rate limit. Tidak ada kontrol perangkat fisik dalam scope awal.
 
 ## 7. Audit, Trash Bin, dan jadwal
@@ -87,7 +88,7 @@ Super Admin mengelola wilayah operasional dan Blok. Katalog referensi nasional d
 - Audit mencatat create/update/delete/restore/purge dan proses retensi dengan nilai sensitif disamarkan.
 - Trash Bin hanya dapat diakses super admin sesuai usulan; pemulihan tersedia dalam masa retensi.
 - Purge memeriksa dependensi, memproses turunan lebih dahulu, melewati item yang belum aman, serta membersihkan media setelah database berhasil dipangkas.
-- Cuaca disinkronkan setiap jam; soft-delete dan token kedaluwarsa dibersihkan setiap hari; operasi QR/code massal dijalankan oleh Super Admin berizin.
+- Cuaca diperbarui dengan cache/scheduler sesuai frekuensi BMKG (dua kali sehari) dan batas 60 request/menit/IP; soft-delete dan token kedaluwarsa dibersihkan setiap hari; operasi QR/code massal dijalankan oleh Super Admin berizin.
 - Setiap job/operasi mencatat ringkasan sukses, dilewati, dan error tanpa menampilkan secret.
 
 ## 8. Usulan Kebijakan Soft Delete dan Pemulihan Menyeluruh
@@ -104,7 +105,7 @@ Super Admin mengelola wilayah operasional dan Blok. Katalog referensi nasional d
 - Untuk melengkapi lokasi, target menyimpan Provinsi → Kabupaten/Kota → Kecamatan → Desa dari katalog referensi nasional terstruktur. Pengguna dapat mencari nama Desa, dengan konteks parent ditampilkan untuk membedakan nama yang sama.
 - Katalog wajib menyimpan sumber, versi/tanggal efektif, relasi parent, serta proses pembaruan. Sumber dan format kode nasional Desa harus diverifikasi dan disepakati sebelum dipakai.
 - Perubahan batas administrasi tidak boleh diam-diam mengubah histori kebun; pemetaan ulang harus diaudit dan mempertahankan identitas historis.
-- Ketersediaan koordinat Desa/Blok dan cara memilih titik peta belum diverifikasi pada skema saat ini. Jangan menjadikan koordinat wajib sampai keputusan produk dan dampak skema/API disetujui.
+- Kode BMKG tingkat IV yang tepat untuk setiap Desa perlu dipetakan dan diverifikasi terhadap katalog wilayah aktif. Koordinat Desa yang sudah ada tetap dipakai untuk peta, bukan untuk query cuaca BMKG.
 
 ## 10. Hal yang perlu dikonfirmasi
 
@@ -117,7 +118,7 @@ Super Admin mengelola wilayah operasional dan Blok. Katalog referensi nasional d
 7. Cetak lembar QR per kebun untuk Petani telah disetujui. Pengelolaan token QR global dan regenerasi token tetap mengikuti izin Super Admin yang berlaku.
 8. Entitas mana yang termasuk target soft delete menyeluruh, yang perlu arsip/nonaktif, masa retensi, dan aturan restore dependency.
 9. Sumber resmi dan jadwal update katalog administrasi nasional.
-10. Kebutuhan koordinat per Desa/Blok serta provider peta dan kebijakan privasinya.
+10. Mapping kode referensi Desa Durian Farm ke kode wilayah tingkat IV BMKG serta penanganan nama/kode wilayah yang berubah.
 11. Algoritma/encoding/panjang ID hash, dukungan pembuatan offline, format kode Desa nasional, dan penyimpanan kebun sebelum Blok dilengkapi.
 
 ## 11. Usulan Struktur Navigasi Web dan Label Kode

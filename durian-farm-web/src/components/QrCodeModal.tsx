@@ -8,6 +8,7 @@ import {
   openQrLabelPrintWindow,
   type LabelSizePreset,
 } from '../utils/qrPrintSheet';
+import { CheckCircleIcon, DotCircleIcon } from './Icons';
 import { ModalDialog } from './ModalDialog';
 
 interface QrCodeModalProps {
@@ -334,7 +335,7 @@ export function QrCodeModal({
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <span className={isQrActive ? 'status-badge status-badge--success' : 'status-badge'}>
-              <span aria-hidden="true">{isQrActive ? '✓' : '○'}</span>
+              {isQrActive ? <CheckCircleIcon size={13} /> : <DotCircleIcon size={13} />}
               <span>{isQrActive ? 'QR Aktif' : 'QR Nonaktif'}</span>
             </span>
             {qrCode?.generated_at && (
@@ -344,7 +345,7 @@ export function QrCodeModal({
             )}
           </div>
           <h2 id="qr-modal-title" style={{ marginTop: 8 }}>
-            QR Code — {treeDisplayLabel}
+            QR Code · {treeDisplayLabel}
           </h2>
           <p className="text-sm text-secondary">
             {tree.garden?.name ?? 'Kebun'}
@@ -421,7 +422,7 @@ export function QrCodeModal({
         )}
         <p className="text-sm text-secondary" style={{ textAlign: 'center', margin: 0 }}>
           {!isQrActive
-            ? 'QR sedang dinonaktifkan — pemindaian publik menampilkan status tidak tersedia.'
+            ? 'QR sedang dinonaktifkan; pemindaian publik menampilkan status tidak tersedia.'
             : printLabelCode
               ? 'Label fisik hanya mencetak QR dan kode singkat pohon (tanpa varietas, umur, atau metadata lain).'
               : 'Kode label singkat belum tersedia untuk pohon ini, sehingga cetak label fisik dinonaktifkan.'}
@@ -496,7 +497,7 @@ export function QrCodeModal({
               onNavigate(`${ROUTES.landing}t/${encodeURIComponent(activeToken)}`.replace('//t/', '/t/'));
             }}
           >
-            Buka halaman QR publik →
+            Buka halaman QR publik
           </button>
         ) : (
           <span />

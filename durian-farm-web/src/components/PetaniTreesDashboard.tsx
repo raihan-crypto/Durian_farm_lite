@@ -13,6 +13,7 @@ import {
 } from '../types/api';
 import { formatDateId, formatNumberId } from '../utils/format';
 import { AdminLayout } from './AdminLayout';
+import { AlertTriangleIcon, CheckCircleIcon, SlidersFilterIcon } from './Icons';
 import { ModalDialog } from './ModalDialog';
 import { TREE_STATUS_OPTIONS, TreeStatusBadge } from './TreeStatusBadge';
 
@@ -66,6 +67,7 @@ export function PetaniTreesDashboard({ onNavigate }: PetaniTreesDashboardProps) 
   const [filterGardenId, setFilterGardenId] = useState('');
   const [filterVarietyId, setFilterVarietyId] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
+  const [showMobileFilters, setShowMobileFilters] = useState(false);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -379,7 +381,7 @@ export function PetaniTreesDashboard({ onNavigate }: PetaniTreesDashboardProps) 
                         <TreeStatusBadge status={tree.status} />
                         {missingPlantingData && (
                           <span className="status-badge status-badge--warning">
-                            <span aria-hidden="true">⚠</span>
+                            <AlertTriangleIcon size={13} />
                             <span>Data tanam belum lengkap</span>
                           </span>
                         )}
@@ -405,7 +407,7 @@ export function PetaniTreesDashboard({ onNavigate }: PetaniTreesDashboardProps) 
 
       {feedback && (
         <div className="alert-box alert-box--info" role="status">
-          <span className="alert-icon" aria-hidden="true">✓</span>
+          <CheckCircleIcon size={16} />
           <span>{feedback}</span>
         </div>
       )}
@@ -431,7 +433,7 @@ export function PetaniTreesDashboard({ onNavigate }: PetaniTreesDashboardProps) 
             Daftar Pohon ({formatNumberId(pagination.total)})
           </h2>
 
-          <div className="row-actions" style={{ flexWrap: 'wrap' }}>
+          <div className="petani-filter-bar" style={{ width: 'auto', flex: '1 1 280px', justifyContent: 'flex-end' }}>
             <label htmlFor="petani-trees-search" className="sr-only">
               Cari kode atau nama pohon
             </label>
@@ -443,14 +445,36 @@ export function PetaniTreesDashboard({ onNavigate }: PetaniTreesDashboardProps) 
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Cari kode atau nama pohon…"
             />
+            <button
+              type="button"
+              className="btn btn-secondary btn-compact petani-filter-mobile-toggle"
+              aria-expanded={showMobileFilters}
+              aria-controls="petani-trees-filter-panel"
+              onClick={() => setShowMobileFilters((v) => !v)}
+            >
+              <SlidersFilterIcon size={15} />
+              <span>
+                Filter
+                {[filterGardenId, filterVarietyId, filterStatus, missingPlantingDataOnly ? '1' : '']
+                  .filter(Boolean).length > 0
+                  ? ` (${[filterGardenId, filterVarietyId, filterStatus, missingPlantingDataOnly ? '1' : ''].filter(Boolean).length})`
+                  : ''}
+              </span>
+            </button>
+          </div>
+        </div>
 
-            <label htmlFor="petani-trees-garden-filter" className="sr-only">
-              Filter kebun
+        <div
+          id="petani-trees-filter-panel"
+          className={showMobileFilters ? 'petani-filter-panel is-open' : 'petani-filter-panel'}
+        >
+          <div className="field" style={{ margin: 0 }}>
+            <label htmlFor="petani-trees-garden-filter" className="field-label">
+              Kebun
             </label>
             <select
               id="petani-trees-garden-filter"
               className="field-input"
-              style={{ width: 'auto', minWidth: 160 }}
               value={filterGardenId}
               onChange={(e) => {
                 setFilterGardenId(e.target.value);
@@ -464,14 +488,15 @@ export function PetaniTreesDashboard({ onNavigate }: PetaniTreesDashboardProps) 
                 </option>
               ))}
             </select>
+          </div>
 
-            <label htmlFor="petani-trees-variety-filter" className="sr-only">
-              Filter varietas
+          <div className="field" style={{ margin: 0 }}>
+            <label htmlFor="petani-trees-variety-filter" className="field-label">
+              Varietas
             </label>
             <select
               id="petani-trees-variety-filter"
               className="field-input"
-              style={{ width: 'auto', minWidth: 150 }}
               value={filterVarietyId}
               onChange={(e) => {
                 setFilterVarietyId(e.target.value);
@@ -485,14 +510,15 @@ export function PetaniTreesDashboard({ onNavigate }: PetaniTreesDashboardProps) 
                 </option>
               ))}
             </select>
+          </div>
 
-            <label htmlFor="petani-trees-status-filter" className="sr-only">
-              Filter status pohon
+          <div className="field" style={{ margin: 0 }}>
+            <label htmlFor="petani-trees-status-filter" className="field-label">
+              Status
             </label>
             <select
               id="petani-trees-status-filter"
               className="field-input"
-              style={{ width: 'auto', minWidth: 140 }}
               value={filterStatus}
               onChange={(e) => {
                 setFilterStatus(e.target.value);
@@ -506,22 +532,22 @@ export function PetaniTreesDashboard({ onNavigate }: PetaniTreesDashboardProps) 
                 </option>
               ))}
             </select>
-
-            <button
-              type="button"
-              className={
-                missingPlantingDataOnly ? 'btn btn-primary btn-compact' : 'btn btn-secondary btn-compact'
-              }
-              aria-pressed={missingPlantingDataOnly}
-              onClick={() =>
-                missingPlantingDataOnly
-                  ? setMissingPlantingDataOnly(false)
-                  : showMissingPlantingTrees()
-              }
-            >
-              Data tanam belum lengkap
-            </button>
           </div>
+
+          <button
+            type="button"
+            className={
+              missingPlantingDataOnly ? 'btn btn-primary btn-compact' : 'btn btn-secondary btn-compact'
+            }
+            aria-pressed={missingPlantingDataOnly}
+            onClick={() =>
+              missingPlantingDataOnly
+                ? setMissingPlantingDataOnly(false)
+                : showMissingPlantingTrees()
+            }
+          >
+            Data tanam belum lengkap
+          </button>
         </div>
 
         {loading ? (
@@ -598,7 +624,7 @@ export function PetaniTreesDashboard({ onNavigate }: PetaniTreesDashboardProps) 
                     )}
                     {!tree.planted_at && tree.planting_age_months == null && (
                       <span className="status-badge status-badge--warning petani-tree-missing-data-badge">
-                        <span aria-hidden="true">⚠</span>
+                        <AlertTriangleIcon size={13} />
                         <span>Data tanam belum lengkap</span>
                       </span>
                     )}

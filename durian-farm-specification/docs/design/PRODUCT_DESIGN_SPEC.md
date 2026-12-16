@@ -1,8 +1,8 @@
 # Product Design Spec — Durian Farm
 
 - **Status**: `DRAFT` (rancangan UX/UI lintas modul; acuan implementasi web & mobile)
-- **Versi**: 2.3
-- **Tanggal**: 2026-12-14
+- **Versi**: 2.4
+- **Tanggal**: 2026-12-16
 - **PRD**: [`PRD_SISTEM_DURIAN_FARM.md`](../business/PRD_SISTEM_DURIAN_FARM.md)
 - **Design system dasar**: [`DESIGN_SPEC.md`](./DESIGN_SPEC.md)
 - **Landing page publik**: [`LANDING_PAGE_DESIGN_SPEC.md`](./LANDING_PAGE_DESIGN_SPEC.md)
@@ -12,6 +12,8 @@
 - **Sesi login web**: [`../security/WEB_LOGIN_SESSION_SPEC.md`](../security/WEB_LOGIN_SESSION_SPEC.md) — alur pesan sesi berakhir, peringatan idle, dan sinkronisasi status antar-tab untuk Admin/Petani.
 
 > Dokumen ini menjelaskan perilaku layar dan interaksi untuk kapabilitas dalam PRD. Gunakan design system dasar untuk palet, tipografi, aksesibilitas, dan dark mode. Semua aksi tetap tunduk pada permission dan territorial scope server.
+
+> **Tahap penyegaran UI:** dokumen ini mencakup dua role, tetapi iterasi desain dan implementasi pertama berfokus pada **panel Petani**. Panel Super Admin tidak termasuk pekerjaan tahap ini dan ditinjau pada tahap terpisah. Profil yang telah diketahui: pengguna berusia sekitar 20–35 tahun, percaya diri menggunakan aplikasi digital, mengakses Petani melalui aplikasi mobile dan web, termasuk web dari HP atau laptop; Petani dapat berada di kebun saat memakai HP. Frekuensi tugas dan masalah per halaman belum tervalidasi karena aplikasi belum digunakan secara rutin. Karena itu, prioritaskan tata letak ringan dan hierarki jelas tanpa mengarang kebiasaan atau menyembunyikan fungsi penting.
 
 ## 1. Tujuan dan prinsip UX
 
@@ -25,6 +27,19 @@ Durian Farm harus membantu orang menyelesaikan pekerjaan sehari-hari tanpa harus
 6. **Bantu mencegah kesalahan.** Desa membatasi pilihan blok; sesi panen membatasi pohon yang dapat dipilih; status/wilayah diperlihatkan sebelum simpan.
 7. **Jaga kepercayaan.** Jangan mengarang angka, status, data kosong, klaim, atau persetujuan. Pertahankan data saat error.
 8. **Akses untuk semua umur.** Teks nyaman, kontras kuat, kontrol sentuh besar, bahasa sederhana, dukungan keyboard dan pembaca layar.
+
+### 1.1 Prinsip penyegaran panel Petani
+
+- Buat tampilan bernuansa perkebunan yang terasa modern dan profesional untuk pengguna usia 20–35 tahun. Gunakan identitas visual yang sudah dimiliki Durian Farm sebagai titik awal; jangan mengganti seluruh palet atau menetapkan font baru tanpa memeriksa [`DESIGN_SPEC.md`](./DESIGN_SPEC.md) dan aset yang tersedia.
+- Layani tiga konteks penggunaan: aplikasi mobile saat Petani berada di kebun, web pada HP, dan web pada laptop. Web harus responsif; jangan menganggap aplikasi mobile dan web memiliki ukuran layar atau pola input yang sama.
+- Pada layar HP di lapangan, letakkan konteks kebun/pohon dan tindakan utama dekat dengan konten yang sedang dikerjakan. Jaga kontrol mudah disentuh, teks terbaca, dan formulir tidak melebar atau memerlukan scroll horizontal.
+- Kurangi kesan overload dengan menghapus pengulangan, mengelompokkan informasi berdasarkan tugas, dan memakai progressive disclosure untuk detail sekunder. Jangan mengurangi informasi penting, menyembunyikan aksi utama, atau menambah lapisan klik tanpa alasan tugas yang jelas.
+- Pola tugas yang sering dipakai belum diketahui. Jangan mengurutkan ulang navigasi atau menjadikan fitur tertentu dominan atas dasar frekuensi yang diasumsikan. Pertahankan struktur fitur yang sudah disepakati; evaluasi prioritas setelah observasi penggunaan atau umpan balik nyata tersedia.
+- Bedakan data kosong, data belum dilengkapi, loading, error, offline, dan perubahan yang belum tersinkron. Status sinkronisasi harus jujur saat Petani bekerja di kebun dengan jaringan terbatas.
+- Satu layar memiliki satu fokus tindakan yang jelas. Ringkasan hanya memuat angka nyata dan relevan pada konteks yang dipilih; jangan mengisi ruang dengan kartu metrik atau grafik dekoratif.
+- Validasi rancangan pada breakpoint ponsel, tablet, dan laptop, orientasi yang relevan, teks diperbesar, serta keadaan jaringan lambat/offline. Pertahankan akses keyboard pada web dan aksesibilitas sentuh pada mobile.
+
+Tahap awal ini tidak mengubah role, permission, aturan bisnis, kontrak API, atau susunan fitur Petani yang sudah disepakati. Sebelum mengubah struktur besar, lakukan audit halaman Petani dan tandai keputusan yang belum dapat dipastikan dari dokumen sebagai asumsi untuk ditinjau.
 
 ## 2. Arsitektur navigasi
 

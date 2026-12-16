@@ -18,7 +18,7 @@ import {
 import { JUST_REGISTERED_SESSION_KEY } from '../pages/RegisterPage';
 import { AddGardenWizardModal } from './AddGardenWizardModal';
 import { AdminLayout } from './AdminLayout';
-import { RefreshIcon } from './Icons';
+import { AlertTriangleIcon, RefreshIcon } from './Icons';
 import {
   PetaniGardenCard,
   PetaniSummaryCards,
@@ -524,14 +524,14 @@ export function PetaniDashboardView({ onNavigate }: PetaniDashboardViewProps) {
           <div className="petani-reminder-heading-row">
             <div className="petani-reminder-title-group">
               <span className="petani-reminder-alert-icon" aria-hidden="true">
-                !
+                <AlertTriangleIcon size={16} />
               </span>
               <h2 id="petani-reminders-heading" className="panel-heading" style={{ margin: 0 }}>
                 Perlu dilengkapi
               </h2>
             </div>
             <span className="status-badge status-badge--warning">
-              <span aria-hidden="true">⚠</span>
+              <AlertTriangleIcon size={13} />
               <span>Perlu tindakan</span>
             </span>
             <span

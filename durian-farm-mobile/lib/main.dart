@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'data/local/database_factory_initializer.dart';
 import 'data/local/local_database.dart';
 import 'data/models/models.dart';
@@ -40,6 +41,9 @@ class _DurianFarmAppState extends State<DurianFarmApp> {
   AuthSession? _session;
   String? _initialSyncError;
   bool _restoring = true;
+  ThemeMode _themeMode = ThemeMode.system;
+
+  static const _themePrefKey = 'durian_mobile_theme_mode';
 
   @override
   void initState() {
@@ -58,7 +62,35 @@ class _DurianFarmAppState extends State<DurianFarmApp> {
       apiClient: _apiClient,
       sessionStorage: _sessionStorage,
     );
+    _loadThemePreference();
     _restoreSession();
+  }
+
+  Future<void> _loadThemePreference() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_themePrefKey);
+      if (!mounted) return;
+      setState(() {
+        _themeMode = switch (raw) {
+          'light' => ThemeMode.light,
+          'dark' => ThemeMode.dark,
+          _ => ThemeMode.system,
+        };
+      });
+    } catch (_) {
+      // Ignore theme preference errors gracefully.
+    }
+  }
+
+  Future<void> _updateThemeMode(ThemeMode next) async {
+    setState(() => _themeMode = next);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_themePrefKey, next.name);
+    } catch (_) {
+      // Ignore storage failures silently.
+    }
   }
 
   Future<void> _restoreSession() async {
@@ -89,6 +121,8 @@ class _DurianFarmAppState extends State<DurianFarmApp> {
       title: 'Durian Farm Mobile',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
+      darkTheme: AppTheme.dark(),
+      themeMode: _themeMode,
       home: _restoring
           ? const Scaffold(body: Center(child: CircularProgressIndicator()))
           : _session == null
@@ -108,6 +142,8 @@ class _DurianFarmAppState extends State<DurianFarmApp> {
                   authRepository: _authRepository,
                   syncRepository: _syncRepository,
                   initialSyncError: _initialSyncError,
+                  themeMode: _themeMode,
+                  onThemeModeChanged: _updateThemeMode,
                   onLogout: () => setState(() {
                     _session = null;
                     _initialSyncError = widget.databaseInitError;

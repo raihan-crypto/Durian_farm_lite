@@ -52,7 +52,7 @@
 - `GET /api/v1/territory/catalog` — `VillageController@catalog` (`permission:gardens.manage,territory.view`, query bertingkat `level`, `parent_code`, `search`, `per_page`)
 - `GET /api/v1/territory/completion-options` — `VillageController@completionOptions` (`permission:gardens.manage,territory.view`)
 - `POST /api/v1/territory/resolve-village-blocks` — `VillageController@resolveVillageBlocks` (`permission:gardens.manage,territory.manage`)
-- `GET|POST /api/v1/villages`, `GET|PUT|DELETE /api/v1/villages/{id}` — `VillageController` (`territory.view` / `territory.manage`)
+- `GET|POST /api/v1/villages`, `GET|PUT|DELETE /api/v1/villages/{id}`, `PUT|DELETE /api/v1/villages/{id}/coordinates` — `VillageController` (`territory.view` / `territory.manage`; koordinat perwakilan Desa khusus `super_admin` dan tidak diekspos ke Petani/publik)
 - `GET|POST /api/v1/blocks`, `GET|PUT|DELETE /api/v1/blocks/{id}` — `BlockController` (`territory.view`, `territory.manage`, `blocks.request`)
 - `POST /api/v1/blocks/{id}/approve`, `POST /api/v1/blocks/{id}/reject` — `BlockController` (`territory.manage`)
 - `GET|POST /api/v1/blocks/{id}/farmers`, `PUT|DELETE /api/v1/blocks/{id}/farmers/{assignmentId}` — `BlockController` (`territory.view` / `ownership.manage`)
@@ -86,7 +86,7 @@
 - `GET /api/v1/reports/harvest/summary`, `GET /api/v1/reports/harvest/comparison`, `GET /api/v1/reports/harvest/export` — `HarvestReportController` (`reports.view,harvest.view` / `reports.export`)
 - `GET /api/v1/sync/bootstrap`, `GET /api/v1/sync/changes`, `POST /api/v1/sync/pull`, `POST /api/v1/sync/push`, `GET /api/v1/sync/logs` — `SyncController` (`sync.access`, `throttle:sync-batch`, `idempotent`, `audit.view`)
 - `GET /api/v1/dashboard/summary` — `DashboardController` *(tanpa `permission:` middleware; di-scope `TerritoryScopeService`)*
-- `GET /api/v1/weather`, `GET /api/v1/weather/latest`, `GET /api/v1/weather/forecast`, `POST /api/v1/weather/fetch` — `WeatherController` (`territory.view` / `territory.manage`)
+- `GET /api/v1/weather`, `GET /api/v1/weather/latest`, `GET /api/v1/weather/forecast`, `POST /api/v1/weather/fetch` — `WeatherController` (`territory.view` / `territory.manage`; lokasi diselesaikan backend dari `Garden -> Block -> Village.reference_code` ke Data Prakiraan Cuaca Terbuka BMKG 3 hari tanpa menerima koordinat atau kode lokasi arbitrary dari klien; detail di [`BMKG_WEATHER_API_SPEC.md`](../design/BMKG_WEATHER_API_SPEC.md))
 - `GET|POST /api/v1/monitoring-areas`, `GET|PUT|DELETE /api/v1/monitoring-areas/{id}` — `MonitoringAreaController` (`territory.view` / `territory.manage`)
 - `GET|POST /api/v1/iot-devices`, `GET|PUT /api/v1/iot-devices/{id}`, `GET /api/v1/iot-devices/{id}/telemetry` — `IotDeviceController` (`territory.view` / `territory.manage`)
 - `GET /api/v1/audit-logs`, `GET /api/v1/audit-logs/{id}` — `AuditLogController` (`audit.view`)

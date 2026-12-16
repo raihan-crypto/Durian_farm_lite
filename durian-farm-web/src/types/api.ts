@@ -216,11 +216,15 @@ export interface VillageItem {
   id: string;
   name: string;
   village_code?: string | null;
+  reference_code?: string | null;
+  has_bmkg_code?: boolean;
   district?: string | null;
   regency?: string | null;
   province?: string | null;
+  has_weather_coordinates?: boolean;
   latitude?: number | null;
   longitude?: number | null;
+  coordinate_source?: string | null;
   blocks_count?: number;
   gardens_count?: number;
   trees_count?: number;
@@ -1052,18 +1056,78 @@ export interface WeatherRecordItem {
   garden_id?: string;
   monitoring_area_id?: string | null;
   garden?: { id: string; name: string } | null;
+  village?: { id: string; name: string; reference_code?: string | null } | null;
   monitoring_area?: { id: string; name: string } | null;
+  location_source?: 'village_bmkg' | 'village' | 'monitoring_area' | 'garden' | null;
+  location_label?: string | null;
+  is_realtime?: boolean;
+  local_datetime?: string | null;
+  analysis_date?: string | null;
   temperature_c?: number | null;
   humidity_percent?: number | null;
   humidity_pct?: number | null;
   rainfall_mm?: number | null;
+  precipitation_probability_percent?: number | null;
   wind_speed?: number | null;
+  wind_speed_unit?: string | null;
+  wind_direction?: string | null;
+  cloud_cover_percent?: number | null;
+  visibility_text?: string | null;
   weather_condition?: string | null;
   condition?: string | null;
+  timezone?: string | null;
   source?: string | null;
+  attribution?: string | null;
+  cached?: boolean;
   recorded_at?: string | null;
   created_at?: string | null;
   fetched_at?: string | null;
+  expires_at?: string | null;
+}
+
+export interface WeatherForecastPeriodItem {
+  datetime?: string | null;
+  local_datetime?: string | null;
+  local_time?: string | null;
+  weather_condition?: string | null;
+  temperature_c?: number | null;
+  humidity_percent?: number | null;
+  rainfall_mm?: number | null;
+  wind_speed?: number | null;
+  wind_speed_unit?: string | null;
+  wind_direction?: string | null;
+  cloud_cover_percent?: number | null;
+  visibility_text?: string | null;
+}
+
+export interface WeatherForecastDayItem {
+  date: string;
+  weather_condition?: string | null;
+  temperature_max_c?: number | null;
+  temperature_min_c?: number | null;
+  humidity_min_percent?: number | null;
+  humidity_max_percent?: number | null;
+  precipitation_probability_percent?: number | null;
+  precipitation_sum_mm?: number | null;
+  wind_speed_max?: number | null;
+  periods?: WeatherForecastPeriodItem[];
+}
+
+export interface WeatherForecastPayload {
+  garden?: { id: string; name: string } | null;
+  village?: { id: string; name: string; reference_code?: string | null } | null;
+  monitoring_area?: { id: string; name: string } | null;
+  location_source?: 'village_bmkg' | 'village' | 'monitoring_area' | 'garden' | null;
+  location_label?: string | null;
+  is_realtime?: boolean;
+  provider?: string | null;
+  attribution?: string | null;
+  timezone?: string | null;
+  analysis_date?: string | null;
+  fetched_at?: string | null;
+  expires_at?: string | null;
+  cached?: boolean;
+  days: WeatherForecastDayItem[];
 }
 
 export interface IotDeviceItem {

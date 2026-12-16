@@ -1,8 +1,8 @@
 # Design Spec Web — Sidebar dan Dashboard Durian Farm
 
 - **Status**: `DRAFT` — target UI Petani disetujui untuk dokumentasi; implementasi belum diverifikasi.
-- **Versi**: 0.3
-- **Tanggal**: 2026-12-15
+- **Versi**: 0.4
+- **Tanggal**: 2026-12-16
 - **PRD**: [`PRD_WEB_SIDEBAR_DASHBOARD_REDESIGN.md`](../business/PRD_WEB_SIDEBAR_DASHBOARD_REDESIGN.md)
 - **Target ID/kode wilayah**: [`ID_AND_TERRITORY_CODE_SPEC.md`](./ID_AND_TERRITORY_CODE_SPEC.md)
 - **Filter wilayah dan Katalog Referensi Admin**: [`TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md`](./TERRITORY_FILTERS_AND_REFERENCE_DISPLAY_SPEC.md)
@@ -15,6 +15,8 @@
 
 > **Revisi UX Petani 15 Desember 2026:** terapkan urutan informasi **ringkasan → perlu tindakan → shortcut pekerjaan → aktivitas terbaru**. Utamakan tautan yang langsung membuka objek serta bagian yang perlu diselesaikan.
 
+> **Arahan penyegaran Petani 16 Desember 2026:** tahap desain pertama hanya untuk panel Petani. Prioritaskan penggunaan aplikasi mobile di kebun dan web responsif di HP/laptop. Pengguna berusia sekitar 20–35 tahun dan percaya diri memakai aplikasi digital; frekuensi tugas dan halaman yang paling bermasalah belum tervalidasi. Karena beberapa bagian terasa overload, sederhanakan kepadatan dan pengulangan tanpa menebak tugas paling sering atau menghapus fitur. Panel Super Admin tetap di luar cakupan tahap ini.
+
 ## 1. Tujuan UX
 
 - Menjadikan kebun yang dipilih sebagai konteks untuk semua pekerjaan Petani.
@@ -24,6 +26,10 @@
 - Membuat navigasi Petani sederhana dan tidak padat.
 - Menjaga tampilan tenang, terbaca, konsisten dengan style Durian Farm, dan tidak padat.
 - Menampilkan keadaan data secara jujur: tersedia, kosong, loading, gagal, tidak berizin, dan tidak tersedia.
+- Mengurangi kepadatan visual dengan hierarki informasi, ruang antarbagian yang cukup, serta detail sekunder yang dapat dibuka saat diperlukan.
+- Menjaga tugas lapangan tetap nyaman di HP: konteks kebun/pohon mudah terlihat, kontrol utama mudah dijangkau dan disentuh, form pendek, serta tidak memerlukan scroll horizontal.
+- Menjaga web Petani berfungsi baik di HP, tablet, dan laptop; tampilan web HP harus tetap menyediakan fitur dan konteks yang sama tanpa mengecilkan layout desktop begitu saja.
+- Mempertahankan akses keyboard pada web dan memperlihatkan status offline/sinkronisasi secara jujur pada perangkat mobile.
 
 ## 2. Model Navigasi Sidebar
 
@@ -54,6 +60,11 @@ Dashboard Kebun mengikuti kebun aktif yang dipilih dari kartu kebun. Dashboard P
 ### 2.3 Desktop, tablet, dan mobile web
 
 - Desktop: sidebar tetap di kiri dan dapat diciutkan. Kontrol ciutkan sidebar terpisah dari accordion grup.
+- Laptop: prioritaskan lebar konten yang terbaca; jangan membentangkan tabel dan form hingga informasi terkait berjauhan. Pertahankan sidebar dan header tanpa mengorbankan ruang kerja utama.
+- Web HP: navigasi menjadi drawer yang dapat dibuka dengan tombol berlabel. Konten memakai satu kolom bila diperlukan, tindakan utama tetap terlihat, dan tabel padat berubah menjadi daftar/kartu yang menyampaikan field penting serta aksi yang tersedia.
+- Aplikasi mobile: gunakan pola navigasi dan kontrol yang sesuai komponen mobile; jangan menyalin shell sidebar web ke aplikasi mobile. Pertahankan nama, konteks, aturan, dan state produk yang sama.
+- Pada HP di kebun, hindari aksi penting yang hanya tersedia lewat hover, target sentuh yang kecil, form panjang tanpa pengelompokan, dan field yang harus diketik ulang padahal konteksnya sudah diketahui.
+- Breakpoint harus diuji pada lebar ponsel, tablet, dan laptop yang digunakan proyek; konten tidak boleh terpotong, bertumpuk, atau memerlukan scroll horizontal.
 - Sidebar tidak dapat digeser atau di-scroll ke kanan/kiri; tidak ada overflow horizontal pada halaman global. Lebarnya stabil dan konten utama menyesuaikan ruang yang tersedia.
 - Sidebar ciut: ikon bermakna dengan tooltip/nama aksesibel. Judul grup tetap bukan link.
 - Tablet/lebar kecil: sidebar menjadi drawer dengan scrim; navigasi sukses menutup drawer.
@@ -149,7 +160,7 @@ Dashboard Kebun menjadi titik mulai pekerjaan untuk satu kebun. Tampilkan shortc
 
 ## 4. Cuaca dalam Dashboard Kebun
 
-- Data berasal dari API/provider cuaca yang dikonfigurasi; jangan mengarang kondisi, prakiraan, nilai, atau provider.
+- Data target berasal dari API prakiraan BMKG melalui backend Durian Farm sesuai [`BMKG_WEATHER_API_SPEC.md`](./BMKG_WEATHER_API_SPEC.md). Lokasi ditentukan memakai kode wilayah tingkat IV Desa terkait dengan kebun aktif, bukan koordinat input Petani. Jangan mengarang kondisi, prakiraan, nilai, atau timestamp.
 - Hierarki: label **Cuaca**, nama kebun acuan, kondisi/nilai beserta satuan bila tersedia, waktu pembaruan, dan aksi perbarui bila didukung.
 - Ikon melengkapi teks dan tidak menggantikan label.
 - Desktop: satu panel horizontal penuh lebar. Mobile/tablet: isi membungkus tanpa scroll horizontal.
@@ -160,6 +171,9 @@ Dashboard Kebun menjadi titik mulai pekerjaan untuk satu kebun. Tampilkan shortc
   - **Gagal memuat**: penjelasan ringkas dan **Coba lagi** bila tersedia.
 - Error cuaca hanya berlaku pada panel; metrik dashboard lain tetap dapat digunakan.
 - Data cache/kedaluwarsa harus menunjukkan waktu update yang benar, bukan kesan real-time.
+- Atribusi **Sumber: BMKG** tampil jelas di dalam panel atau tepat di sebelah prakiraan.
+- Jika kode wilayah BMKG Desa tidak tersedia/cocok, tampilkan **Kode wilayah cuaca belum tersedia**. Tampilkan nama Desa dan label **Prakiraan BMKG tingkat Desa** saat data tersedia; jangan mengambil lokasi global, perangkat pengguna, atau kebun/Desa lain.
+- Tampilkan prakiraan untuk 3 hari sesuai data BMKG. Jangan menyebutnya kondisi real-time atau menjanjikan cakupan prakiraan lebih panjang.
 - Lokasi cuaca selalu berasal dari kebun yang sedang dibuka; jangan menggunakan pilihan lokasi global atau lokasi kebun lain.
 - Panel cuaca hanya tampil pada Dashboard Kebun, bukan Dashboard Petani global.
 

@@ -86,15 +86,29 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Weather API Integration (SRS Bab 13)
+    | Weather API Integration — Data Prakiraan Cuaca Terbuka BMKG
     |--------------------------------------------------------------------------
+    |
+    | Official BMKG Open Data endpoint (`https://www.bmkg.go.id/publik/cuaca/{adm4}`):
+    | - 3-day village-level forecast (adm4 / Kemendagri Level-IV code)
+    | - Updated twice daily by BMKG; rate limit 60 req/min/IP
+    | - Attribution required: "Sumber: BMKG"
+    |
     */
 
     'weather' => [
-        'provider' => env('WEATHER_PROVIDER', 'open-meteo'),
-        'base_url' => env('WEATHER_API_BASE_URL', 'https://api.open-meteo.com/v1/forecast'),
-        'cache_ttl_minutes' => (int) env('WEATHER_CACHE_TTL_MINUTES', 30),
-        'timeout_seconds' => (int) env('WEATHER_TIMEOUT_SECONDS', 10),
+        'provider' => env('WEATHER_PROVIDER', 'bmkg'),
+        'bmkg' => [
+            'base_url' => env('BMKG_WEATHER_API_BASE_URL', 'https://www.bmkg.go.id/publik/cuaca'),
+            'rate_limit_per_minute' => min(max((int) env('BMKG_WEATHER_RATE_LIMIT_PER_MINUTE', 45), 1), 55),
+        ],
+        'cache_ttl_minutes' => min(max((int) env('WEATHER_CACHE_TTL_MINUTES', 360), 30), 720),
+        'timeout_seconds' => max((int) env('WEATHER_TIMEOUT_SECONDS', 10), 1),
+        'retry_times' => min(max((int) env('WEATHER_RETRY_TIMES', 2), 0), 2),
+        'retry_backoff_ms' => max((int) env('WEATHER_RETRY_BACKOFF_MS', 300), 100),
+        'default_forecast_days' => min(max((int) env('WEATHER_DEFAULT_FORECAST_DAYS', 3), 1), 3),
+        'proactive_sync_enabled' => filter_var(env('WEATHER_PROACTIVE_SYNC_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
+        'attribution' => 'Sumber: BMKG',
     ],
 
     /*

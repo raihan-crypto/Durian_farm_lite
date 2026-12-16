@@ -14,6 +14,15 @@
 - Pengguna langsung memahami bahwa menekan baris akan membuka detail, bukan mengedit data.
 - Informasi Desa, Blok, dan Kebun tersusun dengan hierarki dan ringkasan yang mudah dipindai.
 - Peta mendukung pemahaman lokasi, tetapi tidak menyamarkan koordinat perkiraan sebagai lokasi presisi.
+
+### Koordinat Desa untuk peta dan lokasi
+
+- Koordinat opsional melekat pada record Desa sebagai titik perwakilan untuk peta/lokasi, dikelola `super_admin`; Petani tidak mengisi koordinat.
+- Pada detail Desa, Super Admin berizin dapat mengatur/memperbarui latitude dan longitude. Kedua nilai nullable, diisi bersama, divalidasi pada rentang geografis yang sah, dan tidak menjadi syarat membuat atau melengkapi kebun.
+- Sediakan input angka koordinat; pemilih titik peta boleh digunakan bila komponen peta tersedia. Jangan menambah Google Geocoding atau layanan peta baru tanpa spesifikasi dan keputusan terpisah.
+- Tampilkan sumber/metode penetapan bila tersedia dan label **Titik perwakilan Desa**. Jangan menyebutnya lokasi presisi semua kebun.
+- Cuaca BMKG menggunakan kode wilayah Desa tingkat IV, bukan koordinat ini. Aturan cuaca mengikuti [`BMKG_WEATHER_API_SPEC.md`](./BMKG_WEATHER_API_SPEC.md).
+- Perubahan atau penghapusan koordinat hanya memengaruhi fitur peta/lokasi dan cache terkait peta; jangan menyatakan cuaca BMKG berubah karena koordinat.
 - Mode gelap mengurangi kesan silau dan tetap mempertahankan kontras, hirarki, serta pemahaman status.
 - Soft delete, restore, dan error dependency menggunakan bahasa yang jelas serta tidak memberi rasa aman palsu.
 
@@ -38,6 +47,8 @@ Urutan informasi:
 3. Ringkasan tiga angka: **Blok**, **Kebun**, **Pohon**.
 4. Peta lokasi jika koordinat valid tersedia, lalu lokasi tekstual sebagai alternatif.
 5. Aksi **Edit** dan **Hapus** (bila didukung) berada di halaman detail, sesuai permission dan aturan dependency.
+
+Bagian **Lokasi perwakilan Desa** hanya mengelola koordinat untuk peta/lokasi lain dan hanya dapat diubah Super Admin berizin. Bagian ini menampilkan status **Sudah diatur/Belum diatur**, nilai latitude/longitude untuk Admin, dan sumber/metode koordinat bila tersedia. Koordinat opsional dan tidak mengubah pemilihan wilayah Petani maupun prakiraan cuaca. Cuaca BMKG memakai kode wilayah Desa tingkat IV; aturan integrasi mengikuti [`BMKG_WEATHER_API_SPEC.md`](./BMKG_WEATHER_API_SPEC.md).
 
 Jumlah hanya menghitung data dalam cakupan user. Label angka tidak boleh menyiratkan data lintas scope. Jika ringkasan gagal dimuat, tampilkan status error di area ringkasan dan pertahankan informasi dasar.
 

@@ -5,6 +5,7 @@
 ## Daftar Dokumen
 
 - [`SYSTEM_ARCHITECTURE.md`](./SYSTEM_ARCHITECTURE.md) — Arsitektur sistem aktual end-to-end (`durian-farm-api`), 4 permukaan akses, caching, queue/scheduler, penyimpanan media, dan integrasi Weather/IoT.
+- **Provider cuaca target BMKG**: [`../design/BMKG_WEATHER_API_SPEC.md`](../design/BMKG_WEATHER_API_SPEC.md). Runtime menurut laporan terakhir masih menggunakan Google Weather API; migrasi kode ke BMKG belum diterapkan. Koordinat Desa yang sudah ada tetap dipertahankan untuk peta, tetapi bukan input cuaca BMKG. [`../design/GOOGLE_WEATHER_API_SPEC.md`](../design/GOOGLE_WEATHER_API_SPEC.md) adalah catatan historis yang sudah superseded.
 - [`CROSS_REPO_DEPENDENCIES.md`](./CROSS_REPO_DEPENDENCIES.md) — Peta ketergantungan lintas repository dalam ekosistem Durian Farm.
 
 ## Baseline Terverifikasi (`durian-farm-api` @ `e1cd11c`)

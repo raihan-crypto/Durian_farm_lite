@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../data/local/database_factory_initializer.dart';
@@ -219,7 +220,7 @@ class _ActivityFormScreenState extends State<ActivityFormScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Tersimpan lokal (Pending Sync). Siap disinkronkan.'),
+            content: Text('Tersimpan di perangkat, menunggu sinkronisasi.'),
           ),
         );
         Navigator.of(context).pop(true);
@@ -237,73 +238,175 @@ class _ActivityFormScreenState extends State<ActivityFormScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final treeTitle = (widget.tree.treeName != null &&
+            widget.tree.treeName!.trim().isNotEmpty)
+        ? widget.tree.treeName!
+        : widget.tree.treeCode;
+
     return Scaffold(
-      appBar: AppBar(title: Text('$_title • ${widget.tree.treeCode}')),
-      body: Form(
-        key: _formKey,
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            if (_referenceReadError != null) ...[
+      appBar: AppBar(title: Text(_title)),
+      body: SafeArea(
+        top: false,
+        child: Form(
+          key: _formKey,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+            children: [
               Card(
-                color: Theme.of(context).colorScheme.errorContainer,
+                color: theme.colorScheme.surfaceContainerHigh,
                 child: Padding(
                   padding: const EdgeInsets.all(12),
-                  child: Row(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(
-                        child: Text(
-                          _referenceReadError!,
-                          style: TextStyle(
-                            color:
-                                Theme.of(context).colorScheme.onErrorContainer,
-                          ),
+                      Text(
+                        treeTitle,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.bold,
                         ),
                       ),
-                      TextButton(
-                        onPressed: _loadReferences,
-                        child: const Text('Muat ulang'),
+                      const SizedBox(height: 2),
+                      Text(
+                        [
+                          if (widget.tree.gardenName != null &&
+                              widget.tree.gardenName!.isNotEmpty)
+                            widget.tree.gardenName!,
+                          'Kode ${widget.tree.treeCode}',
+                        ].join(' · '),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
                       ),
                     ],
                   ),
                 ),
               ),
-              const SizedBox(height: 12),
-            ],
-            ..._buildSpecificFields(),
-            const SizedBox(height: 14),
-            TextFormField(
-              controller: _notesController,
-              maxLines: 3,
-              decoration: const InputDecoration(
-                labelText: 'Catatan Lapangan',
-              ),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                OutlinedButton.icon(
-                  onPressed: () => _pickPhoto(ImageSource.camera),
-                  icon: const Icon(Icons.camera_alt_outlined),
-                  label: const Text('Kamera'),
+              const SizedBox(height: 14),
+              if (_referenceReadError != null) ...[
+                Card(
+                  color: theme.colorScheme.errorContainer,
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _referenceReadError!,
+                            style: TextStyle(
+                              color: theme.colorScheme.onErrorContainer,
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: _loadReferences,
+                          child: const Text('Muat ulang'),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-                const SizedBox(width: 10),
-                OutlinedButton.icon(
-                  onPressed: () => _pickPhoto(ImageSource.gallery),
-                  icon: const Icon(Icons.photo_library_outlined),
-                  label: const Text('Galeri'),
-                ),
-                const Spacer(),
-                Text('${_photoPaths.length} foto'),
+                const SizedBox(height: 12),
               ],
-            ),
-            const SizedBox(height: 24),
-            FilledButton.icon(
-              onPressed: _saving ? null : _saveOffline,
-              icon: const Icon(Icons.save_outlined),
-              label: Text(_saving ? 'Menyimpan...' : 'Simpan Lokal (Offline)'),
-            ),
-          ],
+              ..._buildSpecificFields(),
+              const SizedBox(height: 14),
+              TextFormField(
+                controller: _notesController,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: 'Catatan Lapangan (Opsional)',
+                ),
+              ),
+              const SizedBox(height: 16),
+              Wrap(
+                spacing: 10,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: () => _pickPhoto(ImageSource.camera),
+                    icon: const Icon(Icons.camera_alt_outlined),
+                    label: const Text('Kamera'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => _pickPhoto(ImageSource.gallery),
+                    icon: const Icon(Icons.photo_library_outlined),
+                    label: const Text('Galeri'),
+                  ),
+                  Text(
+                    '${_photoPaths.length} foto',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+              if (_photoPaths.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: List.generate(_photoPaths.length, (idx) {
+                    final photoPath = _photoPaths[idx];
+                    return Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: Image.file(
+                            File(photoPath),
+                            width: 76,
+                            height: 76,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => Container(
+                              width: 76,
+                              height: 76,
+                              color: theme.colorScheme.surfaceContainerHighest,
+                              child: Icon(
+                                Icons.photo_outlined,
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          top: -8,
+                          right: -8,
+                          child: Material(
+                            color: theme.colorScheme.error,
+                            shape: const CircleBorder(),
+                            child: InkWell(
+                              customBorder: const CircleBorder(),
+                              onTap: _saving
+                                  ? null
+                                  : () => setState(
+                                        () => _photoPaths.removeAt(idx),
+                                      ),
+                              child: Padding(
+                                padding: const EdgeInsets.all(6),
+                                child: Icon(
+                                  Icons.close,
+                                  size: 14,
+                                  color: theme.colorScheme.onError,
+                                  semanticLabel: 'Hapus foto ${idx + 1}',
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    );
+                  }),
+                ),
+              ],
+              const SizedBox(height: 24),
+              FilledButton.icon(
+                onPressed: _saving ? null : _saveOffline,
+                icon: const Icon(Icons.save_outlined),
+                label: Text(_saving ? 'Menyimpan...' : 'Simpan di Perangkat'),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -363,7 +466,10 @@ class _ActivityFormScreenState extends State<ActivityFormScreen> {
           TextFormField(
             controller: _num1Controller,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(labelText: 'Jumlah Dosis'),
+            decoration: InputDecoration(
+              labelText: 'Jumlah Dosis (Wajib)',
+              suffixText: _selectedProductUnit(),
+            ),
             validator: (v) =>
                 (double.tryParse(v ?? '') ?? 0) <= 0 ? 'Harus > 0' : null,
           ),
@@ -381,7 +487,10 @@ class _ActivityFormScreenState extends State<ActivityFormScreen> {
           TextFormField(
             controller: _num1Controller,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(labelText: 'Jumlah Dosis'),
+            decoration: InputDecoration(
+              labelText: 'Jumlah Dosis (Wajib)',
+              suffixText: _selectedProductUnit(),
+            ),
             validator: (v) =>
                 (double.tryParse(v ?? '') ?? 0) <= 0 ? 'Harus > 0' : null,
           ),
@@ -476,6 +585,14 @@ class _ActivityFormScreenState extends State<ActivityFormScreen> {
           ),
         ];
     }
+  }
+
+  String? _selectedProductUnit() {
+    if (_selectedProductId == null) return null;
+    for (final p in _products) {
+      if (p.id == _selectedProductId) return p.unit;
+    }
+    return null;
   }
 
   Widget _buildProductDropdown() {

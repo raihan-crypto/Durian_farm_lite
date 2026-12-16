@@ -12,6 +12,7 @@
 - **Business rules usulan**: [`BUSINESS_RULES_PRODUCT_DRAFT.md`](./BUSINESS_RULES_PRODUCT_DRAFT.md)
 - **Target ID dan kode wilayah**: [`ID_AND_TERRITORY_CODE_SPEC.md`](../design/ID_AND_TERRITORY_CODE_SPEC.md)
 - **Alur sesi panen, penjualan, Revenue bruto, dan UX ruang kerja Panen**: [`HARVEST_SESSION_AND_REVENUE_SPEC.md`](../design/HARVEST_SESSION_AND_REVENUE_SPEC.md)
+- **Provider cuaca target BMKG**: [`BMKG_WEATHER_API_SPEC.md`](../design/BMKG_WEATHER_API_SPEC.md)
 
 > Dokumen ini mengubah inventaris fungsi menjadi kebutuhan produk yang tidak bergantung pada Laravel, Filament, Flutter, atau vendor tertentu. Inventaris tersebut menjadi input kebutuhan, bukan bukti audit bahwa setiap butir identik dengan perilaku kode saat ini. Perilaku yang belum ditetapkan ditandai sebagai hal yang perlu dikonfirmasi.
 
@@ -158,11 +159,14 @@ Kontrak endpoint, hasil kosong, izin, dan sinkronisasi detail ada di [`OFFLINE_S
 
 ### 4.8 Cuaca dan fondasi IoT
 
-- Sistem dapat mengambil, menyimpan, dan menampilkan cuaca terkini/terbaru serta prakiraan berdasarkan data eksternal yang dikonfigurasi.
-- Data cuaca dapat di-cache dengan masa berlaku dan diperbarui terjadwal; UI menyebut waktu pembaruan dan menampilkan keadaan data tidak tersedia.
+- Provider cuaca target adalah Data Prakiraan Cuaca Terbuka BMKG. Integrasi, kode wilayah Desa, endpoint, cache, atribusi, dan batas akses mengikuti [`BMKG_WEATHER_API_SPEC.md`](../design/BMKG_WEATHER_API_SPEC.md). Runtime masih perlu dimigrasikan dari Google ke BMKG.
+- Backend memperoleh prakiraan berdasarkan kode wilayah administrasi Desa tingkat IV melalui relasi Kebun → Blok → Desa. Koordinat Desa yang sudah disimpan tetap tersedia untuk peta/lokasi lain, tetapi tidak diperlukan atau dikirim ke provider cuaca.
+- Sistem menampilkan prakiraan BMKG selama 3 hari dengan timestamp sumber dan atribusi **Sumber: BMKG**. Jangan menyebut prakiraan sebagai kondisi real-time.
+- Jika kode BMKG Desa tidak tersedia atau tidak cocok, UI menyatakan kode wilayah cuaca belum tersedia. Jangan memakai koordinat, GPS perangkat, nama Desa hasil tebakan, atau kode Desa lain sebagai fallback.
+- Cache dan frekuensi refresh mengikuti pembaruan BMKG dua kali sehari serta batas 60 request per menit per IP; kegagalan provider tidak boleh menghambat fungsi inti.
 - Pengguna berizin dapat mengelola area pemantauan dan perangkat IoT serta melihat telemetri.
 - Ingest perangkat-ke-server menggunakan autentikasi mesin dan rate limiting.
-- Sinkronisasi cuaca berjalan setiap jam (target inventaris); waktu pembaruan tersedia untuk ditampilkan bersama kondisi/prakiraan.
+- Pembaruan cuaca mengikuti kebutuhan freshness dan batas cache provider; waktu data/pembaruan tersedia bersama kondisi/prakiraan.
 - Kendali operasional perangkat fisik dan otomasi irigasi berada di luar cakupan awal.
 
 #### Penempatan cuaca pada UI web Petani
@@ -184,7 +188,7 @@ Kontrak endpoint, hasil kosong, izin, dan sinkronisasi detail ada di [`OFFLINE_S
 
 ### 4.10 Layanan terjadwal dan operasi pemeliharaan
 
-- Sinkronisasi cuaca dijalankan setiap jam.
+- Pembaruan cuaca memakai cache/scheduler yang menghormati pembaruan BMKG dua kali sehari dan batas request provider; hindari pemanggilan berulang dari render/polling UI.
 - Pemangkasan data soft-delete melewati retensi dan pembersihan token kedaluwarsa dijalankan setiap hari.
 - Pengelolaan token QR global dan kode Desa (setelah format diputuskan) dapat dijalankan admin berwenang bila diperlukan. Cetak lembar QR per kebun tersedia bagi Petani di Dashboard Kebun. Kode identifikasi pohon dibentuk dari data pohon/lokasi dan bukan operasi regenerasi massal.
 - Pekerjaan terjadwal/operasi manual yang gagal harus meninggalkan log operasional dan tidak menghapus record yang dependency guard-nya gagal.
@@ -198,7 +202,7 @@ Kontrak endpoint, hasil kosong, izin, dan sinkronisasi detail ada di [`OFFLINE_S
 5. **Pengukuran dan aktivitas:** pilih kebun/pohon → isi pengukuran atau jenis aktivitas → tambahkan produk/dosis/foto sesuai jenis → simpan sebagai histori baru → buka histori dari detail pohon/API.
 6. **Panen:** buat/pilih musim kebun → buat sesi → catat hasil tiap pohon → validasi jumlah/berat/grade dan duplikasi → pengguna berizin melihat ringkasan, perbandingan, atau ekspor.
 7. **Kerja offline:** Petani mengunduh snapshot sesuai scope → mencatat data/foto di perangkat → mengirim batch saat online → menerima hasil per item → menarik perubahan/tombstone → Super Admin meninjau log sync.
-8. **Cuaca dan telemetri:** sinkronisasi terjadwal mengambil cuaca kebun berkoordinat → pengguna berizin melihat data; perangkat IoT aktif mengirim telemetri dengan autentikasi mesin → server memvalidasi rate dan menyimpan data.
+8. **Cuaca dan telemetri:** backend mengambil prakiraan BMKG berdasarkan kode Desa dari kebun aktif → pengguna berizin melihat prakiraan tingkat Desa; perangkat IoT aktif mengirim telemetri dengan autentikasi mesin → server memvalidasi rate dan menyimpan data.
 9. **Audit:** pengguna menjalankan aksi bisnis → sistem merekam aktor, aksi, dan perubahan yang aman → pemulihan/pemusnahan/retensi juga diaudit → hanya super admin dapat membaca log sesuai rancangan role.
 10. **Trash dan retensi:** hapus lunak → item muncul pada Trash Bin super admin → pulihkan dalam retensi atau minta pemusnahan → dependency guard memeriksa anak → proses terjadwal memusnahkan data yang aman serta membersihkan media terkait.
 
@@ -305,7 +309,7 @@ Menu hanya tampil sesuai role/permission. Cuaca dan IoT diletakkan pada konteks 
 4. Kebijakan penyelesaian konflik harus disepakati per entitas sebelum kontrak sync diterapkan pada implementasi baru.
 5. `sync.access` adalah target permission produk untuk Petani, tetapi runtime masih perlu diselaraskan. Verifikasi authorization server sebelum rilis; scope kebun tetap harus dibatasi di backend. Catatan ini tidak menyatakan fitur sinkronisasi sudah aktif.
 6. Konfirmasi build dan registrasi plugin pada perangkat Android/iOS fisik; dokumen skema menjelaskan konfigurasi platform, tetapi audit perangkat belum dilakukan.
-7. Provider cuaca, deployment/domain, batas media, dan retensi final mengikuti keputusan pemilik produk dan keamanan.
+7. Provider cuaca target telah diputuskan BMKG; migrasi runtime dan pemetaan kode wilayah Desa tetap perlu dilakukan. Deployment/domain, batas media, dan retensi final mengikuti keputusan pemilik produk dan keamanan.
 8. Perubahan lintas auth, RBAC, database, API, dan sync memerlukan Impact Analysis, security review, migration/rollback plan, serta persetujuan sesuai change management sebelum coding.
 9. **Konflik aturan blok:** inventaris terbaru menyebut record pengajuan penambahan blok dihapus permanen saat ditolak; [`BUSINESS_RULES.md`](./BUSINESS_RULES.md) yang terverifikasi menyebut soft delete. Pilih perilaku final dan perbarui dokumen aturan bisnis setelah disetujui.
 

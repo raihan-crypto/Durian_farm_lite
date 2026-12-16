@@ -40,6 +40,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _passwordController = TextEditingController();
   bool _isLoading = false;
   bool _obscurePassword = true;
+  bool _showConnectionSettings = false;
   String? _errorMessage;
 
   @override
@@ -64,6 +65,9 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _submit() async {
+    if (_baseUrlController.text.trim().isEmpty) {
+      setState(() => _showConnectionSettings = true);
+    }
     if (!_formKey.currentState!.validate()) return;
 
     setState(() {
@@ -185,7 +189,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           'Pencatatan Perkebunan Offline-First',
                           textAlign: TextAlign.center,
                           style: theme.textTheme.bodyMedium?.copyWith(
-                            color: Colors.grey[700],
+                            color: theme.colorScheme.onSurfaceVariant,
                           ),
                         ),
                         if (widget.databaseInitError != null &&
@@ -220,44 +224,6 @@ class _LoginScreenState extends State<LoginScreen> {
                         ],
                         const SizedBox(height: 24),
                         TextFormField(
-                          controller: _baseUrlController,
-                          keyboardType: TextInputType.url,
-                          textInputAction: TextInputAction.next,
-                          autocorrect: false,
-                          decoration: const InputDecoration(
-                            labelText: 'Server URL API',
-                            hintText: 'http://127.0.0.1:8000',
-                            prefixIcon: Icon(Icons.dns_outlined),
-                          ),
-                          validator: (v) => (v == null || v.trim().isEmpty)
-                              ? 'Server URL wajib diisi'
-                              : null,
-                        ),
-                        if (kDebugMode) ...[
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 4,
-                            children: [
-                              ActionChip(
-                                label: const Text('HP USB (127.0.0.1)'),
-                                onPressed: () => setState(() {
-                                  _baseUrlController.text =
-                                      'http://127.0.0.1:8000';
-                                }),
-                              ),
-                              ActionChip(
-                                label: const Text('Emulator (10.0.2.2)'),
-                                onPressed: () => setState(() {
-                                  _baseUrlController.text =
-                                      'http://10.0.2.2:8000';
-                                }),
-                              ),
-                            ],
-                          ),
-                        ],
-                        const SizedBox(height: 14),
-                        TextFormField(
                           controller: _emailController,
                           keyboardType: TextInputType.emailAddress,
                           textInputAction: TextInputAction.next,
@@ -280,9 +246,12 @@ class _LoginScreenState extends State<LoginScreen> {
                             if (!_isLoading) _submit();
                           },
                           decoration: InputDecoration(
-                            labelText: 'Password',
+                            labelText: 'Kata Sandi',
                             prefixIcon: const Icon(Icons.lock_outline),
                             suffixIcon: IconButton(
+                              tooltip: _obscurePassword
+                                  ? 'Tampilkan kata sandi'
+                                  : 'Sembunyikan kata sandi',
                               onPressed: () => setState(
                                 () => _obscurePassword = !_obscurePassword,
                               ),
@@ -294,7 +263,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                           ),
                           validator: (v) => (v == null || v.isEmpty)
-                              ? 'Password wajib diisi'
+                              ? 'Kata sandi wajib diisi'
                               : null,
                         ),
                         if (_errorMessage != null) ...[
@@ -308,16 +277,79 @@ class _LoginScreenState extends State<LoginScreen> {
                         FilledButton.icon(
                           onPressed: _isLoading ? null : _submit,
                           icon: _isLoading
-                              ? const SizedBox(
+                              ? SizedBox(
                                   width: 18,
                                   height: 18,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
-                                    color: Colors.white,
+                                    color: theme.colorScheme.onPrimary,
                                   ),
                                 )
                               : const Icon(Icons.login),
                           label: Text(_isLoading ? 'Memproses...' : 'Masuk'),
+                        ),
+                        const SizedBox(height: 16),
+                        Theme(
+                          data: theme.copyWith(dividerColor: Colors.transparent),
+                          child: ExpansionTile(
+                            key: ValueKey('conn-exp-$_showConnectionSettings'),
+                            initiallyExpanded: _showConnectionSettings,
+                            onExpansionChanged: (open) =>
+                                setState(() => _showConnectionSettings = open),
+                            tilePadding: EdgeInsets.zero,
+                            leading: Icon(
+                              Icons.dns_outlined,
+                              size: 20,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                            title: Text(
+                              'Pengaturan Koneksi Server',
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            childrenPadding: const EdgeInsets.only(top: 8),
+                            children: [
+                              TextFormField(
+                                controller: _baseUrlController,
+                                keyboardType: TextInputType.url,
+                                textInputAction: TextInputAction.next,
+                                autocorrect: false,
+                                decoration: const InputDecoration(
+                                  labelText: 'Server URL API',
+                                  hintText: 'http://127.0.0.1:8000',
+                                  prefixIcon: Icon(Icons.dns_outlined),
+                                ),
+                                validator: (v) => (v == null || v.trim().isEmpty)
+                                    ? 'Server URL wajib diisi'
+                                    : null,
+                              ),
+                              if (kDebugMode) ...[
+                                const SizedBox(height: 8),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 4,
+                                  children: [
+                                    ActionChip(
+                                      label: const Text('HP USB (127.0.0.1)'),
+                                      onPressed: () => setState(() {
+                                        _baseUrlController.text =
+                                            'http://127.0.0.1:8000';
+                                      }),
+                                    ),
+                                    ActionChip(
+                                      label: const Text('Emulator (10.0.2.2)'),
+                                      onPressed: () => setState(() {
+                                        _baseUrlController.text =
+                                            'http://10.0.2.2:8000';
+                                      }),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ],
+                          ),
                         ),
                       ],
                     ),

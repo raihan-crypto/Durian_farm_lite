@@ -107,7 +107,8 @@ Pada versi ini hanya ada dua role aplikasi: **Super Admin** dan **Petani**. Pemi
 - Data panen harus konsisten dengan kebun dan sesi panen terkait.
 
 ### 6.7 Cuaca dan IoT
-- Menyimpan data cuaca dari penyedia API eksternal yang akan ditentukan.
+- Provider cuaca aktif adalah Data Prakiraan Cuaca Terbuka BMKG berdasarkan kode wilayah Desa tingkat IV (`villages.reference_code` format Kepmendagri `XX.XX.XX.XXXX`); detail integrasi ada di [`BMKG_WEATHER_API_SPEC.md`](../../durian-farm-specification/docs/design/BMKG_WEATHER_API_SPEC.md).
+- Cuaca ditampilkan sebagai prakiraan tingkat Desa selama 3 hari, dengan atribusi **Sumber: BMKG** serta cache berbagi per Desa dan pembatasan request di bawah batas 60 req/menit/IP. Koordinat Desa dipertahankan untuk peta/lokasi lain, bukan sebagai sumber cuaca.
 - Menyimpan data pemantauan area dan telemetry perangkat sebagai fondasi.
 - Integrasi IoT operasional ditunda sampai perangkat, protokol, dan kebutuhan ditetapkan.
 
@@ -197,7 +198,7 @@ Versi aktual pada repository harus diverifikasi sebelum perubahan dependency.
 
 ## 11. Asumsi dan Hal yang Perlu Dikonfirmasi
 
-1. Penyedia API cuaca belum ditetapkan.
+1. Provider cuaca target adalah Data Prakiraan Cuaca Terbuka BMKG sesuai [`BMKG_WEATHER_API_SPEC.md`](../../durian-farm-specification/docs/design/BMKG_WEATHER_API_SPEC.md). Runtime menurut laporan terakhir telah dimigrasikan ke Google Weather API; migrasi ke BMKG belum diterapkan. Backend harus memakai kode Desa tingkat IV dan menampilkan atribusi BMKG. Koordinat Desa tetap dipertahankan untuk peta, bukan sebagai sumber cuaca.
 2. Domain dan topologi deployment final belum ditetapkan.
 3. Batas ukuran dan retensi foto perlu ditentukan.
 4. Kebijakan konflik sinkronisasi perlu disepakati berdasarkan jenis data.
