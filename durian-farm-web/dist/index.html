@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="text-scale" content="scale" />
+    <meta name="color-scheme" content="light dark" />
+    <meta
+      name="description"
+      content="Kelola data kebun, pohon durian, kegiatan perawatan, dan hasil panen melalui Durian Farm."
+    />
+    <title>Durian Farm | Pengelolaan Data Perkebunan Durian</title>
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('durian_web_theme_mode');
+          var sysDark =
+            window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var resolved =
+            saved === 'light' || saved === 'dark' ? saved : sysDark ? 'dark' : 'light';
+          document.documentElement.dataset.theme = resolved;
+          document.documentElement.style.colorScheme = resolved;
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script type="module" crossorigin src="/assets/index-BxeKyC5X.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-51-O3YH5.css">
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>

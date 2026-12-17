@@ -1,5 +1,5 @@
 node_modules/
-dist/
+# Keep dist/ versioned for cPanel's static-file deployment.
 coverage/
 .env
 .env.*

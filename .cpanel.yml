@@ -1,0 +1,4 @@
+---
+deployment:
+  tasks:
+    - /bin/bash /home/durp9561/repositories/Durian_farm_lite/deploy-cpanel.sh
