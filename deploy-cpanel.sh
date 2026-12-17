@@ -36,7 +36,9 @@ tar -C "$API_SOURCE" \
   -cf - . | tar -C "$API_APP" -xf -
 
 cd "$API_APP"
-php composer.phar install --no-dev --optimize-autoloader --no-interaction
+php composer.phar install --no-dev --optimize-autoloader --no-interaction --no-scripts
+php artisan package:discover --ansi
+php artisan filament:upgrade
 php artisan migrate --force
 php artisan config:cache
 
