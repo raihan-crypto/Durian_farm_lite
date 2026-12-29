@@ -66,6 +66,63 @@ class _TreeDetailScreenState extends State<TreeDetailScreen> {
     }
   }
 
+  Future<void> _showPickActivitySheet(
+    BuildContext context,
+    List<(IconData, String, FieldActivityKind)> actionDefs,
+  ) async {
+    final theme = Theme.of(context);
+    final tree = widget.tree;
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheetCtx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Pilih Jenis Catatan',
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${tree.gardenName ?? 'Kebun'} · ${tree.treeCode}',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                ...actionDefs.map(
+                  (item) => Card(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    child: ListTile(
+                      leading: Icon(item.$1, color: theme.colorScheme.primary),
+                      title: Text(
+                        item.$2,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () {
+                        Navigator.of(sheetCtx).pop();
+                        _openForm(context, item.$3);
+                      },
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -219,9 +276,15 @@ class _TreeDetailScreenState extends State<TreeDetailScreen> {
                 ),
               ),
             ),
+            const SizedBox(height: 14),
+            FilledButton.icon(
+              onPressed: () => _showPickActivitySheet(context, actionDefs),
+              icon: const Icon(Icons.edit_note),
+              label: const Text('Catat Kegiatan untuk Pohon Ini'),
+            ),
             const SizedBox(height: 18),
             Text(
-              'Catat Aktivitas Pohon',
+              'Pilih Langsung Jenis Catatan',
               style: theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.bold,
               ),

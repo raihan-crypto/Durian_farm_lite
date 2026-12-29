@@ -77,13 +77,67 @@ class _SyncQueueScreenState extends State<SyncQueueScreen> {
         viewModel.syncState == DashboardSyncState.failed;
 
     final children = <Widget>[
-      FilledButton.icon(
-        onPressed: viewModel.isSyncing ? null : viewModel.syncNow,
-        icon: const Icon(Icons.cloud_sync_outlined),
-        label: Text(
-          viewModel.isSyncing
-              ? 'Menyinkronkan...'
-              : 'Sinkronkan Sekarang',
+      Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Antrean Kirim ke Server',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isErrorStatus
+                          ? theme.colorScheme.errorContainer
+                          : semantic.warningContainer,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      '${viewModel.pendingCount} Menunggu',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: isErrorStatus
+                            ? theme.colorScheme.onErrorContainer
+                            : semantic.onWarningContainer,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Catatan di bawah tersimpan di HP dan siap dikirim ke server.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                onPressed: viewModel.isSyncing ? null : viewModel.syncNow,
+                icon: const Icon(Icons.cloud_sync_outlined),
+                label: Text(
+                  viewModel.isSyncing
+                      ? 'Menyinkronkan...'
+                      : (viewModel.pendingCount > 0
+                          ? 'Ulangi Kirim Semua'
+                          : 'Sinkronkan Sekarang'),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
       if (viewModel.statusMessage != null &&

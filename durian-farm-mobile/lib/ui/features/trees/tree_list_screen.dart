@@ -290,8 +290,9 @@ class _TreeListScreenState extends State<TreeListScreen> {
                               final tree = _trees[index];
                               final hasTreeName = tree.treeName != null &&
                                   tree.treeName!.trim().isNotEmpty;
-                              final displayTitle =
-                                  hasTreeName ? tree.treeName! : tree.treeCode;
+                              final displayTitle = hasTreeName
+                                  ? '${tree.treeCode} — ${tree.treeName!}'
+                                  : tree.treeCode;
                               final ageLabel = formatPlantingAge(tree.plantedAt);
                               final isMissingPlantingData =
                                   tree.plantedAt == null ||
@@ -362,7 +363,7 @@ class _TreeListScreenState extends State<TreeListScreen> {
                                                       tree.gardenName!
                                                           .isNotEmpty)
                                                     tree.gardenName!,
-                                                  if (ageLabel != null) ageLabel,
+                                                  ?ageLabel,
                                                   'Kode ${tree.treeCode}',
                                                 ].join(' · '),
                                                 style: theme.textTheme.bodySmall

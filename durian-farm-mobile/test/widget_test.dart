@@ -13,7 +13,7 @@ void main() {
     await tester.pumpWidget(const DurianFarmApp());
     await tester.pumpAndSettle();
 
-    expect(find.text('Durian Farm Mobile'), findsOneWidget);
-    expect(find.text('Masuk'), findsOneWidget);
+    expect(find.text('Durian Farm Lapangan'), findsOneWidget);
+    expect(find.text('Masuk ke Aplikasi'), findsOneWidget);
   });
 }

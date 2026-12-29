@@ -186,9 +186,9 @@ void main() {
       await tester.enterText(fields.at(1), 'DemoPassword123!');
 
       // Trigger login -> bootstrap -> DashboardScreen mount -> local SQLite load
-      await tester.ensureVisible(find.text('Masuk'));
+      await tester.ensureVisible(find.text('Masuk ke Aplikasi'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Masuk'));
+      await tester.tap(find.text('Masuk ke Aplikasi'));
       for (var i = 0; i < 6; i++) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 100)),
@@ -197,14 +197,20 @@ void main() {
       }
       await tester.pumpAndSettle();
 
-      expect(find.text('Halo, Super Administrator'), findsOneWidget);
-      expect(find.text('superadmin@durianfarm.test'), findsOneWidget);
-      expect(find.text('Kebun Durian Bukit Makmur'), findsOneWidget);
+      expect(
+        find.textContaining('Halo, Super Administrator'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('superadmin@durianfarm.test'),
+        findsOneWidget,
+      );
+      expect(find.text('Kebun Durian Bukit Makmur'), findsWidgets);
       expect(find.textContaining('25.000 m²'), findsOneWidget);
       expect(find.text('Beranda'), findsOneWidget);
-      expect(find.text('Kebun'), findsOneWidget);
-      expect(find.text('Catat'), findsOneWidget);
-      expect(find.text('Lainnya'), findsOneWidget);
+      expect(find.text('Pohon'), findsOneWidget);
+      expect(find.text('Scan QR'), findsOneWidget);
+      expect(find.text('Kirim'), findsOneWidget);
     },
   );
 }

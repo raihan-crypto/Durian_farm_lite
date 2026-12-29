@@ -29,3 +29,6 @@ key.properties
 tmp/
 temp/
 .vercel/
+
+# Local MCP credentials
+/.mcp.json

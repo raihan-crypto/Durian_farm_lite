@@ -4,6 +4,7 @@ import '../../../data/repositories/auth_repository.dart';
 import '../../../data/repositories/offline_sync_repository.dart';
 import '../../core/app_theme.dart';
 import '../../core/field_formatters.dart';
+import '../../core/field_ledger_widgets.dart';
 import '../activities/activity_form_screen.dart';
 import '../qr/qr_scanner_screen.dart';
 import '../sync/sync_queue_screen.dart';
@@ -40,7 +41,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   int _selectedIndex = 0;
   String? _selectedGardenFilterId;
-  bool _browsingAllTrees = false;
 
   FieldActivityKind _catatKind = FieldActivityKind.measurement;
   String? _catatTreeId;
@@ -59,13 +59,25 @@ class _DashboardScreenState extends State<DashboardScreen> {
     super.dispose();
   }
 
+  LocalGarden? _resolveActiveGarden() {
+    if (_viewModel.gardens.isEmpty) return null;
+    if (_selectedGardenFilterId != null) {
+      for (final g in _viewModel.gardens) {
+        if (g.id == _selectedGardenFilterId) return g;
+      }
+    }
+    return _viewModel.gardens.first;
+  }
+
   String _appBarTitle() {
     return switch (_selectedIndex) {
-      0 => 'Durian Farm',
-      1 => 'Kebun & Pohon',
-      2 => 'Catat Aktivitas',
-      3 => 'Lainnya',
-      _ => 'Durian Farm',
+      0 => 'Durian Farm Lapangan',
+      1 => _selectedGardenFilterId != null && _resolveActiveGarden() != null
+          ? 'Pohon · ${_resolveActiveGarden()!.name}'
+          : 'Daftar Pohon',
+      2 => 'Scan QR & Cari Kode',
+      3 => 'Antrean Kirim Data',
+      _ => 'Durian Farm Lapangan',
     };
   }
 
@@ -149,7 +161,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final semantic = context.semanticColors;
 
     return ListenableBuilder(
@@ -157,9 +168,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
       builder: (context, _) {
         final pages = [
           _buildHomeTab(context),
-          _buildGardensAndTreesTab(context),
-          _buildCatatTab(context),
-          _buildMoreTab(context),
+          _buildTreesTab(context),
+          QrScannerScreen(
+            embedded: true,
+            syncRepository: widget.syncRepository,
+            onActivityRecorded: _viewModel.refreshLocalData,
+          ),
+          _buildKirimTab(context),
         ];
 
         final chipBg = _viewModel.isOnline
@@ -168,44 +183,26 @@ class _DashboardScreenState extends State<DashboardScreen> {
         final chipFg = _viewModel.isOnline
             ? semantic.onSuccessContainer
             : semantic.onWarningContainer;
+        final statusLabel = _viewModel.pendingCount > 0
+            ? '${_viewModel.isOnline ? 'Online' : 'Offline'} · ${_viewModel.pendingCount} di HP'
+            : (_viewModel.isOnline ? 'Online' : 'Offline');
 
         return Scaffold(
           appBar: AppBar(
-            title: Text(_appBarTitle()),
+            title: FieldBrandTitle(title: _appBarTitle()),
             actions: [
-              Padding(
-                padding: const EdgeInsets.only(right: 12),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: chipBg,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        _viewModel.isOnline
-                            ? Icons.wifi_outlined
-                            : Icons.wifi_off_outlined,
-                        size: 14,
-                        color: chipFg,
-                      ),
-                      const SizedBox(width: 5),
-                      Text(
-                        _viewModel.isOnline ? 'Online' : 'Offline',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: chipFg,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+              FieldStatusPill(
+                label: statusLabel,
+                icon: _viewModel.isOnline
+                    ? Icons.wifi_outlined
+                    : Icons.wifi_off_outlined,
+                foreground: chipFg,
+                background: chipBg,
+              ),
+              IconButton(
+                tooltip: 'Profil & Pengaturan',
+                icon: const Icon(Icons.account_circle_outlined),
+                onPressed: () => _showProfileSheet(context),
               ),
             ],
           ),
@@ -222,27 +219,27 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 label: 'Beranda',
               ),
               const NavigationDestination(
-                icon: Icon(Icons.forest_outlined),
-                selectedIcon: Icon(Icons.forest),
-                label: 'Kebun',
+                icon: Icon(Icons.park_outlined),
+                selectedIcon: Icon(Icons.park),
+                label: 'Pohon',
               ),
               const NavigationDestination(
-                icon: Icon(Icons.edit_note_outlined),
-                selectedIcon: Icon(Icons.edit_note),
-                label: 'Catat',
+                icon: Icon(Icons.qr_code_scanner_outlined),
+                selectedIcon: Icon(Icons.qr_code_scanner),
+                label: 'Scan QR',
               ),
               NavigationDestination(
                 icon: Badge(
                   isLabelVisible: _viewModel.pendingCount > 0,
                   label: Text('${_viewModel.pendingCount}'),
-                  child: const Icon(Icons.tune_outlined),
+                  child: const Icon(Icons.sync_outlined),
                 ),
                 selectedIcon: Badge(
                   isLabelVisible: _viewModel.pendingCount > 0,
                   label: Text('${_viewModel.pendingCount}'),
-                  child: const Icon(Icons.tune),
+                  child: const Icon(Icons.sync),
                 ),
-                label: 'Lainnya',
+                label: 'Kirim',
               ),
             ],
           ),
@@ -253,33 +250,138 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   Widget _buildHomeTab(BuildContext context) {
     final theme = Theme.of(context);
+    final semantic = context.semanticColors;
+    final activeGarden = _resolveActiveGarden();
 
     return RefreshIndicator(
       onRefresh: _viewModel.syncNow,
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (activeGarden != null) ...[
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Text(
+                          'Kebun Tugas Aktif',
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const Spacer(),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: semantic.successContainer,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            'Aktif',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: semantic.onSuccessContainer,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      activeGarden.name,
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      [
+                        if (activeGarden.villageName != null &&
+                            activeGarden.villageName!.isNotEmpty)
+                          activeGarden.villageName!,
+                        if (activeGarden.blockName != null &&
+                            activeGarden.blockName!.isNotEmpty)
+                          activeGarden.blockName!,
+                        '${activeGarden.treeCount} pohon',
+                        ?formatValidAreaM2(activeGarden.areaM2),
+                      ].join(' · '),
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    if (_viewModel.gardens.length > 1) ...[
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        onPressed: () => _showGardenPickerSheet(context),
+                        icon: const Icon(Icons.swap_horiz_rounded),
+                        label: const Text('Ganti Kebun Tugas'),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: () => setState(() => _selectedIndex = 2),
+                  icon: const Icon(Icons.qr_code_scanner),
+                  label: const Text('Scan QR Pohon'),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => _showCatatSheet(context),
+                  icon: const Icon(Icons.edit_note),
+                  label: const Text('Catat Perawatan / Panen'),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Halo, ${widget.session.userName}',
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
+                  FieldSectionHeader(
+                    title: 'Status Catatan di HP',
+                    trailing: _viewModel.pendingCount > 0
+                        ? FieldStatusPill(
+                            label: '${_viewModel.pendingCount} di HP',
+                            icon: Icons.offline_pin_outlined,
+                            foreground: semantic.onWarningContainer,
+                            background: semantic.warningContainer,
+                          )
+                        : null,
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    widget.session.userEmail,
-                    style: theme.textTheme.bodyMedium?.copyWith(
+                    'Halo, ${widget.session.userName} · ${widget.session.userEmail}',
+                    style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
                   if (_viewModel.lastSyncAt != null) ...[
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 4),
                     Text(
                       'Sinkron terakhir: ${formatIndonesianDateShort(_viewModel.lastSyncAt)}',
                       style: theme.textTheme.bodySmall?.copyWith(
@@ -311,11 +413,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     spacing: 10,
                     runSpacing: 8,
                     children: [
-                      FilledButton.icon(
-                        onPressed: () => setState(() => _selectedIndex = 2),
-                        icon: const Icon(Icons.edit_note),
-                        label: const Text('Catat aktivitas'),
-                      ),
                       OutlinedButton.icon(
                         onPressed:
                             _viewModel.isSyncing ? null : _viewModel.syncNow,
@@ -340,6 +437,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                   : 'Sinkronkan'),
                         ),
                       ),
+                      if (_viewModel.pendingCount > 0)
+                        TextButton.icon(
+                          onPressed: () => setState(() => _selectedIndex = 3),
+                          icon: const Icon(Icons.arrow_forward, size: 18),
+                          label: const Text('Buka Antrean Kirim'),
+                        ),
                     ],
                   ),
                 ],
@@ -445,7 +548,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 TextButton(
                   onPressed: () => setState(() {
                     _selectedGardenFilterId = null;
-                    _browsingAllTrees = false;
                     _selectedIndex = 1;
                   }),
                   child: const Text('Lihat semua'),
@@ -597,30 +699,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ),
         onTap: () => setState(() {
           _selectedGardenFilterId = garden.id;
-          _browsingAllTrees = false;
           _selectedIndex = 1;
         }),
       ),
     );
   }
 
-  Widget _buildGardensAndTreesTab(BuildContext context) {
+  Widget _buildTreesTab(BuildContext context) {
     final theme = Theme.of(context);
+    final activeGarden = _selectedGardenFilterId != null
+        ? _resolveActiveGarden()
+        : null;
 
-    if (_selectedGardenFilterId != null || _browsingAllTrees) {
-      LocalGarden? activeGarden;
-      for (final g in _viewModel.gardens) {
-        if (g.id == _selectedGardenFilterId) {
-          activeGarden = g;
-          break;
-        }
-      }
-
-      return Column(
-        children: [
+    return Column(
+      children: [
+        if (activeGarden != null)
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+            padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
             decoration: BoxDecoration(
               color: theme.colorScheme.surfaceContainerHigh,
               border: Border(
@@ -629,328 +725,446 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
             child: Row(
               children: [
-                TextButton.icon(
-                  onPressed: () => setState(() {
-                    _selectedGardenFilterId = null;
-                    _browsingAllTrees = false;
-                  }),
-                  icon: const Icon(Icons.arrow_back, size: 18),
-                  label: const Text('Daftar Kebun'),
+                Icon(
+                  Icons.forest_outlined,
+                  size: 18,
+                  color: theme.colorScheme.primary,
                 ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    activeGarden?.name ?? 'Semua Pohon',
-                    textAlign: TextAlign.end,
+                    activeGarden.name,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
+                ),
+                TextButton(
+                  onPressed: () => setState(() => _selectedGardenFilterId = null),
+                  child: const Text('Semua Kebun'),
                 ),
               ],
             ),
           ),
-          Expanded(
-            child: TreeListScreen(
-              syncRepository: widget.syncRepository,
-              onActivityRecorded: _viewModel.refreshLocalData,
-              initialGardenId: _selectedGardenFilterId,
-              showGardenFilterChips: _browsingAllTrees,
-            ),
-          ),
-        ],
-      );
-    }
-
-    final query = _gardenSearchController.text.trim().toLowerCase();
-    final filteredGardens = query.isEmpty
-        ? _viewModel.gardens
-        : _viewModel.gardens.where((g) {
-            return g.name.toLowerCase().contains(query) ||
-                (g.blockName?.toLowerCase().contains(query) ?? false) ||
-                (g.villageName?.toLowerCase().contains(query) ?? false);
-          }).toList();
-
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
-          child: TextField(
-            controller: _gardenSearchController,
-            decoration: InputDecoration(
-              labelText: 'Cari kebun',
-              hintText: 'Nama kebun, blok, atau desa',
-              prefixIcon: const Icon(Icons.search),
-              suffixIcon: _gardenSearchController.text.isNotEmpty
-                  ? IconButton(
-                      tooltip: 'Hapus pencarian kebun',
-                      icon: const Icon(Icons.clear),
-                      onPressed: () {
-                        setState(() => _gardenSearchController.clear());
-                      },
-                    )
-                  : null,
-            ),
-            onChanged: (_) => setState(() {}),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: OutlinedButton.icon(
-              onPressed: () => setState(() {
-                _selectedGardenFilterId = null;
-                _browsingAllTrees = true;
-              }),
-              icon: const Icon(Icons.park_outlined),
-              label: Text('Lihat Semua Pohon (${_viewModel.trees.length})'),
-            ),
-          ),
-        ),
-        const SizedBox(height: 4),
         Expanded(
-          child: _viewModel.isInitialLoading
-              ? const Center(child: CircularProgressIndicator())
-              : filteredGardens.isEmpty
-                  ? ListView(
-                      padding: const EdgeInsets.all(24),
-                      children: [
-                        const SizedBox(height: 36),
-                        Icon(
-                          Icons.forest_outlined,
-                          size: 44,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          _viewModel.gardens.isEmpty
-                              ? 'Belum ada data kebun di perangkat. Lakukan sinkronisasi terlebih dahulu.'
-                              : 'Tidak ada kebun yang cocok dengan pencarian.',
-                          textAlign: TextAlign.center,
-                        ),
-                      ],
-                    )
-                  : RefreshIndicator(
-                      onRefresh: _viewModel.syncNow,
-                      child: ListView(
-                        padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
-                        children: filteredGardens
-                            .map((g) => _buildGardenCard(context, g))
-                            .toList(),
-                      ),
-                    ),
+          child: TreeListScreen(
+            syncRepository: widget.syncRepository,
+            onActivityRecorded: _viewModel.refreshLocalData,
+            initialGardenId: _selectedGardenFilterId,
+            showGardenFilterChips: _selectedGardenFilterId == null,
+          ),
         ),
       ],
     );
   }
 
-  Widget _buildCatatTab(BuildContext context) {
+  Future<void> _showGardenPickerSheet(BuildContext context) async {
     final theme = Theme.of(context);
-    final gardens = _viewModel.gardens;
-    final selectedGardenId = _selectedGardenFilterId ??
-        (gardens.isNotEmpty ? gardens.first.id : null);
-    final treesInScope = selectedGardenId == null
-        ? _viewModel.trees
-        : _viewModel.trees
-            .where((t) => t.gardenId == selectedGardenId)
-            .toList();
+    final semantic = context.semanticColors;
+    final activeGarden = _resolveActiveGarden();
 
-    LocalTree? activeTree;
-    if (treesInScope.isNotEmpty) {
-      for (final t in treesInScope) {
-        if (t.id == _catatTreeId) {
-          activeTree = t;
-          break;
-        }
-      }
-      activeTree ??= treesInScope.first;
-    }
-
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Card(
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheetCtx) {
+        return SafeArea(
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'Pindai QR Label Pohon',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Buka detail pohon dan form aktivitas langsung dari label QR di kebun.',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+                  'Pilih Kebun Tugas',
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: 12),
-                FilledButton.icon(
-                  onPressed: () async {
-                    await Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => QrScannerScreen(
-                          syncRepository: widget.syncRepository,
-                          onActivityRecorded: _viewModel.refreshLocalData,
-                        ),
-                      ),
-                    );
-                  },
-                  icon: const Icon(Icons.qr_code_scanner),
-                  label: const Text('Scan QR Pohon'),
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 14),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'Catat Aktivitas Pohon',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Pilih kebun, jenis catatan yang tersedia, lalu pilih pohon target.',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                if (gardens.isEmpty || _viewModel.trees.isEmpty)
-                  Text(
-                    'Belum ada kebun atau pohon yang tersinkron di perangkat. Lakukan sinkronisasi terlebih dahulu.',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  )
-                else ...[
-                  DropdownButtonFormField<String>(
-                    initialValue: selectedGardenId,
-                    decoration: const InputDecoration(
-                      labelText: 'Konteks Kebun',
-                    ),
-                    items: gardens
-                        .map(
-                          (g) => DropdownMenuItem(
-                            value: g.id,
-                            child: Text(g.name),
+                Flexible(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: _viewModel.gardens.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    itemBuilder: (_, index) {
+                      final garden = _viewModel.gardens[index];
+                      final isSelected = activeGarden?.id == garden.id;
+                      return Card(
+                        color: isSelected
+                            ? theme.colorScheme.primaryContainer.withValues(
+                                alpha: 0.35,
+                              )
+                            : null,
+                        child: ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 6,
                           ),
-                        )
-                        .toList(),
-                    onChanged: (val) => setState(() {
-                      _selectedGardenFilterId = val;
-                      _catatTreeId = null;
-                    }),
-                  ),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<FieldActivityKind>(
-                    initialValue: _catatKind,
-                    decoration: const InputDecoration(
-                      labelText: 'Jenis Catatan',
-                    ),
-                    items: const [
-                      DropdownMenuItem(
-                        value: FieldActivityKind.measurement,
-                        child: Text('Pengukuran Pohon'),
-                      ),
-                      DropdownMenuItem(
-                        value: FieldActivityKind.fertilization,
-                        child: Text('Pemupukan'),
-                      ),
-                      DropdownMenuItem(
-                        value: FieldActivityKind.spraying,
-                        child: Text('Penyemprotan'),
-                      ),
-                      DropdownMenuItem(
-                        value: FieldActivityKind.flowering,
-                        child: Text('Pembungaan'),
-                      ),
-                      DropdownMenuItem(
-                        value: FieldActivityKind.fruitDevelopment,
-                        child: Text('Perkembangan Buah'),
-                      ),
-                      DropdownMenuItem(
-                        value: FieldActivityKind.harvest,
-                        child: Text('Panen Pohon'),
-                      ),
-                    ],
-                    onChanged: (val) {
-                      if (val != null) setState(() => _catatKind = val);
+                          title: Text(
+                            garden.name,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          subtitle: Text(
+                            [
+                              if (garden.villageName != null &&
+                                  garden.villageName!.isNotEmpty)
+                                garden.villageName!,
+                              if (garden.blockName != null &&
+                                  garden.blockName!.isNotEmpty)
+                                garden.blockName!,
+                              '${garden.treeCount} Pohon',
+                            ].join(' · '),
+                          ),
+                          trailing: isSelected
+                              ? Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: semantic.successContainer,
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    'Dipilih',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: semantic.onSuccessContainer,
+                                    ),
+                                  ),
+                                )
+                              : const Icon(Icons.chevron_right),
+                          onTap: () {
+                            setState(() {
+                              _selectedGardenFilterId = garden.id;
+                              _catatTreeId = null;
+                            });
+                            Navigator.of(sheetCtx).pop();
+                          },
+                        ),
+                      );
                     },
                   ),
-                  const SizedBox(height: 12),
-                  if (treesInScope.isEmpty)
-                    Text(
-                      'Kebun ini belum memiliki pohon lokal tercatat.',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    )
-                  else ...[
-                    DropdownButtonFormField<String>(
-                      initialValue: activeTree?.id,
-                      decoration: const InputDecoration(
-                        labelText: 'Pilih Pohon',
-                      ),
-                      items: treesInScope.map((t) {
-                        final label =
-                            (t.treeName != null && t.treeName!.trim().isNotEmpty)
-                                ? '${t.treeName} (${t.treeCode})'
-                                : t.treeCode;
-                        return DropdownMenuItem(
-                          value: t.id,
-                          child: Text(label),
-                        );
-                      }).toList(),
-                      onChanged: (val) => setState(() => _catatTreeId = val),
-                    ),
-                    const SizedBox(height: 16),
-                    FilledButton.icon(
-                      onPressed: activeTree == null
-                          ? null
-                          : () async {
-                              final saved = await Navigator.of(context).push<bool>(
-                                MaterialPageRoute<bool>(
-                                  builder: (_) => ActivityFormScreen(
-                                    tree: activeTree!,
-                                    kind: _catatKind,
-                                    syncRepository: widget.syncRepository,
-                                  ),
-                                ),
-                              );
-                              if (saved == true) {
-                                _viewModel.refreshLocalData();
-                              }
-                            },
-                      icon: const Icon(Icons.arrow_forward),
-                      label: const Text('Buka Form Pencatatan'),
-                    ),
-                  ],
-                ],
+                ),
               ],
             ),
           ),
-        ),
-      ],
+        );
+      },
     );
   }
 
-  Widget _buildMoreTab(BuildContext context) {
+  Future<void> _showCatatSheet(BuildContext context) async {
+    final gardens = _viewModel.gardens;
+    if (gardens.isEmpty || _viewModel.trees.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Belum ada kebun atau pohon yang tersinkron di perangkat. Lakukan sinkronisasi terlebih dahulu.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheetCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final theme = Theme.of(ctx);
+            final selectedGardenId =
+                _selectedGardenFilterId ?? gardens.first.id;
+            final treesInScope = _viewModel.trees
+                .where((t) => t.gardenId == selectedGardenId)
+                .toList();
+
+            LocalTree? activeTree;
+            if (treesInScope.isNotEmpty) {
+              for (final t in treesInScope) {
+                if (t.id == _catatTreeId) {
+                  activeTree = t;
+                  break;
+                }
+              }
+              activeTree ??= treesInScope.first;
+            }
+
+            return SafeArea(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  4,
+                  16,
+                  16 + MediaQuery.viewInsetsOf(ctx).bottom,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'Catat Aktivitas & Panen',
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Pilih kebun, jenis catatan, dan pohon. Data disimpan aman di HP meskipun offline.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    DropdownButtonFormField<String>(
+                      initialValue: selectedGardenId,
+                      decoration: const InputDecoration(
+                        labelText: 'Konteks Kebun',
+                      ),
+                      items: gardens
+                          .map(
+                            (g) => DropdownMenuItem(
+                              value: g.id,
+                              child: Text(g.name),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (val) {
+                        setState(() {
+                          _selectedGardenFilterId = val;
+                          _catatTreeId = null;
+                        });
+                        setSheetState(() {});
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<FieldActivityKind>(
+                      initialValue: _catatKind,
+                      decoration: const InputDecoration(
+                        labelText: 'Jenis Catatan',
+                      ),
+                      items: const [
+                        DropdownMenuItem(
+                          value: FieldActivityKind.measurement,
+                          child: Text('Pengukuran Pohon'),
+                        ),
+                        DropdownMenuItem(
+                          value: FieldActivityKind.fertilization,
+                          child: Text('Pemupukan'),
+                        ),
+                        DropdownMenuItem(
+                          value: FieldActivityKind.spraying,
+                          child: Text('Penyemprotan'),
+                        ),
+                        DropdownMenuItem(
+                          value: FieldActivityKind.flowering,
+                          child: Text('Pembungaan'),
+                        ),
+                        DropdownMenuItem(
+                          value: FieldActivityKind.fruitDevelopment,
+                          child: Text('Perkembangan Buah'),
+                        ),
+                        DropdownMenuItem(
+                          value: FieldActivityKind.harvest,
+                          child: Text('Panen Pohon'),
+                        ),
+                      ],
+                      onChanged: (val) {
+                        if (val != null) {
+                          setState(() => _catatKind = val);
+                          setSheetState(() {});
+                        }
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    if (treesInScope.isEmpty)
+                      Text(
+                        'Kebun ini belum memiliki pohon lokal tercatat.',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      )
+                    else ...[
+                      DropdownButtonFormField<String>(
+                        initialValue: activeTree?.id,
+                        decoration: const InputDecoration(
+                          labelText: 'Pilih Pohon',
+                        ),
+                        items: treesInScope.map((t) {
+                          final label =
+                              (t.treeName != null &&
+                                      t.treeName!.trim().isNotEmpty)
+                                  ? '${t.treeName} (${t.treeCode})'
+                                  : t.treeCode;
+                          return DropdownMenuItem(
+                            value: t.id,
+                            child: Text(label),
+                          );
+                        }).toList(),
+                        onChanged: (val) {
+                          setState(() => _catatTreeId = val);
+                          setSheetState(() {});
+                        },
+                      ),
+                      const SizedBox(height: 16),
+                      FilledButton.icon(
+                        onPressed: activeTree == null
+                            ? null
+                            : () async {
+                                Navigator.of(sheetCtx).pop();
+                                final saved =
+                                    await Navigator.of(context).push<bool>(
+                                  MaterialPageRoute<bool>(
+                                    builder: (_) => ActivityFormScreen(
+                                      tree: activeTree!,
+                                      kind: _catatKind,
+                                      syncRepository: widget.syncRepository,
+                                    ),
+                                  ),
+                                );
+                                if (saved == true) {
+                                  _viewModel.refreshLocalData();
+                                }
+                              },
+                        icon: const Icon(Icons.arrow_forward),
+                        label: const Text('Buka Form Pencatatan'),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<void> _showProfileSheet(BuildContext context) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheetCtx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+            child: _buildProfileCard(
+              sheetCtx,
+              onCloseBeforeLogout: () => Navigator.of(sheetCtx).pop(),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildProfileCard(
+    BuildContext context, {
+    VoidCallback? onCloseBeforeLogout,
+  }) {
     final theme = Theme.of(context);
+    final semantic = context.semanticColors;
+    final pendingCount = _viewModel.pendingCount;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Profil Petugas & Tampilan',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              widget.session.userName,
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            Text(
+              '${widget.session.userEmail} · ${widget.session.roles.isEmpty ? "petani" : widget.session.roles.join(", ")}',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            if (pendingCount > 0) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: semantic.warningContainer,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  'Catatan Belum Terkirim: $pendingCount di HP. Kirim catatan ke server sebelum keluar agar tidak tertinggal.',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: semantic.onWarningContainer,
+                  ),
+                ),
+              ),
+            ],
+            if (widget.onThemeModeChanged != null) ...[
+              const SizedBox(height: 14),
+              Text(
+                'Tema Aplikasi',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 8),
+              SegmentedButton<ThemeMode>(
+                segments: const [
+                  ButtonSegment(
+                    value: ThemeMode.system,
+                    label: Text('Sistem'),
+                  ),
+                  ButtonSegment(
+                    value: ThemeMode.light,
+                    label: Text('Terang'),
+                  ),
+                  ButtonSegment(
+                    value: ThemeMode.dark,
+                    label: Text('Gelap'),
+                  ),
+                ],
+                selected: {widget.themeMode},
+                onSelectionChanged: (sel) {
+                  if (sel.isNotEmpty) {
+                    widget.onThemeModeChanged!(sel.first);
+                  }
+                },
+              ),
+            ],
+            const SizedBox(height: 16),
+            OutlinedButton.icon(
+              onPressed: () {
+                onCloseBeforeLogout?.call();
+                _handleLogout(this.context);
+              },
+              icon: const Icon(Icons.logout),
+              label: const Text('Keluar dari Akun'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildKirimTab(BuildContext context) {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -959,74 +1173,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           embedded: true,
         ),
         const SizedBox(height: 20),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'Akun & Tampilan',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  widget.session.userName,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                Text(
-                  '${widget.session.userEmail} · ${widget.session.roles.isEmpty ? "petani" : widget.session.roles.join(", ")}',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                if (widget.onThemeModeChanged != null) ...[
-                  const SizedBox(height: 14),
-                  Text(
-                    'Tema Aplikasi',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  SegmentedButton<ThemeMode>(
-                    segments: const [
-                      ButtonSegment(
-                        value: ThemeMode.system,
-                        label: Text('Sistem'),
-                      ),
-                      ButtonSegment(
-                        value: ThemeMode.light,
-                        label: Text('Terang'),
-                      ),
-                      ButtonSegment(
-                        value: ThemeMode.dark,
-                        label: Text('Gelap'),
-                      ),
-                    ],
-                    selected: {widget.themeMode},
-                    onSelectionChanged: (sel) {
-                      if (sel.isNotEmpty) {
-                        widget.onThemeModeChanged!(sel.first);
-                      }
-                    },
-                  ),
-                ],
-                const SizedBox(height: 16),
-                OutlinedButton.icon(
-                  onPressed: () => _handleLogout(context),
-                  icon: const Icon(Icons.logout),
-                  label: const Text('Keluar dari Akun'),
-                ),
-              ],
-            ),
-          ),
-        ),
+        _buildProfileCard(context),
       ],
     );
   }

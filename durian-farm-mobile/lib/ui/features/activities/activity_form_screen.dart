@@ -358,7 +358,7 @@ class _ActivityFormScreenState extends State<ActivityFormScreen> {
                             width: 76,
                             height: 76,
                             fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => Container(
+                            errorBuilder: (_, _, _) => Container(
                               width: 76,
                               height: 76,
                               color: theme.colorScheme.surfaceContainerHighest,
@@ -400,10 +400,25 @@ class _ActivityFormScreenState extends State<ActivityFormScreen> {
                 ),
               ],
               const SizedBox(height: 24),
-              FilledButton.icon(
-                onPressed: _saving ? null : _saveOffline,
-                icon: const Icon(Icons.save_outlined),
-                label: Text(_saving ? 'Menyimpan...' : 'Simpan di Perangkat'),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed:
+                          _saving ? null : () => Navigator.of(context).pop(false),
+                      child: const Text('Batal'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    flex: 2,
+                    child: FilledButton.icon(
+                      onPressed: _saving ? null : _saveOffline,
+                      icon: const Icon(Icons.save_outlined),
+                      label: Text(_saving ? 'Menyimpan...' : 'Simpan di HP'),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

@@ -9,10 +9,12 @@ class QrScannerScreen extends StatefulWidget {
     super.key,
     required this.syncRepository,
     required this.onActivityRecorded,
+    this.embedded = false,
   });
 
   final OfflineSyncRepository syncRepository;
   final VoidCallback onActivityRecorded;
+  final bool embedded;
 
   @override
   State<QrScannerScreen> createState() => _QrScannerScreenState();
@@ -89,18 +91,18 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
     final theme = Theme.of(context);
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Scan QR Pohon')),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(16, 16, 16, 20 + bottomInset),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Card(
-                clipBehavior: Clip.antiAlias,
-                child: _cameraActive
-                    ? SizedBox(
+    final content = SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(16, 16, 16, 20 + bottomInset),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: _cameraActive
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SizedBox(
                         height: 260,
                         child: MobileScanner(
                           onDetect: (capture) {
@@ -109,7 +111,7 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
                               _lookupAndOpen(raw);
                             }
                           },
-                          errorBuilder: (context, error) {
+                          errorBuilder: (context, error, _) {
                             return Padding(
                               padding: const EdgeInsets.all(20),
                               child: Column(
@@ -141,101 +143,132 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
                                       setState(() => _cameraActive = false);
                                       _manualFocusNode.requestFocus();
                                     },
-                                    child: const Text('Tutup Kamera & Ketik Manual'),
+                                    child: const Text(
+                                      'Tutup Kamera & Ketik Manual',
+                                    ),
                                   ),
                                 ],
                               ),
                             );
                           },
                         ),
-                      )
-                    : Padding(
-                        padding: const EdgeInsets.all(20),
-                        child: Column(
-                          children: [
-                            Icon(
-                              Icons.qr_code_scanner,
-                              size: 48,
-                              color: theme.colorScheme.primary,
-                            ),
-                            const SizedBox(height: 12),
-                            Text(
-                              'Pindai QR Code Pohon',
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.bold,
-                              ),
-                              textAlign: TextAlign.center,
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              'Aplikasi membutuhkan izin kamera hanya saat memindai label QR pohon. Bekerja offline dengan data pohon tersinkron.',
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                            const SizedBox(height: 14),
-                            FilledButton.icon(
-                              onPressed: () =>
-                                  setState(() => _cameraActive = true),
-                              icon: const Icon(Icons.camera_alt_outlined),
-                              label: const Text('Aktifkan Kamera'),
-                            ),
-                          ],
-                        ),
                       ),
-              ),
-              const SizedBox(height: 16),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        'Pencarian Manual',
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.bold,
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                        child: OutlinedButton.icon(
+                          onPressed: () =>
+                              setState(() => _cameraActive = false),
+                          icon: const Icon(Icons.videocam_off_outlined),
+                          label: const Text('Matikan Kamera'),
                         ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Jika QR kotor atau kamera tidak tersedia, masukkan kode pohon atau token QR secara manual.',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: _manualController,
-                        focusNode: _manualFocusNode,
-                        textInputAction: TextInputAction.search,
-                        decoration: InputDecoration(
-                          labelText: 'Kode Pohon atau Token QR',
-                          hintText: 'Contoh: A001',
-                          suffixIcon: IconButton(
-                            tooltip: 'Cari pohon berdasarkan kode',
-                            onPressed: () =>
-                                _lookupAndOpen(_manualController.text),
-                            icon: const Icon(Icons.search),
-                          ),
-                        ),
-                        onSubmitted: _lookupAndOpen,
-                      ),
-                      const SizedBox(height: 12),
-                      OutlinedButton.icon(
-                        onPressed: () => _lookupAndOpen(_manualController.text),
-                        icon: const Icon(Icons.search),
-                        label: const Text('Buka Detail Pohon'),
                       ),
                     ],
+                  )
+                : Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      children: [
+                        Container(
+                          width: 64,
+                          height: 64,
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.primaryContainer,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Icon(
+                            Icons.qr_code_scanner,
+                            size: 36,
+                            color: theme.colorScheme.primary,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        Text(
+                          'Arahkan kamera ke label QR pada batang pohon',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Aplikasi membutuhkan izin kamera hanya saat memindai QR. Bekerja offline dengan data pohon tersinkron.',
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.icon(
+                            onPressed: () =>
+                                setState(() => _cameraActive = true),
+                            icon: const Icon(Icons.camera_alt_outlined),
+                            label: const Text('Aktifkan Kamera'),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ),
-            ],
           ),
-        ),
+          const SizedBox(height: 16),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Atau Ketik Kode Pohon Manual',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Jika QR kotor atau kamera tidak tersedia, masukkan kode pohon atau token QR secara manual.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _manualController,
+                    focusNode: _manualFocusNode,
+                    textInputAction: TextInputAction.search,
+                    decoration: InputDecoration(
+                      labelText: 'Kode Pohon atau Token QR',
+                      hintText: 'Contoh: MK-B2-014',
+                      suffixIcon: IconButton(
+                        tooltip: 'Cari pohon berdasarkan kode',
+                        onPressed: () =>
+                            _lookupAndOpen(_manualController.text),
+                        icon: const Icon(Icons.search),
+                      ),
+                    ),
+                    onSubmitted: _lookupAndOpen,
+                  ),
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    onPressed: () => _lookupAndOpen(_manualController.text),
+                    icon: const Icon(Icons.search),
+                    label: const Text('Cari Kode Pohon'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
+    );
+
+    if (widget.embedded) {
+      return SafeArea(top: false, child: content);
+    }
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Scan QR & Cari Kode')),
+      body: SafeArea(top: false, child: content),
     );
   }
 }

@@ -1,7 +1,10 @@
 import 'dart:convert';
 import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../models/models.dart';
 
 /// Exception thrown when platform secure storage (Keystore/Keychain) is unavailable
@@ -27,12 +30,13 @@ abstract class SecureVaultBackend {
 /// via `flutter_secure_storage`.
 class PlatformSecureVault implements SecureVaultBackend {
   PlatformSecureVault({FlutterSecureStorage? storage})
-      : _storage = storage ??
-            const FlutterSecureStorage(
-              iOptions: IOSOptions(
-                accessibility: KeychainAccessibility.first_unlock_this_device,
-              ),
-            );
+    : _storage =
+          storage ??
+          const FlutterSecureStorage(
+            iOptions: IOSOptions(
+              accessibility: KeychainAccessibility.first_unlock_this_device,
+            ),
+          );
 
   final FlutterSecureStorage _storage;
 
@@ -69,7 +73,7 @@ class InMemorySecureVault implements SecureVaultBackend {
 /// in SharedPreferences before migration to Android Keystore / iOS Keychain (VULN-07).
 class LegacyObfuscatedVaultReader {
   LegacyObfuscatedVaultReader({String? salt})
-      : _salt = salt ?? 'durian_secure_vault_salt_v1';
+    : _salt = salt ?? 'durian_secure_vault_salt_v1';
 
   final String _salt;
   static const vaultPrefix = 'enc:v1:';
@@ -128,8 +132,8 @@ class SessionStorage {
     SecureVaultBackend? vault,
     LegacyObfuscatedVaultReader? legacyReader,
     this.allowEphemeralMemoryFallback = false,
-  })  : _vault = vault ?? PlatformSecureVault(),
-        _legacyReader = legacyReader ?? LegacyObfuscatedVaultReader();
+  }) : _vault = vault ?? PlatformSecureVault(),
+       _legacyReader = legacyReader ?? LegacyObfuscatedVaultReader();
 
   final SecureVaultBackend _vault;
   final LegacyObfuscatedVaultReader _legacyReader;
@@ -147,10 +151,15 @@ class SessionStorage {
   static const _keyLastSync = 'durian_last_sync_at';
   static const _keyCacheOwnerUserId = 'durian_cache_owner_user_id';
 
-  /// Default Android emulator loopback to local Laravel server.
-  static const defaultBaseUrl = 'http://10.0.2.2:8000';
+  /// Set the production API address when building the release APK.
+  static const productionBaseUrl = String.fromEnvironment('API_BASE_URL');
+  static const defaultBaseUrl = kReleaseMode
+      ? productionBaseUrl
+      : 'http://10.0.2.2:8000';
 
   Future<String> getBaseUrl() async {
+    if (kReleaseMode)
+      return productionBaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
     final prefs = await SharedPreferences.getInstance();
     return prefs.getString(_keyBaseUrl) ?? defaultBaseUrl;
   }
@@ -184,8 +193,9 @@ class SessionStorage {
     }
 
     // 2. Safe migration from legacy `enc:v1:` obfuscated SharedPreferences vault
-    final legacyObfuscatedRaw =
-        await _legacyReader.readLegacyObfuscated(_keySecureSession);
+    final legacyObfuscatedRaw = await _legacyReader.readLegacyObfuscated(
+      _keySecureSession,
+    );
     if (legacyObfuscatedRaw != null && legacyObfuscatedRaw.isNotEmpty) {
       try {
         final session = AuthSession.fromJson(
