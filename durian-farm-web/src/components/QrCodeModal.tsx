@@ -5,11 +5,15 @@ import type { QrPublicFieldsMeta, TreeItem, TreeQrCodeItem } from '../types/api'
 import { formatDateId } from '../utils/format';
 import {
   computeCodePreviewFontCqw,
+  DEFAULT_EDGE_MARGIN_MM,
+  DEFAULT_PAPER_SIZE,
   ID1_LABEL_SPEC,
   openQrLabelPrintWindow,
+  type PaperSizeKey,
 } from '../utils/qrPrintSheet';
 import { CheckCircleIcon, DotCircleIcon } from './Icons';
 import { ModalDialog } from './ModalDialog';
+import { QrPaperSettings } from './QrPaperSettings';
 
 interface QrCodeModalProps {
   open: boolean;
@@ -69,6 +73,8 @@ export function QrCodeModal({
   const [feedback, setFeedback] = useState<string | null>(null);
   const [confirmRegen, setConfirmRegen] = useState(false);
   const [enlargedPreview, setEnlargedPreview] = useState(false);
+  const [paperSize, setPaperSize] = useState<PaperSizeKey>(DEFAULT_PAPER_SIZE);
+  const [edgeMarginMm, setEdgeMarginMm] = useState<number>(DEFAULT_EDGE_MARGIN_MM);
 
   // Progressive disclosure for whitelist configuration
   const [showFieldConfig, setShowFieldConfig] = useState(false);
@@ -243,6 +249,7 @@ export function QrCodeModal({
           svg: svgMarkup,
         },
       ],
+      { paperSize, edgeMarginMm },
     );
     if (outcome.error) {
       setError(outcome.error);
@@ -448,6 +455,18 @@ export function QrCodeModal({
               : 'Kode label singkat belum tersedia untuk pohon ini, sehingga cetak label fisik dinonaktifkan.'}
         </p>
       </div>
+
+      {isQrActive && printLabelCode ? (
+        <QrPaperSettings
+          paperSize={paperSize}
+          onPaperSizeChange={setPaperSize}
+          edgeMarginMm={edgeMarginMm}
+          onEdgeMarginChange={setEdgeMarginMm}
+          totalLabels={1}
+          idPrefix={`single-qr-${tree.id}`}
+          compact
+        />
+      ) : null}
 
       <div className="qr-action-grid">
         <button

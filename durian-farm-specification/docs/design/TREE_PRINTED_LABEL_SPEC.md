@@ -1,7 +1,7 @@
 # Spesifikasi Label Fisik Pohon
 
-- **Status**: `DRAFT` — keputusan rancangan label; belum diterapkan pada template cetak runtime
-- **Tanggal**: 2026-12-18
+- **Status**: `DRAFT` — keputusan rancangan label dan lembar cetak; pilihan kertas dan packing tanpa jarak belum diterapkan pada template runtime
+- **Tanggal**: 2026-12-30
 - **Cakupan**: Label/stiker fisik yang ditempelkan pada pohon dan dicetak melalui fitur QR pohon
 - **Terkait**: [`ID_AND_TERRITORY_CODE_SPEC.md`](./ID_AND_TERRITORY_CODE_SPEC.md), [`PRODUCT_DESIGN_SPEC.md`](./PRODUCT_DESIGN_SPEC.md)
 
@@ -87,6 +87,28 @@ Format label adalah `[AWALAN_KEBUN][NOMOR_URUT_POHON]`.
 - CSS/komponen layar tidak boleh menjadi satu-satunya acuan dimensi. Mode cetak harus menetapkan ukuran halaman/slot fisik dan mencegah pemisahan satu label ke dua halaman.
 - Preview layar mempertahankan komposisi tengah, namun skala visual preview boleh berbeda dari ukuran fisik.
 
+### Ukuran kertas, orientasi, dan packing
+
+- Sebelum membuka dialog cetak, sediakan pilihan ukuran kertas **A3**, **A3+**, **A4**, dan **A5**. Pilihan ini berlaku konsisten untuk cetak satu pohon, cetak massal Admin, dan cetak per kebun Petani.
+- Dimensi kertas standar untuk perhitungan tata letak:
+
+  | Pilihan | Dimensi nominal (mm) | Orientasi awal yang memuat label terbanyak* | Kapasitas teoretis tanpa margin* |
+  | --- | ---: | --- | ---: |
+  | A3 | 297 × 420 | Potret | 21 (3 × 7) |
+  | A3+ / Super A3 | 329 × 483 | Lanskap | 30 (5 × 6) |
+  | A4 | 210 × 297 | Potret | 10 (2 × 5) |
+  | A5 | 148 × 210 | Lanskap | 4 (2 × 2) |
+
+  `*` Kapasitas adalah hitungan geometris kartu **85,60 × 53,98 mm**, sebelum margin aman/area non-cetak printer. A3+ tidak seragam pada semua produsen; gunakan **329 × 483 mm** sebagai ukuran pilihan A3+ bawaan aplikasi dan sediakan catatan agar pengguna mencocokkan ukuran A3+ yang didukung driver printer. Jika ukuran printer berbeda, pengguna harus memilih ukuran kertas khusus yang cocok pada driver sebelum mencetak.
+- Label tetap berorientasi landscape pada semua ukuran lembar. Sistem memilih orientasi halaman yang memuat label terbanyak, menghitung jumlah kolom/baris dari ukuran kertas dan area cetak, lalu menampilkan orientasi serta kapasitas aktual di preview. Jika dua orientasi memberi kapasitas sama, pilih orientasi potret sebagai tie-breaker.
+- **Jarak antarlabel adalah 0 mm**: kartu disusun rapat, tepi kartu berbagi batas potong, dan tidak ada gutter, padding antar-slot, atau celah putih tambahan. Jangan mengecilkan kartu untuk menambah jarak atau memasukkan label melebihi area cetak.
+- Batas potong menggunakan **satu garis bantu tipis bersama** pada pertemuan dua kartu (sasaran `0,2 mm`, abu-abu netral, boleh putus-putus). Jangan menggambar dua border tebal yang bertumpuk pada batas yang sama. Garis bantu tidak boleh mengubah ukuran kartu, menutup QR, atau mengurangi quiet zone.
+- Margin tepi lembar dibedakan dari jarak antarlabel. Minta margin cetak nol bila printer mendukung *borderless*; jika tidak, gunakan area cetak aman printer, pertahankan skala label 100%, dan hitung ulang kapasitas tanpa membuat celah di antara label. Jangan mengklaim cetak sampai tepi jika printer memiliki area non-cetak.
+- Isi halaman dari kiri ke kanan lalu atas ke bawah. Sisa halaman terakhir boleh berisi slot label yang belum terisi; jangan membuat kartu kosong, menggandakan label, atau menggeser kartu agar terbagi rata. Halaman berikutnya dimulai pada awal area cetak.
+- Preview harus menyebutkan pilihan kertas, orientasi halaman, ukuran label, jumlah label per halaman, total label, dan jumlah halaman. Perubahan pilihan kertas harus memperbarui preview sebelum dialog cetak dibuka.
+- Instruksi pada dialog cetak: pilih ukuran kertas dan orientasi yang sama dengan preview, skala **100% / ukuran sebenarnya**, matikan header/footer browser, dan hindari opsi **Fit to page / Sesuaikan ke halaman**. Bila driver tidak mendukung ukuran terpilih atau *borderless*, tampilkan pengingat untuk memeriksa ukuran hasil cetak sebelum mencetak banyak lembar.
+- Kertas dan packing tidak mengubah isi kartu, kode label, token QR, scope akses, maupun urutan sumber data. Pohon yang boleh dicetak tetap mengikuti konteks dan izin fitur asal.
+
 ## Batas identitas dan keunikan
 
 - Token QR mengidentifikasi pohon secara unik saat dipindai.
@@ -120,10 +142,18 @@ Template cetak web saat ini mencetak nama kebun, nama pohon, varietas bila ada, 
 - [ ] QR pada label dapat dipindai dan mengarah ke record pohon yang benar.
 - [ ] Cetak massal dan cetak satu pohon memakai format label yang sama.
 - [ ] Preview desktop, preview mobile, lembar cetak, cetak satu pohon, dan cetak massal memakai komposisi landscape horizontal yang sama; pada mobile label tidak ditumpuk atau terpotong.
+- [ ] Pengguna dapat memilih kertas A3, A3+, A4, atau A5 pada semua jalur cetak label fisik.
+- [ ] Preview memperlihatkan orientasi halaman, jumlah label per halaman, jumlah total halaman, dan ukuran kartu fisik sebelum dialog cetak.
+- [ ] Orientasi halaman awal otomatis memaksimalkan jumlah kartu landscape tanpa mengubah skala kartu.
+- [ ] Jarak antarlabel adalah 0 mm; tidak ada gutter atau padding yang menambahkan celah di antara kartu.
+- [ ] Garis potong adalah satu garis bantu tipis bersama dan tidak membentuk border ganda tebal di antara label.
+- [ ] Layout menggunakan area cetak aman printer jika tidak mendukung borderless; label tetap berukuran 85,60 × 53,98 mm dan kapasitas dihitung ulang tanpa mengecilkan kartu.
+- [ ] Ukuran A3+ bawaan adalah 329 × 483 mm; variasi ukuran driver printer dijelaskan agar pengguna dapat memilih ukuran khusus yang cocok.
+- [ ] Preview dan instruksi cetak menjaga skala 100%, ukuran kertas yang sama dengan preview, serta menonaktifkan header/footer browser.
 - [ ] UI preview/admin tetap dapat menampilkan metadata di layar tanpa memasukkannya ke hasil label fisik.
 
 ## Catatan implementasi sementara
 
 - **Awalan personal per kebun**: `gardens.label_code` (1–8 huruf, dinormalisasi huruf besar) dapat diisi/diubah oleh Petani dan Admin tanpa batasan unik global (indeks unik `uq_gardens_label_code` dicabut melalui migrasi `2026_12_30_000001_allow_duplicate_garden_label_codes`). UI edit kebun menampilkan konfirmasi cetak ulang bila awalan diubah pada kebun yang sudah memiliki pohon.
-- **Tata letak kartu & QR**: Template cetak tunggal & massal (`durian-farm-web/src/utils/qrPrintSheet.ts`), preview modal (`QrCodeModal.tsx`), preview cetak kebun Petani (`PetaniGardenDashboard.tsx`), serta modal Admin Filament (`qr-modal.blade.php`) memakai kartu ID-1 landscape **85,60 × 53,98 mm** dengan satu kelompok horizontal terpusat: **QR `42 × 42 mm` di kiri**, jarak **4 mm**, dan **kode singkat di kanan** rata tengah vertikal (`10,5 mm` / tinggi visual ~`7,6 mm`, diperkecil proporsional hanya untuk awalan panjang agar tetap satu baris). Preview mobile menjaga orientasi landscape yang sama melalui container scroll horizontal (`qr-physical-label-scroll`) dan tombol `Perbesar pratinjau`, dengan `ErrorCorrectionLevel::High` dan quiet zone **4 modul** di semua sisi (`TreeQrCodeService.php`). Uji pindai cetakan fisik berskala 100% dari printer dengan kamera ponsel tetap perlu dilakukan sebelum produksi label massal.
+- **Tata letak kartu & QR**: Template cetak tunggal & massal (`durian-farm-web/src/utils/qrPrintSheet.ts`), pengaturan kertas (`QrPaperSettings.tsx`), preview modal (`QrCodeModal.tsx`), preview cetak kebun Petani (`PetaniGardenDashboard.tsx`), pusat QR Admin (`QrCodesPage.tsx`), serta modal Admin Filament (`qr-modal.blade.php`) memakai kartu ID-1 landscape **85,60 × 53,98 mm** dengan satu kelompok horizontal terpusat: **QR `42 × 42 mm` di kiri**, jarak **4 mm**, dan **kode singkat di kanan** rata tengah vertikal (`10,5 mm` / tinggi visual ~`7,6 mm`, diperkecil proporsional hanya untuk awalan panjang agar tetap satu baris). Lembar cetak web mendukung pilihan kertas **A3**, **A3+ (329 × 483 mm)**, **A4**, dan **A5**, pemilihan orientasi otomatis (Potret sebagai tie-breaker), jarak antarlabel **0 mm** dengan garis potong tipis bersama (`0,2 mm` putus-putus), serta pilihan mode tepi (`Margin aman printer 5 mm` bawaan atau `Tanpa tepi / Borderless 0 mm`). Preview mobile menjaga orientasi landscape melalui container scroll horizontal (`qr-physical-label-scroll` / `sheet-scroll`), dengan `ErrorCorrectionLevel::High` dan quiet zone **4 modul** di semua sisi (`TreeQrCodeService.php`). Uji pindai cetakan fisik berskala 100% dari printer dengan kamera ponsel tetap perlu dilakukan sebelum produksi label massal.
 - **Aset logo Telkom University**: Logo resmi tersedia di `durian-farm-api/resources/assets/telkom-university-logo.png` (dikonfigurasi lewat `config('durian.qr_label.logo_path')`). `TreeQrCodeService` memotong ruang kosong transparan di tepi tanpa mengubah proporsi maupun warna merek, menanamkannya tepat di pusat QR pada keluaran SVG dan PNG (`<= 15%` lebar dan `<= 22%` tinggi area QR di dalam kotak latar putih solid persegi), serta hasil QR terverifikasi dapat didekode oleh `CoreImage CIDetector`. Uji pindai kamera ponsel terhadap cetakan fisik printer berskala 100% masih perlu dilakukan saat mencetak kartu produksi.

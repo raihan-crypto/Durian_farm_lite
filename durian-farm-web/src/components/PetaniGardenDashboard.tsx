@@ -25,9 +25,13 @@ import {
 } from '../utils/format';
 import {
   computeCodePreviewFontCqw,
+  DEFAULT_EDGE_MARGIN_MM,
+  DEFAULT_PAPER_SIZE,
   ID1_LABEL_SPEC,
   openQrLabelPrintWindow,
+  type PaperSizeKey,
 } from '../utils/qrPrintSheet';
+import { QrPaperSettings } from './QrPaperSettings';
 import { AdminLayout, type AdminNavKey } from './AdminLayout';
 import { CompleteGardenModal } from './CompleteGardenModal';
 import { AlertTriangleIcon, CloudSunIcon, RefreshIcon } from './Icons';
@@ -350,6 +354,8 @@ export function PetaniGardenDashboard({
   const [qrSampleSvg, setQrSampleSvg] = useState('');
   const [loadingQrSample, setLoadingQrSample] = useState(false);
   const [qrEnlargedPreview, setQrEnlargedPreview] = useState(false);
+  const [qrPaperSize, setQrPaperSize] = useState<PaperSizeKey>(DEFAULT_PAPER_SIZE);
+  const [qrEdgeMarginMm, setQrEdgeMarginMm] = useState<number>(DEFAULT_EDGE_MARGIN_MM);
   const [recSessionId, setRecSessionId] = useState('');
   const [recTreeId, setRecTreeId] = useState('');
   const [recFruitCount, setRecFruitCount] = useState('');
@@ -852,7 +858,10 @@ export function PetaniGardenDashboard({
         include_svg: true,
         size: ID1_LABEL_SPEC.qrRenderSizePx,
       });
-      const outcome = openQrLabelPrintWindow(res.items);
+      const outcome = openQrLabelPrintWindow(res.items, {
+        paperSize: qrPaperSize,
+        edgeMarginMm: qrEdgeMarginMm,
+      });
       if (outcome.error) {
         setQrPrintError(outcome.error);
         return;
@@ -4190,15 +4199,21 @@ export function PetaniGardenDashboard({
                     Maksimal 200 label per lembar cetak.
                   </p>
                 )}
-                <p className="text-sm text-secondary" style={{ marginTop: 10 }}>
-                  Format kartu: <strong>{ID1_LABEL_SPEC.label}</strong>
-                  {garden?.label_code ? (
-                    <>
-                      {' '}
-                      • Awalan kebun: <span className="inline-code">{garden.label_code}</span>
-                    </>
-                  ) : null}
-                </p>
+                <div style={{ marginTop: 12 }}>
+                  <QrPaperSettings
+                    paperSize={qrPaperSize}
+                    onPaperSizeChange={setQrPaperSize}
+                    edgeMarginMm={qrEdgeMarginMm}
+                    onEdgeMarginChange={setQrEdgeMarginMm}
+                    totalLabels={printableCount}
+                    idPrefix="pgd-qr"
+                  />
+                </div>
+                {garden?.label_code ? (
+                  <p className="text-sm text-secondary" style={{ marginTop: 8, marginBottom: 0 }}>
+                    Awalan kebun: <span className="inline-code">{garden.label_code}</span>
+                  </p>
+                ) : null}
                 {qrPrintError && (
                   <div className="alert-box alert-box--error" role="alert" style={{ marginTop: 12 }}>
                     <span>{qrPrintError}</span>

@@ -149,7 +149,7 @@ Dashboard Kebun menjadi titik mulai pekerjaan untuk satu kebun. Tampilkan shortc
 - Jika tanggal tanam dan umur tanam sama-sama tidak tersedia, kartu menampilkan badge **Data tanam belum lengkap** dengan tautan langsung ke detail pohon.
 - Gunakan penanda **Data tanam belum lengkap** yang sama pada daftar pohon di Dashboard Kebun dan Dashboard Pohon, dengan ikon plus teks; jangan memakai warna saja sebagai penanda.
 - Detail pohon memuat identitas melalui kode tampilan ringkas/nama/konteks, pengukuran & riwayat, QR sesuai izin, serta riwayat pemupukan/perawatan dan panen untuk pohon itu. Jangan menampilkan ID hash.
-- Dashboard Kebun Petani menyediakan **Cetak label QR** untuk mencetak pohon di kebun terpilih saja. Ikuti template lembar QR panel admin, dengan pratinjau jumlah label dan state kebun kosong/error. Semua data harus dibatasi oleh akses Petani ke kebun itu.
+- Dashboard Kebun Petani menyediakan **Cetak label QR** untuk mencetak pohon di kebun terpilih saja. Ikuti template lembar QR panel Admin dan `TREE_PRINTED_LABEL_SPEC.md`: sediakan pilihan kertas A3/A3+/A4/A5, orientasi halaman otomatis berdasarkan kapasitas terbanyak, jarak antarlabel 0 mm, dan garis potong tipis bersama. Preview menunjukkan jumlah label per halaman dan total halaman. Semua data harus dibatasi oleh akses Petani ke kebun itu; cetak satu pohon dan cetak massal Admin memakai aturan lembar yang sama.
 - Dari Dashboard Kebun, shortcut Pohon tetap membatasi daftar pada kebun aktif; dashboard lintas kebun tidak boleh menghilangkan label kebun asal.
 
 ### 3.6 Form tambah pohon

@@ -2,12 +2,24 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   buildQrLabelSheetHtml,
+  computePaperLayout,
   ID1_LABEL_SPEC,
+  PAPER_SIZE_SPECS,
   preparePrintableQrLabels,
   type PrintableQrLabelInput,
 } from '../src/utils/qrPrintSheet';
 
-const SAMPLE_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>';
+const SAMPLE_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>';
+
+function makeSampleItems(count: number): PrintableQrLabelInput[] {
+  return Array.from({ length: count }, (_, idx) => ({
+    tree_id: `t-${idx + 1}`,
+    print_label_code: `A${String(idx + 1).padStart(3, '0')}`,
+    is_active: true,
+    svg: SAMPLE_SVG,
+  }));
+}
 
 test('preparePrintableQrLabels excludes inactive QR and missing print_label_code without fabricating codes', () => {
   const inputs: PrintableQrLabelInput[] = [
@@ -25,14 +37,59 @@ test('preparePrintableQrLabels excludes inactive QR and missing print_label_code
   assert.equal(prepared.skippedInactiveOrMissingQr, 2);
 });
 
-test('buildQrLabelSheetHtml renders ID-1 landscape 85.60 x 53.98 mm cards with QR on left, code centered on right, and no metadata', () => {
+test('computePaperLayout selects optimal orientation and exact capacities for A3, A3+, A4, and A5', () => {
+  // Borderless (0 mm margin): matches theoretical geometric maximums in TREE_PRINTED_LABEL_SPEC
+  const a3Zero = computePaperLayout('A3', 25, 0);
+  assert.equal(a3Zero.orientation, 'portrait');
+  assert.equal(a3Zero.columns, 3);
+  assert.equal(a3Zero.rows, 7);
+  assert.equal(a3Zero.perPage, 21);
+  assert.equal(a3Zero.totalPages, 2);
+  assert.equal(a3Zero.lastPageCount, 4);
+
+  const a3PlusZero = computePaperLayout('A3_PLUS', 31, 0);
+  assert.equal(PAPER_SIZE_SPECS.A3_PLUS.widthMm, 329);
+  assert.equal(PAPER_SIZE_SPECS.A3_PLUS.heightMm, 483);
+  assert.equal(a3PlusZero.orientation, 'landscape');
+  assert.equal(a3PlusZero.pageWidthMm, 483);
+  assert.equal(a3PlusZero.pageHeightMm, 329);
+  assert.equal(a3PlusZero.columns, 5);
+  assert.equal(a3PlusZero.rows, 6);
+  assert.equal(a3PlusZero.perPage, 30);
+  assert.equal(a3PlusZero.totalPages, 2);
+  assert.equal(a3PlusZero.lastPageCount, 1);
+
+  const a4Zero = computePaperLayout('A4', 10, 0);
+  assert.equal(a4Zero.orientation, 'portrait');
+  assert.equal(a4Zero.columns, 2);
+  assert.equal(a4Zero.rows, 5);
+  assert.equal(a4Zero.perPage, 10);
+
+  const a5Zero = computePaperLayout('A5', 5, 0);
+  assert.equal(a5Zero.orientation, 'landscape');
+  assert.equal(a5Zero.columns, 2);
+  assert.equal(a5Zero.rows, 2);
+  assert.equal(a5Zero.perPage, 4);
+  assert.equal(a5Zero.totalPages, 2);
+  assert.equal(a5Zero.lastPageCount, 1);
+
+  // Default 5 mm printer safe edge margin shrinks usable sheet area without shrinking cards
+  const a3PlusSafe = computePaperLayout('A3_PLUS', 26, 5);
+  assert.equal(a3PlusSafe.orientation, 'landscape');
+  assert.equal(a3PlusSafe.columns, 5);
+  assert.equal(a3PlusSafe.rows, 5);
+  assert.equal(a3PlusSafe.perPage, 25);
+  assert.equal(a3PlusSafe.totalPages, 2);
+  assert.equal(a3PlusSafe.lastPageCount, 1);
+});
+
+test('buildQrLabelSheetHtml packs 0 mm gap with single shared cut lines, multi-page breaks, and zero metadata', () => {
   const inputs = [
     {
       tree_id: 't-1',
       print_label_code: 'A001',
       is_active: true,
       svg: SAMPLE_SVG,
-      // Extra metadata fields that MUST NEVER leak into printed label cards
       garden_name: 'Kebun Rahasia Utara',
       tree_name: 'Pohon Musang King Inti 1',
       variety_name: 'Musang King',
@@ -45,24 +102,32 @@ test('buildQrLabelSheetHtml renders ID-1 landscape 85.60 x 53.98 mm cards with Q
       is_active: true,
       svg: SAMPLE_SVG,
     },
+    ...makeSampleItems(11).slice(2),
   ];
 
-  const { html, prepared } = buildQrLabelSheetHtml(inputs);
-  assert.equal(prepared.printable.length, 2);
+  // 11 items on A4 portrait (2 x 5 = 10/page) -> 2 pages (10 + 1)
+  const { html, prepared, layout } = buildQrLabelSheetHtml(inputs, { paperSize: 'A4', edgeMarginMm: 5 });
+  assert.equal(prepared.printable.length, 11);
+  assert.equal(layout.totalPages, 2);
+  assert.equal(layout.lastPageCount, 1);
+
   assert.equal(ID1_LABEL_SPEC.widthMm, 85.6);
   assert.equal(ID1_LABEL_SPEC.heightMm, 53.98);
-  assert.equal(ID1_LABEL_SPEC.qrSizeMm, 42);
-  assert.equal(ID1_LABEL_SPEC.gapMm, 4);
+  assert.match(html, /@page\s*\{\s*size:\s*210mm 297mm;\s*margin:\s*5mm;\s*\}/);
   assert.match(html, /data-format="id1-landscape"/);
+  assert.match(html, /data-paper="A4"/);
   assert.match(html, /--card-w:\s*85\.6mm/);
   assert.match(html, /--card-h:\s*53\.98mm/);
-  assert.match(html, /--qr-size:\s*42mm/);
-  assert.match(html, /--group-gap:\s*4mm/);
-  assert.match(html, /flex-direction:\s*row/);
-  assert.match(html, /align-items:\s*center/);
-  assert.match(html, /break-inside:\s*avoid/);
-  assert.match(html, /@media screen and \(max-width:\s*760px\)/);
-  assert.match(html, /\.sheet-scroll/);
+  assert.match(html, /\.paper-grid\s*\{[^}]*gap:\s*0;/s);
+  assert.match(html, /border-right:\s*0\.2mm dashed #7c857e/);
+  assert.match(html, /border-bottom:\s*0\.2mm dashed #7c857e/);
+  assert.match(html, /class="label-card has-left-cut has-top-cut"/);
+  assert.match(html, /data-page="1" data-page-count="10"/);
+  assert.match(html, /data-page="2" data-page-count="1"/);
+  assert.match(html, /<option value="A3">/);
+  assert.match(html, /<option value="A3_PLUS">/);
+  assert.match(html, /<option value="A4" selected>/);
+  assert.match(html, /<option value="A5">/);
   assert.match(
     html,
     /<div class="label-qr"[^>]*>.*?<\/div>\s*<p class="label-code" style="font-size: 10\.5mm">A001<\/p>/s,
@@ -79,8 +144,10 @@ test('buildQrLabelSheetHtml renders ID-1 landscape 85.60 x 53.98 mm cards with Q
   assert.equal(html.includes('06.05-01-001-MK'), false);
   assert.equal(html.includes('SECRETTOKEN1234567890'), false);
 
-  // Single-label sheet enforces ID-1 page dimensions and single-label grid class
-  const single = buildQrLabelSheetHtml([inputs[0]!]);
-  assert.match(single.html, /sheet-grid--single/);
-  assert.match(single.html, /@page\s*\{\s*size:\s*85\.6mm 53\.98mm;\s*margin:\s*0;\s*\}/);
+  // Changing paperSize to A3+ borderless keeps card dimensions 85.60 x 53.98 mm while fitting 30/page (1 page for 11 items)
+  const a3Plus = buildQrLabelSheetHtml(inputs, { paperSize: 'A3_PLUS', edgeMarginMm: 0 });
+  assert.equal(a3Plus.layout.totalPages, 1);
+  assert.match(a3Plus.html, /@page\s*\{\s*size:\s*483mm 329mm;\s*margin:\s*0mm;\s*\}/);
+  assert.match(a3Plus.html, /--card-w:\s*85\.6mm/);
+  assert.match(a3Plus.html, /--card-h:\s*53\.98mm/);
 });

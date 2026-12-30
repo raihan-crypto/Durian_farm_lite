@@ -4,6 +4,7 @@ import { useAuth } from '../auth/AuthContext';
 import { AdminLayout } from '../components/AdminLayout';
 import { ModalDialog } from '../components/ModalDialog';
 import { QrCodeModal } from '../components/QrCodeModal';
+import { QrPaperSettings } from '../components/QrPaperSettings';
 import { ROUTES } from '../router';
 import type {
   BatchQrMode,
@@ -16,7 +17,13 @@ import type {
   VillageItem,
 } from '../types/api';
 import { formatNumberId } from '../utils/format';
-import { ID1_LABEL_SPEC, openQrLabelPrintWindow } from '../utils/qrPrintSheet';
+import {
+  DEFAULT_EDGE_MARGIN_MM,
+  DEFAULT_PAPER_SIZE,
+  ID1_LABEL_SPEC,
+  openQrLabelPrintWindow,
+  type PaperSizeKey,
+} from '../utils/qrPrintSheet';
 
 interface QrCodesPageProps {
   onNavigate: (path: string) => void;
@@ -78,6 +85,8 @@ export function QrCodesPage({ onNavigate }: QrCodesPageProps) {
   const [batchMode, setBatchMode] = useState<BatchQrMode>('ensure');
   const [runningBatch, setRunningBatch] = useState(false);
   const [printingSheet, setPrintingSheet] = useState(false);
+  const [paperSize, setPaperSize] = useState<PaperSizeKey>(DEFAULT_PAPER_SIZE);
+  const [edgeMarginMm, setEdgeMarginMm] = useState<number>(DEFAULT_EDGE_MARGIN_MM);
   const [batchReport, setBatchReport] = useState<BatchQrResponse | null>(null);
 
   useEffect(() => {
@@ -300,7 +309,10 @@ export function QrCodesPage({ onNavigate }: QrCodesPageProps) {
         size: ID1_LABEL_SPEC.qrRenderSizePx,
       });
 
-      const outcome = openQrLabelPrintWindow(res.items);
+      const outcome = openQrLabelPrintWindow(res.items, {
+        paperSize,
+        edgeMarginMm,
+      });
       if (outcome.error) {
         setError(outcome.error);
         return;
@@ -344,6 +356,12 @@ export function QrCodesPage({ onNavigate }: QrCodesPageProps) {
     (qrStatus ? 1 : 0);
 
   const activeFiltersCount = activePanelFiltersCount + (appliedSearch ? 1 : 0);
+  const estimatedPrintCount =
+    selectedIds.size > 0
+      ? Math.min(selectedIds.size, 200)
+      : !appliedSearch && !qrStatus
+        ? Math.min(pagination.total, 200)
+        : Math.min(trees.length, 200);
 
   return (
     <AdminLayout
@@ -416,6 +434,20 @@ export function QrCodesPage({ onNavigate }: QrCodesPageProps) {
             Filter{activePanelFiltersCount > 0 ? ` (${activePanelFiltersCount})` : ''}
           </button>
         </search>
+
+        {!isForbidden && (
+          <div style={{ marginTop: 14 }}>
+            <QrPaperSettings
+              paperSize={paperSize}
+              onPaperSizeChange={setPaperSize}
+              edgeMarginMm={edgeMarginMm}
+              onEdgeMarginChange={setEdgeMarginMm}
+              totalLabels={estimatedPrintCount}
+              idPrefix="adm-qr-sheet"
+              compact
+            />
+          </div>
+        )}
 
         {/* Ringkasan Cakupan Status QR (klik untuk memfilter cepat) */}
         {qrSummary && !isForbidden && (
