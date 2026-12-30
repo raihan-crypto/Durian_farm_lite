@@ -53,6 +53,8 @@ export function CompleteGardenModal({
   const [resetNotice, setResetNotice] = useState<string | null>(null);
 
   const [name, setName] = useState('');
+  const [labelCode, setLabelCode] = useState('');
+  const [confirmPrefixChange, setConfirmPrefixChange] = useState(false);
   const [villageId, setVillageId] = useState<string | null>(null);
   const [blockId, setBlockId] = useState('');
   const [areaM2, setAreaM2] = useState('');
@@ -63,6 +65,15 @@ export function CompleteGardenModal({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   const isIncompleteLocation = Boolean(garden && !garden.block_id);
+  const originalPrefix = (garden?.label_code ?? '').trim().toUpperCase();
+  const normalizedPrefix = labelCode.trim().toUpperCase();
+  const hasTreesInGarden = (garden?.trees_count ?? garden?.trees?.length ?? 0) > 0;
+  const isPrefixChangedWithTrees = Boolean(
+    originalPrefix &&
+      normalizedPrefix &&
+      normalizedPrefix !== originalPrefix &&
+      hasTreesInGarden,
+  );
 
   const loadBlocksForVillage = useCallback(
     async (params: {
@@ -97,6 +108,8 @@ export function CompleteGardenModal({
     if (!open || !garden) return;
 
     setName(garden.name ?? '');
+    setLabelCode((garden.label_code ?? '').trim().toUpperCase());
+    setConfirmPrefixChange(false);
     const resolvedArea = resolveAreaM2(garden.area_m2, garden.area_hectares);
     setAreaM2(resolvedArea != null ? String(resolvedArea) : '');
     setAddress(garden.address ?? '');
@@ -161,6 +174,15 @@ export function CompleteGardenModal({
     if (parsedArea === null || Number.isNaN(parsedArea) || parsedArea <= 0) {
       nextErrors.area_m2 = 'Luas kebun (m²) wajib diisi dan harus lebih dari 0.';
     }
+    if (normalizedPrefix && !/^[A-Z]{1,8}$/.test(normalizedPrefix)) {
+      nextErrors.label_code = 'Awalan label kebun harus berupa 1 sampai 8 huruf (contoh: A, B, atau KL).';
+    } else if (originalPrefix && !normalizedPrefix) {
+      nextErrors.label_code = 'Awalan label kebun wajib diisi (1 sampai 8 huruf).';
+    }
+    if (isPrefixChangedWithTrees && !confirmPrefixChange) {
+      nextErrors.confirm_prefix =
+        'Konfirmasi terlebih dahulu bahwa label lama tetap menampilkan awalan sebelumnya dan perlu dicetak ulang.';
+    }
 
     if (Object.keys(nextErrors).length > 0) {
       setFieldErrors(nextErrors);
@@ -181,6 +203,7 @@ export function CompleteGardenModal({
     try {
       const updated = await apiClient.updateGarden(garden.id, {
         name: trimmedName,
+        label_code: normalizedPrefix || undefined,
         province: territory.provinceName,
         regency: territory.regencyName,
         district: territory.districtName,
@@ -347,6 +370,64 @@ export function CompleteGardenModal({
             </span>
           )}
         </div>
+
+        <div className="field">
+          <label htmlFor="cgm-label-code" className="field-label">
+            Awalan Label Pohon (opsional)
+          </label>
+          <input
+            id="cgm-label-code"
+            type="text"
+            maxLength={8}
+            className="field-input"
+            value={labelCode}
+            disabled={saving}
+            aria-invalid={Boolean(fieldErrors.label_code) || undefined}
+            aria-describedby={fieldErrors.label_code ? 'cgm-label-code-err' : 'cgm-label-code-help'}
+            placeholder="Contoh: A atau B"
+            onChange={(e) => {
+              const cleaned = e.target.value.replace(/[^A-Za-z]/g, '').toUpperCase().slice(0, 8);
+              setLabelCode(cleaned);
+              setConfirmPrefixChange(false);
+              setFieldErrors((prev) => ({ ...prev, label_code: '', confirm_prefix: '' }));
+            }}
+          />
+          <span id="cgm-label-code-help" className="text-sm text-secondary">
+            Format label fisik:{' '}
+            <span className="inline-code">{(normalizedPrefix || 'A') + '001'}</span>. Boleh sama
+            dengan kebun lain (khusus untuk kebun ini).
+          </span>
+          {fieldErrors.label_code && (
+            <span id="cgm-label-code-err" className="field-error">
+              {fieldErrors.label_code}
+            </span>
+          )}
+        </div>
+
+        {isPrefixChangedWithTrees && (
+          <div className="alert-box alert-box--warning" role="alert" style={{ display: 'grid', gap: 8 }}>
+            <div>
+              <strong>Konfirmasi Perubahan Awalan Label ({originalPrefix} → {normalizedPrefix})</strong>
+              <p className="text-sm" style={{ marginTop: 4 }}>
+                Mengubah awalan hanya memperbarui teks kode label (ID pohon, riwayat, dan QR tetap
+                sama). Label fisik lama yang sudah dicetak akan tetap menampilkan awalan{' '}
+                <strong>{originalPrefix}</strong>; disarankan mencetak ulang label QR kebun ini.
+              </p>
+            </div>
+            <label className="checkbox-item">
+              <input
+                type="checkbox"
+                checked={confirmPrefixChange}
+                disabled={saving}
+                onChange={(e) => {
+                  setConfirmPrefixChange(e.target.checked);
+                  setFieldErrors((prev) => ({ ...prev, confirm_prefix: '' }));
+                }}
+              />
+              <span>Saya mengerti label lama tetap memakai awalan {originalPrefix} dan perlu dicetak ulang</span>
+            </label>
+          </div>
+        )}
 
         <div className="field">
           <label htmlFor="cgm-address" className="field-label">

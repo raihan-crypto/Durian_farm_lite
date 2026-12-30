@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   buildQrLabelSheetHtml,
+  ID1_LABEL_SPEC,
   preparePrintableQrLabels,
   type PrintableQrLabelInput,
 } from '../src/utils/qrPrintSheet';
@@ -24,7 +25,7 @@ test('preparePrintableQrLabels excludes inactive QR and missing print_label_code
   assert.equal(prepared.skippedInactiveOrMissingQr, 2);
 });
 
-test('buildQrLabelSheetHtml prints ONLY QR SVG and short code inside .label-card across sizes', () => {
+test('buildQrLabelSheetHtml renders ID-1 landscape 85.60 x 53.98 mm cards with QR on left, code centered on right, and no metadata', () => {
   const inputs = [
     {
       tree_id: 't-1',
@@ -40,17 +41,36 @@ test('buildQrLabelSheetHtml prints ONLY QR SVG and short code inside .label-card
     } as PrintableQrLabelInput,
     {
       tree_id: 't-2',
-      print_label_code: 'A002',
+      print_label_code: 'KEBUNA002',
       is_active: true,
       svg: SAMPLE_SVG,
     },
   ];
 
-  const { html, prepared } = buildQrLabelSheetHtml(inputs, { size: 'large' });
+  const { html, prepared } = buildQrLabelSheetHtml(inputs);
   assert.equal(prepared.printable.length, 2);
-  assert.match(html, /data-size="large"/);
-  assert.match(html, /<p class="label-code">A001<\/p>/);
-  assert.match(html, /<p class="label-code">A002<\/p>/);
+  assert.equal(ID1_LABEL_SPEC.widthMm, 85.6);
+  assert.equal(ID1_LABEL_SPEC.heightMm, 53.98);
+  assert.equal(ID1_LABEL_SPEC.qrSizeMm, 42);
+  assert.equal(ID1_LABEL_SPEC.gapMm, 4);
+  assert.match(html, /data-format="id1-landscape"/);
+  assert.match(html, /--card-w:\s*85\.6mm/);
+  assert.match(html, /--card-h:\s*53\.98mm/);
+  assert.match(html, /--qr-size:\s*42mm/);
+  assert.match(html, /--group-gap:\s*4mm/);
+  assert.match(html, /flex-direction:\s*row/);
+  assert.match(html, /align-items:\s*center/);
+  assert.match(html, /break-inside:\s*avoid/);
+  assert.match(html, /@media screen and \(max-width:\s*760px\)/);
+  assert.match(html, /\.sheet-scroll/);
+  assert.match(
+    html,
+    /<div class="label-qr"[^>]*>.*?<\/div>\s*<p class="label-code" style="font-size: 10\.5mm">A001<\/p>/s,
+  );
+  assert.match(
+    html,
+    /<div class="label-qr"[^>]*>.*?<\/div>\s*<p class="label-code" style="font-size: 4\.89mm">KEBUNA002<\/p>/s,
+  );
 
   // Forbidden metadata must not appear anywhere in the generated print sheet
   assert.equal(html.includes('Kebun Rahasia Utara'), false);
@@ -59,8 +79,8 @@ test('buildQrLabelSheetHtml prints ONLY QR SVG and short code inside .label-card
   assert.equal(html.includes('06.05-01-001-MK'), false);
   assert.equal(html.includes('SECRETTOKEN1234567890'), false);
 
-  // Single-label sheet adds single-label grid class
-  const single = buildQrLabelSheetHtml([inputs[0]!], { size: 'small' });
+  // Single-label sheet enforces ID-1 page dimensions and single-label grid class
+  const single = buildQrLabelSheetHtml([inputs[0]!]);
   assert.match(single.html, /sheet-grid--single/);
-  assert.match(single.html, /data-size="small"/);
+  assert.match(single.html, /@page\s*\{\s*size:\s*85\.6mm 53\.98mm;\s*margin:\s*0;\s*\}/);
 });

@@ -4,9 +4,9 @@ import { ROUTES } from '../router';
 import type { QrPublicFieldsMeta, TreeItem, TreeQrCodeItem } from '../types/api';
 import { formatDateId } from '../utils/format';
 import {
-  LABEL_SIZE_PRESETS,
+  computeCodePreviewFontCqw,
+  ID1_LABEL_SPEC,
   openQrLabelPrintWindow,
-  type LabelSizePreset,
 } from '../utils/qrPrintSheet';
 import { CheckCircleIcon, DotCircleIcon } from './Icons';
 import { ModalDialog } from './ModalDialog';
@@ -68,7 +68,7 @@ export function QrCodeModal({
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [confirmRegen, setConfirmRegen] = useState(false);
-  const [labelSize, setLabelSize] = useState<LabelSizePreset>('medium');
+  const [enlargedPreview, setEnlargedPreview] = useState(false);
 
   // Progressive disclosure for whitelist configuration
   const [showFieldConfig, setShowFieldConfig] = useState(false);
@@ -243,7 +243,6 @@ export function QrCodeModal({
           svg: svgMarkup,
         },
       ],
-      { size: labelSize },
     );
     if (outcome.error) {
       setError(outcome.error);
@@ -393,29 +392,50 @@ export function QrCodeModal({
       )}
 
       <div className="qr-preview-frame">
-        <span className="text-sm text-secondary" style={{ fontWeight: 600 }}>
-          Pratinjau Label Fisik
-        </span>
+        <div className="qr-preview-head">
+          <span className="text-sm text-secondary" style={{ fontWeight: 600 }}>
+            Pratinjau Label Fisik
+          </span>
+          {svgDataUri ? (
+            <button
+              type="button"
+              className="btn btn-outline btn-compact"
+              onClick={() => setEnlargedPreview((prev) => !prev)}
+            >
+              {enlargedPreview ? 'Ukuran normal' : 'Perbesar pratinjau'}
+            </button>
+          ) : null}
+        </div>
         {loading && !svgDataUri ? (
           <p className="text-body text-secondary" role="status">
             Menyiapkan kode QR resolusi tajam…
           </p>
         ) : svgDataUri ? (
-          <div className="qr-physical-label-preview" aria-label="Pratinjau isi label fisik pohon">
-            <img
-              src={svgDataUri}
-              alt={`Kode QR untuk pohon ${treeDisplayLabel}`}
-              className="qr-preview-img"
-              width={216}
-              height={216}
-            />
-            {printLabelCode ? (
-              <p className="qr-physical-label-code">{printLabelCode}</p>
-            ) : (
-              <p className="text-sm text-secondary" style={{ margin: 0 }}>
-                Kode label singkat belum tersedia
-              </p>
-            )}
+          <div className="qr-physical-label-scroll">
+            <div
+              className={`qr-physical-label-preview${enlargedPreview ? ' is-enlarged' : ''}`}
+              aria-label="Pratinjau isi label fisik pohon"
+            >
+              <img
+                src={svgDataUri}
+                alt={`Kode QR untuk pohon ${treeDisplayLabel}`}
+                className="qr-preview-img"
+                width={168}
+                height={168}
+              />
+              {printLabelCode ? (
+                <p
+                  className="qr-physical-label-code"
+                  style={{ fontSize: `${computeCodePreviewFontCqw(printLabelCode)}cqw` }}
+                >
+                  {printLabelCode}
+                </p>
+              ) : (
+                <p className="text-sm text-secondary" style={{ margin: 0 }}>
+                  Kode belum tersedia
+                </p>
+              )}
+            </div>
           </div>
         ) : (
           <p className="text-body text-secondary">Pratinjau QR belum tersedia.</p>
@@ -424,29 +444,9 @@ export function QrCodeModal({
           {!isQrActive
             ? 'QR sedang dinonaktifkan; pemindaian publik menampilkan status tidak tersedia.'
             : printLabelCode
-              ? 'Label fisik hanya mencetak QR dan kode singkat pohon (tanpa varietas, umur, atau metadata lain).'
+              ? `${ID1_LABEL_SPEC.label} — hanya mencetak QR di kiri dan kode singkat di kanan (tanpa metadata).`
               : 'Kode label singkat belum tersedia untuk pohon ini, sehingga cetak label fisik dinonaktifkan.'}
         </p>
-        <div
-          className="field"
-          style={{ width: '100%', maxWidth: 260, marginTop: 2 }}
-        >
-          <label htmlFor="qr-modal-label-size" className="field-label">
-            Ukuran label cetak
-          </label>
-          <select
-            id="qr-modal-label-size"
-            className="field-input"
-            value={labelSize}
-            onChange={(e) => setLabelSize(e.target.value as LabelSizePreset)}
-          >
-            {Object.values(LABEL_SIZE_PRESETS).map((preset) => (
-              <option key={preset.id} value={preset.id}>
-                {preset.label}
-              </option>
-            ))}
-          </select>
-        </div>
       </div>
 
       <div className="qr-action-grid">

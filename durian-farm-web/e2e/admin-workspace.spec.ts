@@ -195,11 +195,10 @@ test.describe('C. Workspace Super Admin (ADM-01..ADM-15 / WEB-ADM-01..WEB-ADM-12
     expect(singleCardText).not.toContain(fx.gardens.gardenA.name);
     expect(singleCardText).not.toContain(fx.trees.treeA2.name);
     expect(singleCardText).not.toContain(fx.varieties.mk.name);
-    // Switching supported print size preset updates sheet grid cleanly
-    await singlePopup.locator('#label-size-select').selectOption('small');
-    await expect(singlePopup.locator('#label-sheet-grid')).toHaveAttribute('data-size', 'small');
-    await singlePopup.locator('#label-size-select').selectOption('large');
-    await expect(singlePopup.locator('#label-sheet-grid')).toHaveAttribute('data-size', 'large');
+    await expect(singlePopup.locator('#label-sheet-grid')).toHaveAttribute(
+      'data-format',
+      'id1-landscape',
+    );
     await singlePopup.close();
 
     await qrModal.getByRole('button', { name: /Buka halaman QR publik/i }).click();

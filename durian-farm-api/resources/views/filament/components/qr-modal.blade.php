@@ -1,6 +1,45 @@
+@php
+    $printLabelCode = $tree->printLabelCode();
+@endphp
 <div class="flex flex-col items-center justify-center p-4 text-center space-y-4">
-    <div class="p-4 bg-white rounded-xl shadow-sm border border-gray-200 inline-block">
-        {!! $svg !!}
+    <div style="width: 100%; overflow-x: auto; display: flex;">
+        <div
+            style="
+                margin-inline: auto;
+                flex-shrink: 0;
+                width: clamp(276px, 100%, 360px);
+                aspect-ratio: 85.6 / 53.98;
+                padding: 0 21px;
+                background: #ffffff;
+                color: #000000;
+                border: 1.5px solid #18201a;
+                border-radius: 8px;
+                display: flex;
+                flex-direction: row;
+                align-items: center;
+                justify-content: center;
+                gap: 17px;
+            "
+            aria-label="Pratinjau label fisik pohon"
+        >
+            <div style="width: 49%; aspect-ratio: 1 / 1; flex-shrink: 0; background: #ffffff;">
+                {!! $svg !!}
+            </div>
+            <p
+                style="
+                    margin: 0;
+                    color: #000000;
+                    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+                    font-size: 2rem;
+                    font-weight: 700;
+                    line-height: 1;
+                    letter-spacing: 0.04em;
+                    white-space: nowrap;
+                "
+            >
+                {{ $printLabelCode ?: '—' }}
+            </p>
+        </div>
     </div>
 
     <div>
@@ -8,7 +47,7 @@
             {{ $tree->tree_code }} - {{ $tree->tree_name ?? 'Pohon Durian' }}
         </h3>
         <p class="text-xs text-gray-500 mt-1">
-            Kebun: {{ $tree->garden->name ?? '-' }} | Varietas: {{ $tree->variety->name ?? '-' }}
+            Label Fisik: {{ $printLabelCode ?? 'Belum tersedia' }} | Kebun: {{ $tree->garden->name ?? '-' }} | Varietas: {{ $tree->variety->name ?? '-' }}
         </p>
     </div>
 

@@ -16,7 +16,7 @@ import type {
   VillageItem,
 } from '../types/api';
 import { formatNumberId } from '../utils/format';
-import { openQrLabelPrintWindow } from '../utils/qrPrintSheet';
+import { ID1_LABEL_SPEC, openQrLabelPrintWindow } from '../utils/qrPrintSheet';
 
 interface QrCodesPageProps {
   onNavigate: (path: string) => void;
@@ -275,23 +275,29 @@ export function QrCodesPage({ onNavigate }: QrCodesPageProps) {
     setPrintingSheet(true);
     setError(null);
     try {
-      const targetTreeIds =
-        explicitTreeIds && explicitTreeIds.length > 0
-          ? explicitTreeIds
-          : selectedIds.size > 0
-            ? Array.from(selectedIds)
-            : trees.map((t) => t.id);
+      const hasExplicitIds = Boolean(explicitTreeIds && explicitTreeIds.length > 0);
+      const useScopeFilters =
+        !hasExplicitIds && selectedIds.size === 0 && !appliedSearch && !qrStatus;
 
-      if (targetTreeIds.length === 0) {
+      const targetTreeIds = hasExplicitIds
+        ? explicitTreeIds!
+        : selectedIds.size > 0
+          ? Array.from(selectedIds)
+          : trees.map((t) => t.id);
+
+      if (!useScopeFilters && targetTreeIds.length === 0) {
         setError('Pilih minimal satu pohon atau tampilkan daftar pohon terlebih dahulu.');
         return;
       }
 
       const res = await apiClient.batchTreeQrCodes({
         mode: 'ensure',
-        tree_ids: targetTreeIds.slice(0, 60),
+        village_id: useScopeFilters ? villageId || undefined : undefined,
+        block_id: useScopeFilters ? blockId || undefined : undefined,
+        garden_id: useScopeFilters ? gardenId || undefined : undefined,
+        tree_ids: useScopeFilters ? undefined : targetTreeIds.slice(0, 200),
         include_svg: true,
-        size: 240,
+        size: ID1_LABEL_SPEC.qrRenderSizePx,
       });
 
       const outcome = openQrLabelPrintWindow(res.items);

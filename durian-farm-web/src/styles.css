@@ -2654,13 +2654,22 @@ search {
 }
 
 .qr-preview-frame {
-  padding: 20px;
+  padding: 18px;
   border-radius: var(--radius-md);
   background: var(--surface-raised);
   border: 1px solid var(--divider);
   display: grid;
   justify-items: center;
   gap: 12px;
+}
+
+.qr-preview-head {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .qr-preview-img {
@@ -2673,34 +2682,69 @@ search {
   display: block;
 }
 
+.qr-physical-label-scroll {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  padding-bottom: 4px;
+}
+
 .qr-physical-label-preview {
+  margin-inline: auto;
+  flex-shrink: 0;
   background: #ffffff;
   color: #000000;
   border: 1.5px solid #18201a;
   border-radius: var(--radius-sm);
-  padding: 14px 16px 12px;
-  display: grid;
-  justify-items: center;
-  gap: 8px;
+  width: clamp(276px, 100%, 360px);
+  aspect-ratio: 85.6 / 53.98;
+  container-type: inline-size;
+  padding: 0 5.8cqw;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 4.67cqw;
+  overflow: hidden;
 }
 
-.qr-physical-label-preview .qr-preview-img {
-  width: 196px;
-  height: 196px;
-  padding: 6px;
+.qr-physical-label-preview.is-enlarged {
+  width: 440px;
+}
+
+.qr-physical-label-preview .qr-preview-img,
+.qr-physical-label-preview .qr-preview-svg {
+  width: 49.07cqw;
+  height: 49.07cqw;
+  flex: 0 0 49.07cqw;
+  aspect-ratio: 1 / 1;
+  padding: 0;
   border: none;
   border-radius: 0;
+  background: #ffffff;
+  display: block;
+}
+
+.qr-physical-label-preview .qr-preview-svg svg {
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 
 .qr-physical-label-code {
   margin: 0;
   color: #000000;
   font-family: var(--font-mono);
-  font-size: 1.375rem;
+  font-size: 12.27cqw;
   font-weight: 700;
-  line-height: 1.1;
-  letter-spacing: 0.06em;
+  line-height: 1;
+  letter-spacing: 0.04em;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .qr-action-grid {

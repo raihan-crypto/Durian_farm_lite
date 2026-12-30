@@ -22,6 +22,13 @@ class GardenRequest extends FormRequest
                 'garden_code' => $trimmed === '' ? null : $trimmed,
             ]);
         }
+
+        if ($this->has('label_code')) {
+            $rawPrefix = strtoupper(trim((string) $this->input('label_code')));
+            $this->merge([
+                'label_code' => $rawPrefix === '' ? null : $rawPrefix,
+            ]);
+        }
     }
 
     /**
@@ -40,6 +47,7 @@ class GardenRequest extends FormRequest
             'village_name' => ['nullable', 'string', 'max:150'],
             'name' => $isPost ? ['required', 'string', 'max:150'] : ['sometimes', 'required', 'string', 'max:150'],
             'garden_code' => ['nullable', 'regex:/^\d{1,3}$/', 'not_in:0,00,000'],
+            'label_code' => ['nullable', 'string', 'max:8', 'regex:/^[A-Za-z]{1,8}$/'],
             'area_m2' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
             'area_hectares' => ['nullable', 'numeric', 'min:0', 'max:99999999.9999'],
             'address' => ['nullable', 'string'],
@@ -73,6 +81,8 @@ class GardenRequest extends FormRequest
             'name.required' => 'Nama kebun wajib diisi.',
             'garden_code.regex' => 'Nomor kebun harus berupa angka 1 sampai 999 (maksimal 3 digit).',
             'garden_code.not_in' => 'Nomor kebun minimal 1 (misalnya 27 atau 027).',
+            'label_code.regex' => 'Awalan label kebun harus berupa 1 sampai 8 huruf (contoh: A, B, atau KL).',
+            'label_code.max' => 'Awalan label kebun maksimal 8 huruf.',
             'area_m2.numeric' => 'Luas kebun (m²) harus berupa angka.',
             'area_m2.min' => 'Luas kebun (m²) tidak boleh bernilai negatif.',
         ];

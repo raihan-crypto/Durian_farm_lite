@@ -82,7 +82,7 @@ Tabel berikut memisahkan fakta implementasi yang sudah berjalan pada repository 
 
 Kode identifikasi pohon target mengikuti format `[KODE_DESA]-[NO_KEBUN_DI_DESA]-[NO_POHON]-[KODE_VARIETAS]`, contoh `D02-07-012-BW`.
 
-Kode identifikasi ini adalah identitas tampilan internal pada aplikasi dan **berbeda dari kode singkat yang dicetak pada label fisik**. Label fisik mengikuti [`TREE_PRINTED_LABEL_SPEC.md`](./TREE_PRINTED_LABEL_SPEC.md), dengan pola `[KODE_KEBUN_SINGKAT][NOMOR_URUT_POHON]` seperti `A001`; varietas bukan bagian dari teks label.
+Kode identifikasi ini adalah identitas tampilan internal pada aplikasi dan **berbeda dari kode singkat yang dicetak pada label fisik**. Label fisik mengikuti [`TREE_PRINTED_LABEL_SPEC.md`](./TREE_PRINTED_LABEL_SPEC.md), dengan pola `[AWALAN_KEBUN][NOMOR_URUT_POHON]` seperti `A001` atau `B023`. Awalan dapat diatur personal per kebun dan boleh sama di kebun lain; kode label bukan kunci unik global, sedangkan identitas pohon tetap memakai ID internal dan token QR.
 
 1. **Komponen kode**:
    - `KODE_DESA`: kode wilayah Desa yang terverifikasi.
@@ -289,7 +289,7 @@ Ketentuan skema dan migrasi database:
 3. **Penyesuaian tampilan publik (`PublicTreePresenter`) dan cetak label**:
    - Field `tree_code` dikeluarkan dari whitelist default/presentasi publik target; identitas pohon pada halaman publik menggunakan `tree_name` (jika tersedia), `variety`, `garden.name`, umur/tanggal tanam, status, pengukuran terakhir, foto publik, dan `general_location` sesuai konfigurasi `public_fields`.
    - Resolusi `general_location` (`Desa, Kecamatan, Kabupaten/Kota, Provinsi`) wajib dibuat *null-safe*: apabila pohon berada pada kebun yang lokasinya masih **Belum lengkap** (`block` belum terisi), halaman publik menampilkan informasi wilayah sejauh yang telah terverifikasi atau menyembunyikan baris lokasi umum tanpa melempar error server.
-   - Isi label fisik pohon mengikuti [`TREE_PRINTED_LABEL_SPEC.md`](./TREE_PRINTED_LABEL_SPEC.md): QR dan kode singkat kebun+nomor urut pohon saja. Nama kebun, nama pohon, varietas, umur/tanggal tanam, URL, dan token QR mentah tidak dicetak sebagai teks. Preview pada UI administrasi boleh tetap menampilkan metadata yang tidak masuk ke hasil cetak.
+   - Isi dan tata letak label fisik pohon mengikuti [`TREE_PRINTED_LABEL_SPEC.md`](./TREE_PRINTED_LABEL_SPEC.md): kartu ID-1 landscape yang padat; QR proporsional berada di kiri dan kode singkat kebun+nomor urut pohon di kanan, sejajar vertikal sebagai satu grup terpusat; logo Telkom University berada di pusat QR. Preview desktop dan mobile, lembar cetak, serta cetak satu pohon/per kebun harus mempertahankan komposisi landscape yang sama. Awalan label dapat diatur per kebun dan boleh sama di kebun lain; kode label tidak dipakai sebagai identitas unik global. Nama kebun, nama pohon, varietas, umur/tanggal tanam, URL, dan token QR mentah tidak dicetak sebagai teks. Preview pada UI administrasi boleh tetap menampilkan metadata yang tidak masuk ke hasil cetak.
    - Petani dapat mencetak satu lembar QR dari Dashboard Kebun. Hasil hanya mencakup pohon dalam kebun yang dipilih dan berada dalam scope akses Petani; template mengikuti lembar QR admin yang ada.
 
 ### 4.8 Dampak terhadap Aplikasi Mobile Offline-First dan Sinkronisasi

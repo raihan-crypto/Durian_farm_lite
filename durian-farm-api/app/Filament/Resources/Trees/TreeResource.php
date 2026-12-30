@@ -172,7 +172,7 @@ class TreeResource extends Resource
                     ->modalContent(function (Tree $record) {
                         $qrService = app(TreeQrCodeService::class);
                         $qrCode = $qrService->ensureForTree($record);
-                        $svg = $qrService->render($qrCode, 'svg', 220)->getString();
+                        $svg = $qrService->render($qrCode, 'svg', 320)->getString();
 
                         return view('filament.components.qr-modal', [
                             'svg' => $svg,

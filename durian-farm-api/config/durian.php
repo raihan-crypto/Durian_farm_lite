@@ -43,6 +43,11 @@ return [
         'max_public_photos' => 6,
     ],
 
+    'qr_label' => [
+        // Official authorized Telkom University logo asset path (PNG/SVG) placed inside QR center
+        'logo_path' => env('DURIAN_QR_LABEL_LOGO_PATH', resource_path('assets/telkom-university-logo.png')),
+    ],
+
     /*
     |--------------------------------------------------------------------------
     | Photo Uploads

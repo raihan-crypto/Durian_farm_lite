@@ -9,7 +9,7 @@ Dokumen rancangan UX/UI Durian Farm. Semua berstatus `DRAFT` kecuali dinyatakan 
 - [`TERRITORY_GARDEN_DARKMODE_DESIGN_SPEC.md`](./TERRITORY_GARDEN_DARKMODE_DESIGN_SPEC.md) — Rancangan detail Desa/Blok/Kebun, peta, alur pilihan wilayah, soft delete/restore, dan palet dark mode yang diperbarui.
 - [`LANDING_PAGE_DESIGN_SPEC.md`](./LANDING_PAGE_DESIGN_SPEC.md) — Rancangan landing page publik Durian Farm.
 - [`ID_AND_TERRITORY_CODE_SPEC.md`](./ID_AND_TERRITORY_CODE_SPEC.md) — Rancangan target ID hash, kode wilayah dan kode identifikasi pohon ringkas, pengelompokan wilayah, alur pelengkapan lokasi, dan dampak migrasi.
-- [`TREE_PRINTED_LABEL_SPEC.md`](./TREE_PRINTED_LABEL_SPEC.md) — Rancangan isi label fisik pohon: QR dan kode singkat kebun+nomor urut pohon, tanpa varietas atau umur.
+- [`TREE_PRINTED_LABEL_SPEC.md`](./TREE_PRINTED_LABEL_SPEC.md) — Rancangan label ID-1 landscape yang padat: QR 40–43 mm di kiri, kode singkat di kanan pada garis tengah vertikal, logo Telkom University di pusat QR; layout fisik harus konsisten pada desktop, mobile, lembar cetak, dan cetak per pohon/kebun.
 - [`HARVEST_SESSION_AND_REVENUE_SPEC.md`](./HARVEST_SESSION_AND_REVENUE_SPEC.md) — Spesifikasi alur sesi panen, penjualan aktual, Revenue bruto, navigasi tab tunggal, dan daftar penjualan lintas kebun pada ruang kerja Panen.
 - [`BMKG_WEATHER_API_SPEC.md`](./BMKG_WEATHER_API_SPEC.md) — Spesifikasi target cuaca BMKG berdasarkan kode wilayah Desa tingkat IV, cache, atribusi, batas request, UX, dan kriteria penerimaan.
 - [`GOOGLE_WEATHER_API_SPEC.md`](./GOOGLE_WEATHER_API_SPEC.md) — Catatan historis Google Weather API yang sudah digantikan BMKG.

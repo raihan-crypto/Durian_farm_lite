@@ -285,4 +285,197 @@ class TreePrintedLabelTest extends TestCase
             ->assertStatus(200)
             ->assertJsonCount(3, 'data.items');
     }
+
+    public function test_personal_garden_label_prefix_allows_duplicates_across_gardens_and_preserves_tree_identity_and_qr(): void
+    {
+        $petaniRole = Role::where('name', 'petani')->firstOrFail();
+
+        $user1 = User::create([
+            'name' => 'Petani Satu',
+            'email' => 'petani1.prefix@durianfarm.test',
+            'password' => Hash::make('password123'),
+            'is_active' => true,
+        ]);
+        $user1->roles()->attach($petaniRole->id);
+        $owner1 = \App\Models\Owner::create([
+            'user_id' => $user1->id,
+            'owner_type' => 'individual',
+            'name' => 'Petani Satu',
+        ]);
+        $token1 = $user1->createToken('p1')->plainTextToken;
+
+        $user2 = User::create([
+            'name' => 'Petani Dua',
+            'email' => 'petani2.prefix@durianfarm.test',
+            'password' => Hash::make('password123'),
+            'is_active' => true,
+        ]);
+        $user2->roles()->attach($petaniRole->id);
+        $owner2 = \App\Models\Owner::create([
+            'user_id' => $user2->id,
+            'owner_type' => 'individual',
+            'name' => 'Petani Dua',
+        ]);
+        $token2 = $user2->createToken('p2')->plainTextToken;
+
+        $garden1 = Garden::create([
+            'block_id' => $this->block->id,
+            'name' => 'Kebun Petani Satu',
+            'label_code' => 'X',
+            'area_m2' => 2500,
+            'status' => 'active',
+        ]);
+        \App\Models\GardenOwner::create([
+            'garden_id' => $garden1->id,
+            'owner_id' => $owner1->id,
+            'ownership_percentage' => 100,
+        ]);
+
+        $garden2 = Garden::create([
+            'block_id' => $this->block->id,
+            'name' => 'Kebun Petani Dua',
+            'label_code' => 'Z',
+            'area_m2' => 3000,
+            'status' => 'active',
+        ]);
+        \App\Models\GardenOwner::create([
+            'garden_id' => $garden2->id,
+            'owner_id' => $owner2->id,
+            'ownership_percentage' => 100,
+        ]);
+
+        $tree1 = Tree::create([
+            'garden_id' => $garden1->id,
+            'variety_id' => $this->varietyMk->id,
+            'status' => 'active',
+        ]);
+        $tree2 = Tree::create([
+            'garden_id' => $garden2->id,
+            'variety_id' => $this->varietyMk->id,
+            'status' => 'active',
+        ]);
+
+        $qrService = app(\App\Services\TreeQrCodeService::class);
+        $qr1 = $qrService->ensureForTree($tree1);
+        $qr2 = $qrService->ensureForTree($tree2);
+
+        $origIdentity1 = $tree1->tree_identity_number;
+        $origToken1 = $qr1->public_token;
+
+        // Invalid prefix rejected
+        $this->withHeader('Authorization', 'Bearer '.$token1)
+            ->putJson("/api/v1/gardens/{$garden1->id}", [
+                'name' => $garden1->name,
+                'block_id' => $this->block->id,
+                'area_m2' => 2500,
+                'label_code' => 'A-12',
+            ])
+            ->assertStatus(422);
+
+        // Both Petani Satu and Petani Dua can set the SAME personal prefix "A"
+        $this->withHeader('Authorization', 'Bearer '.$token1)
+            ->putJson("/api/v1/gardens/{$garden1->id}", [
+                'name' => $garden1->name,
+                'block_id' => $this->block->id,
+                'area_m2' => 2500,
+                'label_code' => 'a',
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.label_code', 'A');
+
+        auth('sanctum')->forgetUser();
+        $this->withHeader('Authorization', 'Bearer '.$token2)
+            ->putJson("/api/v1/gardens/{$garden2->id}", [
+                'name' => $garden2->name,
+                'block_id' => $this->block->id,
+                'area_m2' => 3000,
+                'label_code' => 'A',
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.label_code', 'A');
+
+        $tree1->refresh();
+        $tree2->refresh();
+        $this->assertSame('A001', $tree1->printLabelCode());
+        $this->assertSame('A001', $tree2->printLabelCode());
+        $this->assertNotSame($tree1->id, $tree2->id);
+        $this->assertSame($origIdentity1, $tree1->tree_identity_number);
+        $this->assertSame($origToken1, $qr1->fresh()->public_token);
+
+        // Old QR tokens still resolve cleanly to their respective distinct trees
+        $this->getJson("/api/v1/public/trees/{$qr1->public_token}")
+            ->assertStatus(200)
+            ->assertJsonPath('data.garden.name', 'Kebun Petani Satu');
+        $this->getJson("/api/v1/public/trees/{$qr2->public_token}")
+            ->assertStatus(200)
+            ->assertJsonPath('data.garden.name', 'Kebun Petani Dua');
+    }
+
+    public function test_qr_render_uses_high_ecc_and_at_least_four_modules_quiet_zone(): void
+    {
+        $garden = Garden::create([
+            'block_id' => $this->block->id,
+            'name' => 'Kebun Uji QR',
+            'status' => 'active',
+        ]);
+        $tree = Tree::create([
+            'garden_id' => $garden->id,
+            'variety_id' => $this->varietyMk->id,
+            'status' => 'active',
+        ]);
+
+        $qrService = app(\App\Services\TreeQrCodeService::class);
+        $qrCode = $qrService->ensureForTree($tree);
+        $svgResult = $qrService->render($qrCode, 'svg', 300);
+        $matrix = $svgResult->getMatrix();
+
+        $this->assertGreaterThanOrEqual(4 * $matrix->getBlockSize(), $matrix->getMarginLeft());
+        $this->assertGreaterThanOrEqual(4 * $matrix->getBlockSize(), $matrix->getMarginRight());
+        $svg = $svgResult->getString();
+        $this->assertStringContainsString('<svg', $svg);
+        $this->assertStringContainsString('<rect', $svg);
+        $this->assertStringContainsString('<image', $svg);
+        $this->assertStringContainsString('data:image/png;base64,', $svg);
+
+        $this->assertSame(1, preg_match('/<image[^>]*width="(\d+)"[^>]*height="(\d+)"/', $svg, $matches));
+        $logoW = (int) $matches[1];
+        $logoH = (int) $matches[2];
+        $maxWidthAllowed = (int) ceil($matrix->getInnerSize() * 0.15);
+        $maxHeightAllowed = (int) ceil($matrix->getInnerSize() * 0.22);
+        $this->assertGreaterThanOrEqual((int) floor($matrix->getInnerSize() * 0.12), $logoW);
+        $this->assertLessThanOrEqual($maxWidthAllowed, $logoW);
+        $this->assertLessThanOrEqual($maxHeightAllowed, $logoH);
+
+        $pngResult = $qrService->render($qrCode, 'png', 300);
+        $this->assertSame('image/png', $pngResult->getMimeType());
+        $pngIm = @imagecreatefromstring($pngResult->getString());
+        $this->assertNotFalse($pngIm);
+        $cornerRgba = imagecolorsforindex($pngIm, imagecolorat($pngIm, 0, 0));
+        $this->assertSame(0, $cornerRgba['alpha']);
+        $this->assertGreaterThanOrEqual(245, $cornerRgba['red']);
+        $this->assertGreaterThanOrEqual(245, $cornerRgba['green']);
+        $this->assertGreaterThanOrEqual(245, $cornerRgba['blue']);
+
+        // Center region behind logo must be opaque white with the red Telkom University mark rendered
+        $centerX = intdiv(imagesx($pngIm), 2);
+        $centerY = intdiv(imagesy($pngIm), 2);
+        $centerRgba = imagecolorsforindex($pngIm, imagecolorat($pngIm, $centerX, $centerY));
+        $this->assertSame(0, $centerRgba['alpha']);
+        $this->assertGreaterThanOrEqual(245, $centerRgba['red']);
+        $this->assertGreaterThanOrEqual(245, $centerRgba['green']);
+        $this->assertGreaterThanOrEqual(245, $centerRgba['blue']);
+
+        $foundRedLogoPixel = false;
+        for ($y = $centerY - 25; $y <= $centerY + 25 && ! $foundRedLogoPixel; $y++) {
+            for ($x = $centerX - 25; $x <= $centerX + 25; $x++) {
+                $px = imagecolorsforindex($pngIm, imagecolorat($pngIm, $x, $y));
+                if ($px['red'] >= 150 && $px['green'] <= 80 && $px['blue'] <= 80) {
+                    $foundRedLogoPixel = true;
+                    break;
+                }
+            }
+        }
+        $this->assertTrue($foundRedLogoPixel, 'Expected Telkom University red glyph pixels in center of QR PNG.');
+        imagedestroy($pngIm);
+    }
 }

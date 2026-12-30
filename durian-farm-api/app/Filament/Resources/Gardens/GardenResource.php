@@ -223,6 +223,13 @@ class GardenResource extends Resource
                 ->placeholder('Kosongkan untuk otomatis mulai 100 (contoh: 27 -> 027)')
                 ->helperText('Nomor 3 digit unik dalam blok; otomatis mulai 100 jika dikosongkan'),
 
+            TextInput::make('label_code')
+                ->label('Awalan Label Pohon')
+                ->maxLength(8)
+                ->regex('/^[A-Za-z]{1,8}$/')
+                ->placeholder('Kosongkan untuk otomatis (contoh: A, B, KL)')
+                ->helperText('Awalan huruf label QR pohon kebun ini; boleh sama dengan kebun lain'),
+
             Select::make('status')
                 ->label('Status Kebun')
                 ->options([

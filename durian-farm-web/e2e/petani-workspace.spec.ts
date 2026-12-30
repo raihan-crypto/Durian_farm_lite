@@ -187,7 +187,7 @@ test.describe('B. Workspace Petani (PET-01..PET-14 / WEB-PET-01..WEB-PET-24)', (
       await expect(qrDialog).toBeVisible();
       await expect(qrDialog).toContainText(fx.gardens.gardenA.name);
       await expect(qrDialog).toContainText(/3 label QR/i);
-      await qrDialog.locator('#pgd-qr-print-size').selectOption('medium');
+      await expect(qrDialog).toContainText(/85,60 × 53,98 mm/i);
 
       const petaniPopupPromise = page.waitForEvent('popup');
       await qrDialog.getByRole('button', { name: /Buka Lembar Cetak/i }).click();

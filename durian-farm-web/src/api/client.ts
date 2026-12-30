@@ -207,6 +207,7 @@ export interface ApiClient {
     block_id?: string | null;
     name: string;
     garden_code?: string | null;
+    label_code?: string | null;
     area_m2?: number | null;
     area_hectares?: number | null;
     address?: string;
@@ -225,6 +226,7 @@ export interface ApiClient {
       village_name?: string;
       name?: string;
       garden_code?: string | null;
+      label_code?: string | null;
       area_m2?: number | null;
       area_hectares?: number | null;
       address?: string;

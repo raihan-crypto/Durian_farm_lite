@@ -214,6 +214,8 @@ function SuperAdminGardenDetailView({
   const [editResetNotice, setEditResetNotice] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [gardenNumber, setGardenNumber] = useState('');
+  const [labelCode, setLabelCode] = useState('');
+  const [confirmPrefixChange, setConfirmPrefixChange] = useState(false);
   const [areaM2, setAreaM2] = useState('');
   const [address, setAddress] = useState('');
   const [description, setDescription] = useState('');
@@ -500,6 +502,8 @@ function SuperAdminGardenDetailView({
     setEditResetNotice(null);
     setName(garden.name);
     setGardenNumber(garden.garden_code ? formatGardenNumber(garden.garden_code) : '');
+    setLabelCode((garden.label_code ?? '').trim().toUpperCase());
+    setConfirmPrefixChange(false);
     setAreaM2(currentAreaM2 != null ? String(currentAreaM2) : '');
     setAddress(garden.address ?? '');
     setDescription(garden.description ?? '');
@@ -537,6 +541,24 @@ function SuperAdminGardenDetailView({
       return;
     }
 
+    const originalPrefix = (garden.label_code ?? '').trim().toUpperCase();
+    const normalizedPrefix = labelCode.trim().toUpperCase();
+    if (normalizedPrefix && !/^[A-Z]{1,8}$/.test(normalizedPrefix)) {
+      setFormError('Awalan label kebun harus berupa 1 sampai 8 huruf (contoh: A, B, atau KL).');
+      return;
+    }
+    if (originalPrefix && !normalizedPrefix) {
+      setFormError('Awalan label kebun wajib diisi (1 sampai 8 huruf).');
+      return;
+    }
+    const hasTrees = (garden.trees_count ?? garden.trees?.length ?? 0) > 0;
+    if (originalPrefix && normalizedPrefix !== originalPrefix && hasTrees && !confirmPrefixChange) {
+      setFormError(
+        'Konfirmasi terlebih dahulu bahwa label lama tetap menampilkan awalan sebelumnya dan perlu dicetak ulang.',
+      );
+      return;
+    }
+
     if (areaM2.trim() && (Number.isNaN(Number(areaM2)) || Number(areaM2) < 0)) {
       setFormError('Luas kebun (m²) harus berupa angka nol atau lebih.');
       return;
@@ -549,6 +571,7 @@ function SuperAdminGardenDetailView({
         block_id: blockId,
         name: name.trim(),
         garden_code: trimmedNum ? formatGardenNumber(trimmedNum) : null,
+        label_code: normalizedPrefix || undefined,
         area_m2: areaM2.trim() ? Number(areaM2) : null,
         address: address.trim() || undefined,
         description: description.trim() || undefined,
@@ -741,9 +764,19 @@ function SuperAdminGardenDetailView({
                 <h1 id="garden-detail-title" className="page-title" style={{ marginTop: 8 }}>
                   {garden.name}
                 </h1>
-                {garden.garden_code && (
+                {(garden.garden_code || garden.label_code) && (
                   <p className="text-sm text-secondary">
-                    Nomor kebun: <strong>{formatGardenNumber(garden.garden_code)}</strong>
+                    {garden.garden_code && (
+                      <>
+                        Nomor kebun: <strong>{formatGardenNumber(garden.garden_code)}</strong>
+                      </>
+                    )}
+                    {garden.garden_code && garden.label_code ? ' • ' : null}
+                    {garden.label_code && (
+                      <>
+                        Awalan label pohon: <strong className="inline-code">{garden.label_code}</strong>
+                      </>
+                    )}
                   </p>
                 )}
               </div>
@@ -1708,6 +1741,63 @@ function SuperAdminGardenDetailView({
               />
             </div>
           </div>
+
+          <div className="field">
+            <div className="field-label-row">
+              <label htmlFor="gd-label-code" className="field-label">
+                Awalan Label Pohon
+              </label>
+              <span className="field-required">Opsional</span>
+            </div>
+            <input
+              id="gd-label-code"
+              type="text"
+              maxLength={8}
+              className="field-input"
+              value={labelCode}
+              disabled={!blockId || saving}
+              onChange={(e) => {
+                setLabelCode(e.target.value.replace(/[^A-Za-z]/g, '').toUpperCase().slice(0, 8));
+                setConfirmPrefixChange(false);
+              }}
+              placeholder="Contoh: A atau B"
+            />
+            <span className="text-sm text-secondary">
+              Format label fisik:{' '}
+              <span className="inline-code">{(labelCode.trim().toUpperCase() || 'A') + '001'}</span>.
+              Boleh sama dengan kebun lain.
+            </span>
+          </div>
+
+          {(() => {
+            const origPrefix = (garden?.label_code ?? '').trim().toUpperCase();
+            const nextPrefix = labelCode.trim().toUpperCase();
+            const hasTrees = (garden?.trees_count ?? garden?.trees?.length ?? 0) > 0;
+            if (!origPrefix || !nextPrefix || nextPrefix === origPrefix || !hasTrees) {
+              return null;
+            }
+            return (
+              <div className="alert-box alert-box--warning" role="alert" style={{ display: 'grid', gap: 8 }}>
+                <div>
+                  <strong>Konfirmasi Perubahan Awalan Label ({origPrefix} → {nextPrefix})</strong>
+                  <p className="text-sm" style={{ marginTop: 4 }}>
+                    Mengubah awalan hanya memperbarui teks kode label (ID pohon, riwayat, dan QR
+                    tetap sama). Label lama yang sudah dicetak tetap menampilkan awalan{' '}
+                    <strong>{origPrefix}</strong>; disarankan mencetak ulang label pohon kebun ini.
+                  </p>
+                </div>
+                <label className="checkbox-item">
+                  <input
+                    type="checkbox"
+                    checked={confirmPrefixChange}
+                    disabled={saving}
+                    onChange={(e) => setConfirmPrefixChange(e.target.checked)}
+                  />
+                  <span>Saya mengerti label lama tetap memakai awalan {origPrefix} dan perlu dicetak ulang</span>
+                </label>
+              </div>
+            );
+          })()}
 
           <div className="field">
             <div className="field-label-row">

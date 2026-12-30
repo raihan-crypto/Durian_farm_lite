@@ -24,9 +24,9 @@ import {
   resolveAreaM2,
 } from '../utils/format';
 import {
-  LABEL_SIZE_PRESETS,
+  computeCodePreviewFontCqw,
+  ID1_LABEL_SPEC,
   openQrLabelPrintWindow,
-  type LabelSizePreset,
 } from '../utils/qrPrintSheet';
 import { AdminLayout, type AdminNavKey } from './AdminLayout';
 import { CompleteGardenModal } from './CompleteGardenModal';
@@ -347,7 +347,9 @@ export function PetaniGardenDashboard({
   const [showQrPrintModal, setShowQrPrintModal] = useState(false);
   const [printingQrSheet, setPrintingQrSheet] = useState(false);
   const [qrPrintError, setQrPrintError] = useState<string | null>(null);
-  const [qrPrintSize, setQrPrintSize] = useState<LabelSizePreset>('medium');
+  const [qrSampleSvg, setQrSampleSvg] = useState('');
+  const [loadingQrSample, setLoadingQrSample] = useState(false);
+  const [qrEnlargedPreview, setQrEnlargedPreview] = useState(false);
   const [recSessionId, setRecSessionId] = useState('');
   const [recTreeId, setRecTreeId] = useState('');
   const [recFruitCount, setRecFruitCount] = useState('');
@@ -710,6 +712,42 @@ export function PetaniGardenDashboard({
   }, [showAddNote, products.length]);
 
   const trees = garden?.trees ?? [];
+
+  useEffect(() => {
+    if (!showQrPrintModal) {
+      setQrEnlargedPreview(false);
+      return;
+    }
+    const sampleTree = trees.find(
+      (t) => typeof t.print_label_code === 'string' && t.print_label_code.trim(),
+    );
+    if (!sampleTree) {
+      setQrSampleSvg('');
+      return;
+    }
+    const controller = new AbortController();
+    setLoadingQrSample(true);
+    apiClient
+      .treeQrCode(sampleTree.id, {
+        includeSvg: true,
+        size: ID1_LABEL_SPEC.qrRenderSizePx,
+        signal: controller.signal,
+      })
+      .then((res) => {
+        if (!controller.signal.aborted) {
+          setQrSampleSvg(res.svg ?? '');
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setQrSampleSvg('');
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadingQrSample(false);
+      });
+    return () => controller.abort();
+  }, [showQrPrintModal, trees]);
   const filteredTrees = useMemo(() => {
     const q = treeSearch.trim().toLowerCase();
     return trees.filter((t) => {
@@ -812,9 +850,9 @@ export function PetaniGardenDashboard({
         mode: 'ensure',
         garden_id: garden.id,
         include_svg: true,
-        size: 240,
+        size: ID1_LABEL_SPEC.qrRenderSizePx,
       });
-      const outcome = openQrLabelPrintWindow(res.items, { size: qrPrintSize });
+      const outcome = openQrLabelPrintWindow(res.items);
       if (outcome.error) {
         setQrPrintError(outcome.error);
         return;
@@ -2007,6 +2045,19 @@ export function PetaniGardenDashboard({
                 <div className="meta-tile">
                   <span className="meta-tile-label">Pemilik Aktif</span>
                   <span className="meta-tile-value">{activeOwnersText}</span>
+                </div>
+                <div className="meta-tile">
+                  <span className="meta-tile-label">Awalan Label Pohon</span>
+                  <span className="meta-tile-value">
+                    {garden.label_code ? (
+                      <span className="inline-code">{garden.label_code}</span>
+                    ) : (
+                      'Otomatis'
+                    )}
+                  </span>
+                  <span className="meta-tile-sub">
+                    Contoh: <span className="inline-code">{(garden.label_code || 'A') + '001'}</span>
+                  </span>
                 </div>
               </div>
 
@@ -4069,7 +4120,7 @@ export function PetaniGardenDashboard({
                   Lembar cetak akan memuat{' '}
                   <strong>{formatNumberId(printableCount)} label QR</strong> untuk pohon dalam kebun{' '}
                   <strong>{garden?.name}</strong>. Setiap label fisik hanya mencetak{' '}
-                  <strong>QR code</strong> dan <strong>kode singkat pohon</strong>
+                  <strong>QR code di kiri</strong> dan <strong>kode singkat pohon di kanan</strong>
                   {firstLabelCode ? (
                     <>
                       {' '}
@@ -4078,6 +4129,54 @@ export function PetaniGardenDashboard({
                   ) : null}{' '}
                   tanpa nama varietas, umur pohon, atau metadata lain.
                 </p>
+                {firstLabelCode && (
+                  <div className="qr-preview-frame" style={{ marginTop: 12 }}>
+                    <div className="qr-preview-head">
+                      <span className="text-sm text-secondary" style={{ fontWeight: 600 }}>
+                        Pratinjau Label Fisik
+                      </span>
+                      {qrSampleSvg ? (
+                        <button
+                          type="button"
+                          className="btn btn-outline btn-compact"
+                          onClick={() => setQrEnlargedPreview((prev) => !prev)}
+                        >
+                          {qrEnlargedPreview ? 'Ukuran normal' : 'Perbesar pratinjau'}
+                        </button>
+                      ) : null}
+                    </div>
+                    {loadingQrSample && !qrSampleSvg ? (
+                      <p className="text-sm text-secondary" role="status" style={{ margin: 0 }}>
+                        Menyiapkan pratinjau label…
+                      </p>
+                    ) : qrSampleSvg ? (
+                      <div className="qr-physical-label-scroll">
+                        <div
+                          className={`qr-physical-label-preview${qrEnlargedPreview ? ' is-enlarged' : ''}`}
+                          aria-label="Pratinjau isi label fisik pohon"
+                        >
+                          <img
+                            src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(qrSampleSvg)}`}
+                            alt={`Contoh QR label ${firstLabelCode}`}
+                            className="qr-preview-img"
+                            width={168}
+                            height={168}
+                          />
+                          <p
+                            className="qr-physical-label-code"
+                            style={{ fontSize: `${computeCodePreviewFontCqw(firstLabelCode)}cqw` }}
+                          >
+                            {firstLabelCode}
+                          </p>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="text-sm text-secondary" style={{ margin: 0 }}>
+                        Pratinjau akan muncul saat lembar cetak dibuka.
+                      </p>
+                    )}
+                  </div>
+                )}
                 {missingCodeCount > 0 && (
                   <div className="alert-box alert-box--warning" role="status" style={{ marginTop: 10 }}>
                     <span>
@@ -4091,24 +4190,15 @@ export function PetaniGardenDashboard({
                     Maksimal 200 label per lembar cetak.
                   </p>
                 )}
-                <div className="field" style={{ marginTop: 12 }}>
-                  <label htmlFor="pgd-qr-print-size" className="field-label">
-                    Ukuran label cetak
-                  </label>
-                  <select
-                    id="pgd-qr-print-size"
-                    className="field-input"
-                    value={qrPrintSize}
-                    disabled={printingQrSheet}
-                    onChange={(e) => setQrPrintSize(e.target.value as LabelSizePreset)}
-                  >
-                    {Object.values(LABEL_SIZE_PRESETS).map((preset) => (
-                      <option key={preset.id} value={preset.id}>
-                        {preset.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <p className="text-sm text-secondary" style={{ marginTop: 10 }}>
+                  Format kartu: <strong>{ID1_LABEL_SPEC.label}</strong>
+                  {garden?.label_code ? (
+                    <>
+                      {' '}
+                      • Awalan kebun: <span className="inline-code">{garden.label_code}</span>
+                    </>
+                  ) : null}
+                </p>
                 {qrPrintError && (
                   <div className="alert-box alert-box--error" role="alert" style={{ marginTop: 12 }}>
                     <span>{qrPrintError}</span>
