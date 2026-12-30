@@ -225,10 +225,10 @@ class GardenResource extends Resource
 
             TextInput::make('label_code')
                 ->label('Awalan Label Pohon')
-                ->maxLength(8)
-                ->regex('/^[A-Za-z]{1,8}$/')
-                ->placeholder('Kosongkan untuk otomatis (contoh: A, B, KL)')
-                ->helperText('Awalan huruf label QR pohon kebun ini; boleh sama dengan kebun lain'),
+                ->maxLength(3)
+                ->regex('/^[A-Za-z]{1,3}$/')
+                ->placeholder('Kosongkan untuk otomatis (contoh: V, VV, atau VVV)')
+                ->helperText('Awalan 1–3 huruf label QR pohon kebun ini; boleh sama dengan kebun lain'),
 
             Select::make('status')
                 ->label('Status Kebun')

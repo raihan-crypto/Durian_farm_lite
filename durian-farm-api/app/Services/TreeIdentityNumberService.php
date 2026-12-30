@@ -105,6 +105,11 @@ class TreeIdentityNumberService
     }
 
     /**
+     * Maximum tree sequence number representable in the 2-digit printed label format (01-99).
+     */
+    public const MAX_GARDEN_TREE_SEQUENCE = 99;
+
+    /**
      * Allocate the next monotonic per-garden tree sequence (1, 2, 3, ...).
      * Never reused inside the same garden even after a tree is deleted or moved away.
      */
@@ -118,17 +123,20 @@ class TreeIdentityNumberService
     }
 
     /**
-     * Format the physical tree label short code: [KODE_KEBUN][NOMOR_URUT_POHON] (e.g. A001).
-     * Returns null when either part is unavailable — never fabricates a fallback.
+     * Format the physical tree label short code: [AWALAN_KEBUN][NOMOR_URUT_2_DIGIT] (e.g. V55, VVV55, P07).
+     * Returns null when either part is outside 1-3 uppercase letters or 01-99 — never fabricates a fallback.
      */
     public static function formatPrintLabelCode(?string $gardenLabelCode, ?int $gardenTreeSequence): ?string
     {
         $prefix = strtoupper(trim((string) ($gardenLabelCode ?? '')));
-        if ($prefix === '' || $gardenTreeSequence === null || $gardenTreeSequence < 1) {
+        if (! preg_match('/^[A-Z]{1,3}$/', $prefix)) {
+            return null;
+        }
+        if ($gardenTreeSequence === null || $gardenTreeSequence < 1 || $gardenTreeSequence > self::MAX_GARDEN_TREE_SEQUENCE) {
             return null;
         }
 
-        return sprintf('%s%03d', $prefix, $gardenTreeSequence);
+        return sprintf('%s%02d', $prefix, $gardenTreeSequence);
     }
 
     /**

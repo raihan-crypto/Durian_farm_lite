@@ -543,12 +543,12 @@ function SuperAdminGardenDetailView({
 
     const originalPrefix = (garden.label_code ?? '').trim().toUpperCase();
     const normalizedPrefix = labelCode.trim().toUpperCase();
-    if (normalizedPrefix && !/^[A-Z]{1,8}$/.test(normalizedPrefix)) {
-      setFormError('Awalan label kebun harus berupa 1 sampai 8 huruf (contoh: A, B, atau KL).');
+    if (normalizedPrefix && !/^[A-Z]{1,3}$/.test(normalizedPrefix)) {
+      setFormError('Awalan label kebun harus berupa 1 sampai 3 huruf (contoh: V, VV, atau VVV).');
       return;
     }
     if (originalPrefix && !normalizedPrefix) {
-      setFormError('Awalan label kebun wajib diisi (1 sampai 8 huruf).');
+      setFormError('Awalan label kebun wajib diisi (1 sampai 3 huruf).');
       return;
     }
     const hasTrees = (garden.trees_count ?? garden.trees?.length ?? 0) > 0;
@@ -1752,20 +1752,20 @@ function SuperAdminGardenDetailView({
             <input
               id="gd-label-code"
               type="text"
-              maxLength={8}
+              maxLength={3}
               className="field-input"
               value={labelCode}
               disabled={!blockId || saving}
               onChange={(e) => {
-                setLabelCode(e.target.value.replace(/[^A-Za-z]/g, '').toUpperCase().slice(0, 8));
+                setLabelCode(e.target.value.replace(/[^A-Za-z]/g, '').toUpperCase().slice(0, 3));
                 setConfirmPrefixChange(false);
               }}
-              placeholder="Contoh: A atau B"
+              placeholder="Contoh: V, VV, atau P"
             />
             <span className="text-sm text-secondary">
               Format label fisik:{' '}
-              <span className="inline-code">{(labelCode.trim().toUpperCase() || 'A') + '001'}</span>.
-              Boleh sama dengan kebun lain.
+              <span className="inline-code">{(labelCode.trim().toUpperCase() || 'P') + '01'}</span>{' '}
+              (nomor urut 01–99). Boleh sama dengan kebun lain.
             </span>
           </div>
 

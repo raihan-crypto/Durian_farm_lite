@@ -156,7 +156,7 @@ class TreeQrCodeController extends Controller
         $size = min(max((int) $request->input('size', 300), 100), 1000);
         $qrCode = $this->qrCodeService->ensureForTree($tree);
         $rendered = $this->qrCodeService->renderCached($qrCode, $format, $size);
-        $etag = '"qr-'.md5($qrCode->public_token.':'.$format.':'.$size).'"';
+        $etag = '"qr-v5-'.md5($qrCode->public_token.':'.$format.':'.$size).'"';
 
         if ($request->header('If-None-Match') === $etag && ! $request->boolean('download')) {
             return response('', 304, [

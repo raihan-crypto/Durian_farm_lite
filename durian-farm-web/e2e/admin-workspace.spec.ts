@@ -176,11 +176,11 @@ test.describe('C. Workspace Super Admin (ADM-01..ADM-15 / WEB-ADM-01..WEB-ADM-12
     await expect(qrModal).toContainText(fx.trees.treeA2.name);
     await expect(qrModal.getByRole('img', { name: new RegExp(fx.trees.treeA2.name) })).toBeVisible();
 
-    // Physical label preview on screen shows short code (e.g. A002) and single-tree print popup prints ONLY QR + short code
+    // Physical label preview on screen shows stacked 2-line short code (e.g. A + 02) and single-tree print popup prints ONLY QR + short code
     const physicalLabelCode = (
-      await qrModal.locator('.qr-physical-label-code').innerText()
-    ).trim();
-    expect(physicalLabelCode).toMatch(/^[A-Z]+\d{3,}$/);
+      await qrModal.locator('.qr-physical-label-code').textContent()
+    )?.trim() ?? '';
+    expect(physicalLabelCode).toMatch(/^[A-Z]{1,3}\d{2}$/);
 
     const singlePopupPromise = page.waitForEvent('popup');
     await qrModal.getByRole('button', { name: /^Cetak Label$/i }).click();
@@ -189,12 +189,12 @@ test.describe('C. Workspace Super Admin (ADM-01..ADM-15 / WEB-ADM-01..WEB-ADM-12
     const singleCard = singlePopup.locator('.label-card');
     await expect(singleCard).toHaveCount(1);
     await expect(singleCard.locator('svg')).toHaveCount(1);
-    await expect(singleCard.locator('.label-code')).toHaveText(physicalLabelCode);
-    const singleCardText = (await singleCard.innerText()).trim();
-    expect(singleCardText).toBe(physicalLabelCode);
-    expect(singleCardText).not.toContain(fx.gardens.gardenA.name);
-    expect(singleCardText).not.toContain(fx.trees.treeA2.name);
-    expect(singleCardText).not.toContain(fx.varieties.mk.name);
+    const singleCodeText = (await singleCard.locator('.label-code').textContent())?.trim() ?? '';
+    expect(singleCodeText).toBe(physicalLabelCode);
+    expect((await singleCard.textContent())?.trim()).toBe(physicalLabelCode);
+    expect(singleCodeText).not.toContain(fx.gardens.gardenA.name);
+    expect(singleCodeText).not.toContain(fx.trees.treeA2.name);
+    expect(singleCodeText).not.toContain(fx.varieties.mk.name);
     await expect(singlePopup.locator('#label-sheet-grid')).toHaveAttribute(
       'data-format',
       'id1-landscape',
@@ -212,14 +212,15 @@ test.describe('C. Workspace Super Admin (ADM-01..ADM-15 / WEB-ADM-01..WEB-ADM-12
     const multiPopup = await multiPopupPromise;
     await multiPopup.waitForLoadState('domcontentloaded');
     const multiCards = multiPopup.locator('.label-card');
+    await expect(multiCards.first()).toBeVisible({ timeout: 15_000 });
     const multiCount = await multiCards.count();
     expect(multiCount).toBeGreaterThanOrEqual(2);
     for (let i = 0; i < multiCount; i += 1) {
       const card = multiCards.nth(i);
       await expect(card.locator('svg')).toHaveCount(1);
-      const codeText = (await card.locator('.label-code').innerText()).trim();
-      expect(codeText).toMatch(/^[A-Z]+\d{3,}$/);
-      expect((await card.innerText()).trim()).toBe(codeText);
+      const codeText = (await card.locator('.label-code').textContent())?.trim() ?? '';
+      expect(codeText).toMatch(/^[A-Z]{1,3}\d{2}$/);
+      expect((await card.textContent())?.trim()).toBe(codeText);
     }
     await multiPopup.close();
   });
@@ -607,8 +608,8 @@ test.describe('C. Workspace Super Admin (ADM-01..ADM-15 / WEB-ADM-01..WEB-ADM-12
     await page.getByRole('button', { name: /Lihat & Unduh QR/i }).click();
     const treeQrDlg = page.getByRole('dialog');
     await expect(treeQrDlg).toBeVisible({ timeout: 15_000 });
-    const treeQrLabelCode = (await treeQrDlg.locator('.qr-physical-label-code').innerText()).trim();
-    expect(treeQrLabelCode).toMatch(/^[A-Z]+\d{3,}$/);
+    const treeQrLabelCode = (await treeQrDlg.locator('.qr-physical-label-code').textContent())?.trim() ?? '';
+    expect(treeQrLabelCode).toMatch(/^[A-Z]{1,3}\d{2}$/);
     const svgDownloadPromise = page.waitForEvent('download');
     await treeQrDlg.getByRole('button', { name: /Unduh SVG/i }).click();
     const svgDownload = await svgDownloadPromise;

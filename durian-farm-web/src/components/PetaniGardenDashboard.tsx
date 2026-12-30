@@ -24,14 +24,14 @@ import {
   resolveAreaM2,
 } from '../utils/format';
 import {
-  computeCodePreviewFontCqw,
   DEFAULT_EDGE_MARGIN_MM,
   DEFAULT_PAPER_SIZE,
   ID1_LABEL_SPEC,
   openQrLabelPrintWindow,
+  preOpenQrPrintWindow,
   type PaperSizeKey,
 } from '../utils/qrPrintSheet';
-import { QrPaperSettings } from './QrPaperSettings';
+import { QrPaperSettings, QrPhysicalLabelPreview } from './QrPaperSettings';
 import { AdminLayout, type AdminNavKey } from './AdminLayout';
 import { CompleteGardenModal } from './CompleteGardenModal';
 import { AlertTriangleIcon, CloudSunIcon, RefreshIcon } from './Icons';
@@ -851,6 +851,7 @@ export function PetaniGardenDashboard({
     if (!garden) return;
     setPrintingQrSheet(true);
     setQrPrintError(null);
+    const preOpenedWin = preOpenQrPrintWindow();
     try {
       const res = await apiClient.batchTreeQrCodes({
         mode: 'ensure',
@@ -861,6 +862,7 @@ export function PetaniGardenDashboard({
       const outcome = openQrLabelPrintWindow(res.items, {
         paperSize: qrPaperSize,
         edgeMarginMm: qrEdgeMarginMm,
+        targetWindow: preOpenedWin,
       });
       if (outcome.error) {
         setQrPrintError(outcome.error);
@@ -874,6 +876,13 @@ export function PetaniGardenDashboard({
       }
       setShowQrPrintModal(false);
     } catch (err) {
+      if (preOpenedWin && !preOpenedWin.closed) {
+        try {
+          preOpenedWin.close();
+        } catch {
+          // Ignore popup close failure.
+        }
+      }
       setQrPrintError(
         err instanceof ApiError ? err.message : 'Gagal menyiapkan lembar cetak QR kebun.',
       );
@@ -2065,7 +2074,7 @@ export function PetaniGardenDashboard({
                     )}
                   </span>
                   <span className="meta-tile-sub">
-                    Contoh: <span className="inline-code">{(garden.label_code || 'A') + '001'}</span>
+                    Contoh: <span className="inline-code">{(garden.label_code || 'P') + '01'}</span>
                   </span>
                 </div>
               </div>
@@ -4159,26 +4168,12 @@ export function PetaniGardenDashboard({
                         Menyiapkan pratinjau label…
                       </p>
                     ) : qrSampleSvg ? (
-                      <div className="qr-physical-label-scroll">
-                        <div
-                          className={`qr-physical-label-preview${qrEnlargedPreview ? ' is-enlarged' : ''}`}
-                          aria-label="Pratinjau isi label fisik pohon"
-                        >
-                          <img
-                            src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(qrSampleSvg)}`}
-                            alt={`Contoh QR label ${firstLabelCode}`}
-                            className="qr-preview-img"
-                            width={168}
-                            height={168}
-                          />
-                          <p
-                            className="qr-physical-label-code"
-                            style={{ fontSize: `${computeCodePreviewFontCqw(firstLabelCode)}cqw` }}
-                          >
-                            {firstLabelCode}
-                          </p>
-                        </div>
-                      </div>
+                      <QrPhysicalLabelPreview
+                        svgDataUri={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(qrSampleSvg)}`}
+                        alt={`Contoh QR label ${firstLabelCode}`}
+                        code={firstLabelCode}
+                        enlarged={qrEnlargedPreview}
+                      />
                     ) : (
                       <p className="text-sm text-secondary" style={{ margin: 0 }}>
                         Pratinjau akan muncul saat lembar cetak dibuka.

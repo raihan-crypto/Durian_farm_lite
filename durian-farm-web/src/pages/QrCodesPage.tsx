@@ -22,6 +22,7 @@ import {
   DEFAULT_PAPER_SIZE,
   ID1_LABEL_SPEC,
   openQrLabelPrintWindow,
+  preOpenQrPrintWindow,
   type PaperSizeKey,
 } from '../utils/qrPrintSheet';
 
@@ -283,6 +284,7 @@ export function QrCodesPage({ onNavigate }: QrCodesPageProps) {
   async function handlePrintLabelSheet(explicitTreeIds?: string[]) {
     setPrintingSheet(true);
     setError(null);
+    let preOpenedWin: Window | null = null;
     try {
       const hasExplicitIds = Boolean(explicitTreeIds && explicitTreeIds.length > 0);
       const useScopeFilters =
@@ -299,6 +301,8 @@ export function QrCodesPage({ onNavigate }: QrCodesPageProps) {
         return;
       }
 
+      preOpenedWin = preOpenQrPrintWindow();
+
       const res = await apiClient.batchTreeQrCodes({
         mode: 'ensure',
         village_id: useScopeFilters ? villageId || undefined : undefined,
@@ -312,6 +316,7 @@ export function QrCodesPage({ onNavigate }: QrCodesPageProps) {
       const outcome = openQrLabelPrintWindow(res.items, {
         paperSize,
         edgeMarginMm,
+        targetWindow: preOpenedWin,
       });
       if (outcome.error) {
         setError(outcome.error);
@@ -329,6 +334,13 @@ export function QrCodesPage({ onNavigate }: QrCodesPageProps) {
       }
       void loadTrees();
     } catch (err) {
+      if (preOpenedWin && !preOpenedWin.closed) {
+        try {
+          preOpenedWin.close();
+        } catch {
+          // Ignore popup close failure.
+        }
+      }
       setError(err instanceof ApiError ? err.message : 'Gagal menyiapkan lembar cetak QR.');
     } finally {
       setPrintingSheet(false);

@@ -4,7 +4,6 @@ import { ROUTES } from '../router';
 import type { QrPublicFieldsMeta, TreeItem, TreeQrCodeItem } from '../types/api';
 import { formatDateId } from '../utils/format';
 import {
-  computeCodePreviewFontCqw,
   DEFAULT_EDGE_MARGIN_MM,
   DEFAULT_PAPER_SIZE,
   ID1_LABEL_SPEC,
@@ -13,7 +12,7 @@ import {
 } from '../utils/qrPrintSheet';
 import { CheckCircleIcon, DotCircleIcon } from './Icons';
 import { ModalDialog } from './ModalDialog';
-import { QrPaperSettings } from './QrPaperSettings';
+import { QrPaperSettings, QrPhysicalLabelPreview } from './QrPaperSettings';
 
 interface QrCodeModalProps {
   open: boolean;
@@ -418,32 +417,12 @@ export function QrCodeModal({
             Menyiapkan kode QR resolusi tajam…
           </p>
         ) : svgDataUri ? (
-          <div className="qr-physical-label-scroll">
-            <div
-              className={`qr-physical-label-preview${enlargedPreview ? ' is-enlarged' : ''}`}
-              aria-label="Pratinjau isi label fisik pohon"
-            >
-              <img
-                src={svgDataUri}
-                alt={`Kode QR untuk pohon ${treeDisplayLabel}`}
-                className="qr-preview-img"
-                width={168}
-                height={168}
-              />
-              {printLabelCode ? (
-                <p
-                  className="qr-physical-label-code"
-                  style={{ fontSize: `${computeCodePreviewFontCqw(printLabelCode)}cqw` }}
-                >
-                  {printLabelCode}
-                </p>
-              ) : (
-                <p className="text-sm text-secondary" style={{ margin: 0 }}>
-                  Kode belum tersedia
-                </p>
-              )}
-            </div>
-          </div>
+          <QrPhysicalLabelPreview
+            svgDataUri={svgDataUri}
+            alt={`Kode QR untuk pohon ${treeDisplayLabel}`}
+            code={printLabelCode}
+            enlarged={enlargedPreview}
+          />
         ) : (
           <p className="text-body text-secondary">Pratinjau QR belum tersedia.</p>
         )}

@@ -2,9 +2,9 @@ export const ID1_LABEL_SPEC = {
   label: 'Kartu ID-1 Landscape (85,60 × 53,98 mm)',
   widthMm: 85.6,
   heightMm: 53.98,
-  qrSizeMm: 42,
-  gapMm: 4,
-  codeFontMm: 10.5,
+  qrSizeMm: 43,
+  gapMm: 1.2,
+  codeFontMm: 11.5,
   qrRenderSizePx: 320,
 } as const;
 
@@ -142,9 +142,51 @@ export function computePaperLayout(
   };
 }
 
+export interface SplitPrintLabelCode {
+  full: string;
+  prefix: string;
+  number: string;
+}
+
 /**
- * Scale label code font slightly below 10.5 mm only for longer custom prefixes
- * so short codes like A001 stay ~7.6 mm cap height while 8-letter prefixes stay single-line.
+ * Split combined label short code (e.g. "VVV55" or "P07") into garden prefix + 2-digit sequence.
+ * Combined value remains separator-free without spaces or newlines.
+ */
+export function splitPrintLabelCode(rawCode: string): SplitPrintLabelCode {
+  const normalized = rawCode.trim().toUpperCase();
+  const match = /^([A-Z]{1,8})(\d{2,})$/.exec(normalized);
+  if (!match) {
+    return { full: normalized, prefix: '', number: normalized };
+  }
+  return {
+    full: normalized,
+    prefix: match[1] ?? '',
+    number: match[2] ?? '',
+  };
+}
+
+/**
+ * Physical mm typography sizes for two-line stacked label code on ID-1 card (85.60 x 53.98 mm):
+ * - Top line: 1-3 uppercase garden prefix letters (single-line, scaled down slightly for 3 letters)
+ * - Bottom line: 2-digit sequence (01-99) as dominant focal weight
+ */
+export function computeStackedCodeTypographyMm(prefix: string): { prefixMm: number; numberMm: number } {
+  const len = Math.max(prefix.trim().length, 1);
+  const prefixMm =
+    len === 1 ? 11.5 : len === 2 ? 10.2 : len === 3 ? 8.4 : Math.max(5.0, Number((25.2 / len).toFixed(2)));
+  return { prefixMm, numberMm: 15.6 };
+}
+
+export function computeStackedCodeTypographyCqw(prefix: string): { prefixCqw: number; numberCqw: number } {
+  const { prefixMm, numberMm } = computeStackedCodeTypographyMm(prefix);
+  return {
+    prefixCqw: Number(((prefixMm / ID1_LABEL_SPEC.widthMm) * 100).toFixed(2)),
+    numberCqw: Number(((numberMm / ID1_LABEL_SPEC.widthMm) * 100).toFixed(2)),
+  };
+}
+
+/**
+ * Scale single-line label code font when a non-stacked string is rendered directly.
  */
 export function computeCodeFontSizeMm(code: string): number {
   const len = Math.max(code.trim().length, 4);
@@ -177,6 +219,7 @@ export interface QrLabelSheetOptions {
   paperSize?: PaperSizeKey;
   edgeMarginMm?: number;
   autoPrint?: boolean;
+  targetWindow?: Window | null;
 }
 
 export interface QrPrintSheetOutcome {
@@ -193,6 +236,15 @@ function escapeHtml(raw: string): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+function renderStackedCodeHtml(rawCode: string): string {
+  const { full, prefix, number } = splitPrintLabelCode(rawCode);
+  if (prefix && number) {
+    const { prefixMm, numberMm } = computeStackedCodeTypographyMm(prefix);
+    return `<div class="label-code" aria-label="Kode label ${escapeHtml(full)}"><span class="label-code-prefix" style="font-size: ${prefixMm}mm">${escapeHtml(prefix)}</span><span class="label-code-num" style="font-size: ${numberMm}mm">${escapeHtml(number)}</span></div>`;
+  }
+  return `<div class="label-code" style="font-size: ${computeCodeFontSizeMm(full)}mm" aria-label="Kode label ${escapeHtml(full)}">${escapeHtml(full)}</div>`;
 }
 
 function paginateItems<T>(items: T[], perPage: number): T[][] {
@@ -287,7 +339,7 @@ export function buildQrLabelSheetHtml(
             <article class="${classes}">
               <div class="label-group">
                 <div class="label-qr" role="img" aria-label="QR Code pohon ${escapeHtml(it.code)}">${it.svg}</div>
-                <p class="label-code" style="font-size: ${computeCodeFontSizeMm(it.code)}mm">${escapeHtml(it.code)}</p>
+                ${renderStackedCodeHtml(it.code)}
               </div>
             </article>`;
         })
@@ -567,7 +619,7 @@ export function buildQrLabelSheetHtml(
     .label-card {
       width: var(--card-w);
       height: var(--card-h);
-      padding: 0 5mm;
+      padding: 0 3.5mm;
       margin: 0;
       background: #ffffff;
       color: #000000;
@@ -603,14 +655,31 @@ export function buildQrLabelSheetHtml(
     .label-code {
       margin: 0;
       padding: 0;
+      min-width: 15mm;
+      max-width: 30mm;
       color: #000000;
-      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-weight: 700;
-      line-height: 1;
-      letter-spacing: 0.04em;
+      font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+      font-weight: 800;
+      line-height: 0.84;
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      gap: 0.5mm;
+      flex-shrink: 0;
+    }
+
+    .label-code-prefix {
+      display: block;
+      letter-spacing: 0.03em;
+      white-space: nowrap;
+    }
+
+    .label-code-num {
+      display: block;
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
-      flex-shrink: 0;
     }
 
     .label-qr {
@@ -627,7 +696,6 @@ export function buildQrLabelSheetHtml(
       height: 100%;
       aspect-ratio: 1 / 1;
       display: block;
-      shape-rendering: crispEdges;
     }
 
     @media screen and (max-width: 760px) {
@@ -886,6 +954,25 @@ export function buildQrLabelSheetHtml(
 }
 
 /**
+ * Pre-open the print sheet window synchronously inside a click handler before async API work,
+ * preventing async popup blocking or blank tabs in strict browsers.
+ */
+export function preOpenQrPrintWindow(): Window | null {
+  const win = window.open('', '_blank', 'width=1024,height=860');
+  if (!win) return null;
+  try {
+    win.document.open();
+    win.document.write(
+      '<!doctype html><html lang="id"><head><meta charset="utf-8" /><title>Menyiapkan Lembar Label QR…</title></head><body style="font-family:system-ui,-apple-system,sans-serif;padding:24px;color:#18201a;background:#efefe9;"><p style="margin:0;font-weight:600;">Menyiapkan lembar cetak label QR…</p></body></html>',
+    );
+    win.document.close();
+  } catch {
+    // Ignore transient write errors on initial stub; final write handles rendering.
+  }
+  return win;
+}
+
+/**
  * Open a standardized print-ready physical tree label sheet window used by both
  * Super Admin (single & batch) and Petani (per-garden & single tree).
  */
@@ -894,8 +981,16 @@ export function openQrLabelPrintWindow(
   options: QrLabelSheetOptions = {},
 ): QrPrintSheetOutcome {
   const { html, prepared } = buildQrLabelSheetHtml(items, options);
+  const preOpened = options.targetWindow && !options.targetWindow.closed ? options.targetWindow : null;
 
   if (prepared.printable.length === 0) {
+    if (preOpened) {
+      try {
+        preOpened.close();
+      } catch {
+        // Ignore popup close failure.
+      }
+    }
     let error = 'Tidak ada QR aktif yang dapat dicetak pada pilihan ini.';
     if (prepared.skippedMissingCode > 0 && prepared.skippedInactiveOrMissingQr === 0) {
       error =
@@ -912,7 +1007,7 @@ export function openQrLabelPrintWindow(
     };
   }
 
-  const win = window.open('', '_blank', 'width=1024,height=860');
+  const win = preOpened ?? window.open('', '_blank', 'width=1024,height=860');
   if (!win) {
     return {
       error: 'Jendela cetak diblokir peramban. Izinkan pop-up untuk membuka lembar label QR.',
@@ -922,8 +1017,18 @@ export function openQrLabelPrintWindow(
     };
   }
 
-  win.document.write(html);
-  win.document.close();
+  try {
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+  } catch {
+    const blobUrl = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
+    win.location.replace(blobUrl);
+  }
+
+  if (typeof win.focus === 'function') {
+    win.focus();
+  }
 
   return {
     error: null,

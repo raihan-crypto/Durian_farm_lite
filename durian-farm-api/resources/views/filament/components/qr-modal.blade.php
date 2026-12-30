@@ -1,5 +1,12 @@
 @php
     $printLabelCode = $tree->printLabelCode();
+    $codePrefix = '';
+    $codeNumber = '';
+    if ($printLabelCode && preg_match('/^([A-Za-z]{1,8})(\d{2,})$/', $printLabelCode, $m)) {
+        $codePrefix = strtoupper($m[1]);
+        $codeNumber = $m[2];
+    }
+    $prefixFontSize = strlen($codePrefix) >= 3 ? '2.15rem' : (strlen($codePrefix) === 2 ? '2.6rem' : '2.9rem');
 @endphp
 <div class="flex flex-col items-center justify-center p-4 text-center space-y-4">
     <div style="width: 100%; overflow-x: auto; display: flex;">
@@ -9,7 +16,7 @@
                 flex-shrink: 0;
                 width: clamp(276px, 100%, 360px);
                 aspect-ratio: 85.6 / 53.98;
-                padding: 0 21px;
+                padding: 0 14px;
                 background: #ffffff;
                 color: #000000;
                 border: 1.5px solid #18201a;
@@ -18,27 +25,49 @@
                 flex-direction: row;
                 align-items: center;
                 justify-content: center;
-                gap: 17px;
+                gap: 5px;
             "
             aria-label="Pratinjau label fisik pohon"
         >
-            <div style="width: 49%; aspect-ratio: 1 / 1; flex-shrink: 0; background: #ffffff;">
+            <div style="width: 50.23%; aspect-ratio: 1 / 1; flex-shrink: 0; background: #ffffff;">
                 {!! $svg !!}
             </div>
-            <p
-                style="
-                    margin: 0;
-                    color: #000000;
-                    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-                    font-size: 2rem;
-                    font-weight: 700;
-                    line-height: 1;
-                    letter-spacing: 0.04em;
-                    white-space: nowrap;
-                "
-            >
-                {{ $printLabelCode ?: '—' }}
-            </p>
+            @if ($codePrefix !== '' && $codeNumber !== '')
+                <div
+                    style="
+                        margin: 0;
+                        min-width: 63px;
+                        color: #000000;
+                        font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+                        font-weight: 800;
+                        line-height: 0.84;
+                        display: inline-flex;
+                        flex-direction: column;
+                        align-items: center;
+                        justify-content: center;
+                        text-align: center;
+                        gap: 2px;
+                    "
+                    aria-label="Kode label {{ $printLabelCode }}"
+                >
+                    <span style="font-size: {{ $prefixFontSize }}; letter-spacing: 0.03em; white-space: nowrap;">{{ $codePrefix }}</span>
+                    <span style="font-size: 3.9rem; font-variant-numeric: tabular-nums; white-space: nowrap;">{{ $codeNumber }}</span>
+                </div>
+            @else
+                <p
+                    style="
+                        margin: 0;
+                        color: #000000;
+                        font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+                        font-size: 2rem;
+                        font-weight: 800;
+                        line-height: 1;
+                        white-space: nowrap;
+                    "
+                >
+                    {{ $printLabelCode ?: '—' }}
+                </p>
+            @endif
         </div>
     </div>
 

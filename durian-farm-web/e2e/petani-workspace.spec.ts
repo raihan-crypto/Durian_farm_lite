@@ -198,9 +198,9 @@ test.describe('B. Workspace Petani (PET-01..PET-14 / WEB-PET-01..WEB-PET-24)', (
       for (let i = 0; i < 3; i += 1) {
         const card = petaniCards.nth(i);
         await expect(card.locator('svg')).toHaveCount(1);
-        const codeText = (await card.locator('.label-code').innerText()).trim();
-        expect(codeText).toMatch(/^[A-Z]+\d{3,}$/);
-        expect((await card.innerText()).trim()).toBe(codeText);
+        const codeText = (await card.locator('.label-code').textContent())?.trim() ?? '';
+        expect(codeText).toMatch(/^[A-Z]{1,3}\d{2}$/);
+        expect((await card.textContent())?.trim()).toBe(codeText);
       }
       await petaniPopup.close();
       await expect(qrDialog).toBeHidden();
@@ -278,8 +278,8 @@ test.describe('B. Workspace Petani (PET-01..PET-14 / WEB-PET-01..WEB-PET-24)', (
     await page.getByRole('button', { name: /Lihat & Unduh QR/i }).click();
     const petaniQrDlg = page.getByRole('dialog');
     await expect(petaniQrDlg).toBeVisible({ timeout: 15_000 });
-    const petaniLabelCode = (await petaniQrDlg.locator('.qr-physical-label-code').innerText()).trim();
-    expect(petaniLabelCode).toMatch(/^[A-Z]+\d{3,}$/);
+    const petaniLabelCode = (await petaniQrDlg.locator('.qr-physical-label-code').textContent())?.trim() ?? '';
+    expect(petaniLabelCode).toMatch(/^[A-Z]{1,3}\d{2}$/);
     const petaniPngPromise = page.waitForEvent('download');
     await petaniQrDlg.getByRole('button', { name: /Unduh PNG/i }).click();
     const petaniPng = await petaniPngPromise;

@@ -174,10 +174,10 @@ export function CompleteGardenModal({
     if (parsedArea === null || Number.isNaN(parsedArea) || parsedArea <= 0) {
       nextErrors.area_m2 = 'Luas kebun (m²) wajib diisi dan harus lebih dari 0.';
     }
-    if (normalizedPrefix && !/^[A-Z]{1,8}$/.test(normalizedPrefix)) {
-      nextErrors.label_code = 'Awalan label kebun harus berupa 1 sampai 8 huruf (contoh: A, B, atau KL).';
+    if (normalizedPrefix && !/^[A-Z]{1,3}$/.test(normalizedPrefix)) {
+      nextErrors.label_code = 'Awalan label kebun harus berupa 1 sampai 3 huruf (contoh: V, VV, atau VVV).';
     } else if (originalPrefix && !normalizedPrefix) {
-      nextErrors.label_code = 'Awalan label kebun wajib diisi (1 sampai 8 huruf).';
+      nextErrors.label_code = 'Awalan label kebun wajib diisi (1 sampai 3 huruf).';
     }
     if (isPrefixChangedWithTrees && !confirmPrefixChange) {
       nextErrors.confirm_prefix =
@@ -378,15 +378,15 @@ export function CompleteGardenModal({
           <input
             id="cgm-label-code"
             type="text"
-            maxLength={8}
+            maxLength={3}
             className="field-input"
             value={labelCode}
             disabled={saving}
             aria-invalid={Boolean(fieldErrors.label_code) || undefined}
             aria-describedby={fieldErrors.label_code ? 'cgm-label-code-err' : 'cgm-label-code-help'}
-            placeholder="Contoh: A atau B"
+            placeholder="Contoh: V, VV, atau P"
             onChange={(e) => {
-              const cleaned = e.target.value.replace(/[^A-Za-z]/g, '').toUpperCase().slice(0, 8);
+              const cleaned = e.target.value.replace(/[^A-Za-z]/g, '').toUpperCase().slice(0, 3);
               setLabelCode(cleaned);
               setConfirmPrefixChange(false);
               setFieldErrors((prev) => ({ ...prev, label_code: '', confirm_prefix: '' }));
@@ -394,8 +394,8 @@ export function CompleteGardenModal({
           />
           <span id="cgm-label-code-help" className="text-sm text-secondary">
             Format label fisik:{' '}
-            <span className="inline-code">{(normalizedPrefix || 'A') + '001'}</span>. Boleh sama
-            dengan kebun lain (khusus untuk kebun ini).
+            <span className="inline-code">{(normalizedPrefix || 'P') + '01'}</span> (nomor urut
+            01–99). Boleh sama dengan kebun lain.
           </span>
           {fieldErrors.label_code && (
             <span id="cgm-label-code-err" className="field-error">

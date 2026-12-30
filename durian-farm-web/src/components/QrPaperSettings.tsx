@@ -1,10 +1,74 @@
 import {
+  computeCodePreviewFontCqw,
   computePaperLayout,
+  computeStackedCodeTypographyCqw,
   ID1_LABEL_SPEC,
   PAPER_SIZE_OPTIONS,
   type PaperSizeKey,
   SAFE_EDGE_MARGIN_MM,
+  splitPrintLabelCode,
 } from '../utils/qrPrintSheet';
+
+interface QrPhysicalLabelPreviewProps {
+  svgDataUri: string;
+  alt: string;
+  code: string | null;
+  enlarged?: boolean;
+}
+
+export function QrPhysicalLabelPreview({
+  svgDataUri,
+  alt,
+  code,
+  enlarged = false,
+}: QrPhysicalLabelPreviewProps) {
+  const split = code ? splitPrintLabelCode(code) : null;
+  const typography = split?.prefix ? computeStackedCodeTypographyCqw(split.prefix) : null;
+
+  return (
+    <div className="qr-physical-label-scroll">
+      <div
+        className={`qr-physical-label-preview${enlarged ? ' is-enlarged' : ''}`}
+        aria-label="Pratinjau isi label fisik pohon"
+      >
+        <img
+          src={svgDataUri}
+          alt={alt}
+          className="qr-preview-img"
+          width={168}
+          height={168}
+        />
+        {split && split.prefix && split.number && typography ? (
+          <div className="qr-physical-label-code" aria-label={`Kode label ${split.full}`}>
+            <span
+              className="qr-physical-label-prefix"
+              style={{ fontSize: `${typography.prefixCqw}cqw` }}
+            >
+              {split.prefix}
+            </span>
+            <span
+              className="qr-physical-label-num"
+              style={{ fontSize: `${typography.numberCqw}cqw` }}
+            >
+              {split.number}
+            </span>
+          </div>
+        ) : code ? (
+          <p
+            className="qr-physical-label-code"
+            style={{ fontSize: `${computeCodePreviewFontCqw(code)}cqw` }}
+          >
+            {code}
+          </p>
+        ) : (
+          <p className="text-sm text-secondary" style={{ margin: 0 }}>
+            Kode belum tersedia
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
 
 interface QrPaperSettingsProps {
   paperSize: PaperSizeKey;

@@ -2702,12 +2702,12 @@ search {
   width: clamp(276px, 100%, 360px);
   aspect-ratio: 85.6 / 53.98;
   container-type: inline-size;
-  padding: 0 5.8cqw;
+  padding: 0 4.09cqw;
   display: flex;
   flex-direction: row;
   align-items: center;
   justify-content: center;
-  gap: 4.67cqw;
+  gap: 1.40cqw;
   overflow: hidden;
 }
 
@@ -2717,9 +2717,9 @@ search {
 
 .qr-physical-label-preview .qr-preview-img,
 .qr-physical-label-preview .qr-preview-svg {
-  width: 49.07cqw;
-  height: 49.07cqw;
-  flex: 0 0 49.07cqw;
+  width: 50.23cqw;
+  height: 50.23cqw;
+  flex: 0 0 50.23cqw;
   aspect-ratio: 1 / 1;
   padding: 0;
   border: none;
@@ -2736,15 +2736,31 @@ search {
 
 .qr-physical-label-code {
   margin: 0;
+  min-width: 17.52cqw;
+  max-width: 35.05cqw;
   color: #000000;
-  font-family: var(--font-mono);
-  font-size: 12.27cqw;
-  font-weight: 700;
-  line-height: 1;
-  letter-spacing: 0.04em;
+  font-family: var(--font-sans);
+  font-weight: 800;
+  line-height: 0.84;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 0.58cqw;
+  flex-shrink: 0;
+}
+
+.qr-physical-label-prefix {
+  display: block;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.qr-physical-label-num {
+  display: block;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  flex-shrink: 0;
 }
 
 .qr-action-grid {

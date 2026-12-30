@@ -3,9 +3,11 @@ import test from 'node:test';
 import {
   buildQrLabelSheetHtml,
   computePaperLayout,
+  computeStackedCodeTypographyMm,
   ID1_LABEL_SPEC,
   PAPER_SIZE_SPECS,
   preparePrintableQrLabels,
+  splitPrintLabelCode,
   type PrintableQrLabelInput,
 } from '../src/utils/qrPrintSheet';
 
@@ -15,24 +17,34 @@ const SAMPLE_SVG =
 function makeSampleItems(count: number): PrintableQrLabelInput[] {
   return Array.from({ length: count }, (_, idx) => ({
     tree_id: `t-${idx + 1}`,
-    print_label_code: `A${String(idx + 1).padStart(3, '0')}`,
+    print_label_code: `A${String(idx + 1).padStart(2, '0')}`,
     is_active: true,
     svg: SAMPLE_SVG,
   }));
 }
 
-test('preparePrintableQrLabels excludes inactive QR and missing print_label_code without fabricating codes', () => {
+test('splitPrintLabelCode and preparePrintableQrLabels preserve combined codes while splitting 1-3 letter prefixes', () => {
+  assert.deepEqual(splitPrintLabelCode('v55'), { full: 'V55', prefix: 'V', number: '55' });
+  assert.deepEqual(splitPrintLabelCode('VV55'), { full: 'VV55', prefix: 'VV', number: '55' });
+  assert.deepEqual(splitPrintLabelCode('vvv07'), { full: 'VVV07', prefix: 'VVV', number: '07' });
+
+  const one = computeStackedCodeTypographyMm('V');
+  const two = computeStackedCodeTypographyMm('VV');
+  const three = computeStackedCodeTypographyMm('VVV');
+  assert.ok(one.prefixMm >= two.prefixMm && two.prefixMm > three.prefixMm);
+  assert.ok(three.numberMm > one.prefixMm);
+
   const inputs: PrintableQrLabelInput[] = [
-    { tree_id: '1', print_label_code: 'A001', is_active: true, svg: SAMPLE_SVG },
+    { tree_id: '1', print_label_code: 'P07', is_active: true, svg: SAMPLE_SVG },
     { tree_id: '2', print_label_code: '  ', is_active: true, svg: SAMPLE_SVG },
     { tree_id: '3', print_label_code: null, is_active: true, svg: SAMPLE_SVG },
-    { tree_id: '4', print_label_code: 'A004', is_active: false, svg: SAMPLE_SVG },
-    { tree_id: '5', print_label_code: 'A005', is_active: true, svg: null },
+    { tree_id: '4', print_label_code: 'A04', is_active: false, svg: SAMPLE_SVG },
+    { tree_id: '5', print_label_code: 'A05', is_active: true, svg: null },
   ];
 
   const prepared = preparePrintableQrLabels(inputs);
   assert.equal(prepared.printable.length, 1);
-  assert.equal(prepared.printable[0]?.code, 'A001');
+  assert.equal(prepared.printable[0]?.code, 'P07');
   assert.equal(prepared.skippedMissingCode, 2);
   assert.equal(prepared.skippedInactiveOrMissingQr, 2);
 });
@@ -83,11 +95,11 @@ test('computePaperLayout selects optimal orientation and exact capacities for A3
   assert.equal(a3PlusSafe.lastPageCount, 1);
 });
 
-test('buildQrLabelSheetHtml packs 0 mm gap with single shared cut lines, multi-page breaks, and zero metadata', () => {
+test('buildQrLabelSheetHtml packs 0 mm gap with stacked 2-line codes, single shared cut lines, multi-page breaks, and zero metadata', () => {
   const inputs = [
     {
       tree_id: 't-1',
-      print_label_code: 'A001',
+      print_label_code: 'P07',
       is_active: true,
       svg: SAMPLE_SVG,
       garden_name: 'Kebun Rahasia Utara',
@@ -98,7 +110,7 @@ test('buildQrLabelSheetHtml packs 0 mm gap with single shared cut lines, multi-p
     } as PrintableQrLabelInput,
     {
       tree_id: 't-2',
-      print_label_code: 'KEBUNA002',
+      print_label_code: 'VVV55',
       is_active: true,
       svg: SAMPLE_SVG,
     },
@@ -130,11 +142,11 @@ test('buildQrLabelSheetHtml packs 0 mm gap with single shared cut lines, multi-p
   assert.match(html, /<option value="A5">/);
   assert.match(
     html,
-    /<div class="label-qr"[^>]*>.*?<\/div>\s*<p class="label-code" style="font-size: 10\.5mm">A001<\/p>/s,
+    /<div class="label-qr"[^>]*>.*?<\/div>\s*<div class="label-code" aria-label="Kode label P07"><span class="label-code-prefix" style="font-size: 11\.5mm">P<\/span><span class="label-code-num" style="font-size: 15\.6mm">07<\/span><\/div>/s,
   );
   assert.match(
     html,
-    /<div class="label-qr"[^>]*>.*?<\/div>\s*<p class="label-code" style="font-size: 4\.89mm">KEBUNA002<\/p>/s,
+    /<div class="label-qr"[^>]*>.*?<\/div>\s*<div class="label-code" aria-label="Kode label VVV55"><span class="label-code-prefix" style="font-size: 8\.4mm">VVV<\/span><span class="label-code-num" style="font-size: 15\.6mm">55<\/span><\/div>/s,
   );
 
   // Forbidden metadata must not appear anywhere in the generated print sheet
